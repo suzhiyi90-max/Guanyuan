@@ -597,12 +597,17 @@ try {
     return Boolean(drawer && scroll && selectedFilter
       && document.activeElement === selectedFilter
       && Math.abs(scroll.scrollTop - expected) <= 2)
-  }, intelOriginScroll, { timeout: 3500 }).catch(() => undefined)
+  }, intelOriginScroll, { timeout: 8000 }).catch(() => undefined)
   check('FE-176 文书来源回跳恢复情报台账筛选与滚动位置',
     await page.locator('.intelligence-drawer').isVisible()
     && await page.locator('.knowledge-legend button:has-text("已核实")').getAttribute('aria-pressed') === 'true'
     && await intelScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, intelOriginScroll),
     `expectedScroll=${intelOriginScroll}; actualScroll=${await intelScroll.evaluate(node => node.scrollTop)}`)
+  // FE-176/177：焦点断言等就绪信号（焦点真实落筛选项）再判定，不做与挂载/退场时序竞态的瞬时读。
+  await page.waitForFunction(() => {
+    const selected = document.querySelector('.knowledge-legend button[aria-pressed="true"]')
+    return Boolean(selected && document.activeElement === selected)
+  }, null, { timeout: 4000 }).catch(() => undefined)
   check('FE-176 文书来源回跳后键盘焦点归还当前筛选项',
     await page.locator('.knowledge-legend button[aria-pressed="true"]').evaluate(node => document.activeElement === node))
   const ledgerOriginFilter = await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText()
@@ -618,7 +623,7 @@ try {
     return Boolean(drawer && scroll && selectedFilter
       && document.activeElement === selectedFilter
       && Math.abs(scroll.scrollTop - expected) <= 2)
-  }, intelOriginScroll, { timeout: 3500 }).catch(() => undefined)
+  }, intelOriginScroll, { timeout: 8000 }).catch(() => undefined)
   const ledgerReturnState = await page.evaluate(() => {
     const drawer = document.querySelector('.intelligence-drawer')
     const scroll = drawer?.querySelector('.drawer-scroll')
@@ -708,10 +713,7 @@ try {
   check('FE-024 回查同时恢复原批阅焦点', (await page.locator('.document-sheet').getAttribute('data-review-focus')) === 'cause-initial' && (await page.locator('.compare-row.is-focused').count()) === 1)
   await click('.return-chip')
   await page.waitForSelector('.evidence-board', { state: 'visible' })
-  await page.waitForFunction(expected => {
-    const root = document.querySelector('.evidence-board .evidence-scroll')
-    return Boolean(root && Math.abs(root.scrollTop - expected) <= 2)
-  }, evidenceDocumentOriginScroll, { timeout: 2500 }).catch(() => {})
+  await page.waitForSelector('.evidence-board .evidence-scroll[data-scroll-restored="done"]', { timeout: 8000 }).catch(() => {})
   check('FE-177 文书回跳恢复证据板内层滚动位置',
     await evidenceScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, evidenceDocumentOriginScroll),
     `expected=${evidenceDocumentOriginScroll}; actual=${await evidenceScroll.evaluate(node => node.scrollTop)}`)
@@ -755,10 +757,7 @@ try {
   if (!ledgerReturnEntry.chipVisible) throw new Error(`FE-177 账房来源切屏后未出现回跳纸签：${JSON.stringify(ledgerReturnEntry)}`)
   await click('.return-chip')
   await page.waitForSelector('.evidence-board', { state: 'visible' })
-  await page.waitForFunction(expected => {
-    const root = document.querySelector('.evidence-board .evidence-scroll')
-    return Boolean(root && Math.abs(root.scrollTop - expected) <= 2)
-  }, evidenceLedgerOriginScroll, { timeout: 2500 }).catch(() => {})
+  await page.waitForSelector('.evidence-board .evidence-scroll[data-scroll-restored="done"]', { timeout: 8000 }).catch(() => {})
   check('FE-177 账房回跳恢复证据板内层滚动位置',
     await evidenceScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, evidenceLedgerOriginScroll),
     `expected=${evidenceLedgerOriginScroll}; actual=${await evidenceScroll.evaluate(node => node.scrollTop)}`)

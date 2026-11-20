@@ -17,10 +17,10 @@ import type { ReviewOrigin } from '../reviewTrail'
 
 export { useOverlayDialog } from './useOverlayDialog'
 
-export function DrawerFrame({ children, title, eyebrow, onClose, className = '' }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string }) {
+export function DrawerFrame({ children, title, eyebrow, onClose, className = '', initialFocusSelector }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string, initialFocusSelector?: string }) {
   const reduceMotion = useReducedMotion()
   const titleId = useId()
-  const dialogRef = useOverlayDialog<HTMLDivElement>()
+  const dialogRef = useOverlayDialog<HTMLDivElement>(initialFocusSelector)
   return (
     <motion.section className="overlay-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className={`side-drawer ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} layoutId="overlay-paper" initial={{ opacity: 0, x: reduceMotion ? 0 : 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : 40 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 250, damping: 28 }}>
@@ -116,10 +116,11 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
   )
 }
 
-type IntelligenceFilter = '已核实' | '听说' | '推测' | '存疑'
+export type IntelligenceFilter = '已核实' | '听说' | '推测' | '存疑'
 
-export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void }) {
-  const [filter, setFilter] = useState<IntelligenceFilter>('存疑')
+export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void }) {
+  // FE-176：筛选由 App 经 returnSpot 捕获/恢复，重挂不再重置默认档；首焦点落当前筛选项。
+  const [filter, setFilter] = useState<IntelligenceFilter>(initialFilter ?? '存疑')
   const claims = people.filter(p => asked.includes(p.id))
   const hearsay = ledgerRows.find(row => row.id === 'P-006')
   // 公开事实按既有材料数取，不写死；每条都能回原处。
@@ -151,14 +152,14 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins[next].focus()
   }
   return (
-    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer">
+    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector='.knowledge-legend button[aria-pressed="true"]'>
       <span className="focus-anchor" data-focus-id="intel-drawer" aria-hidden="true" />
       <span className="intel-base-note">台账底纸 · 待补专图（暂借素纸）</span>
       <div className="drawer-scroll">
         <div className="intel-review-row"><LastReviewChip compact onOpen={focus => onOpenLastReview?.(focus)} origin={reviewOrigin} onBack={onBackReviewOrigin} /></div>
         <div className="rb-inline-row"><span>四档状态 · 界面投影 / 来源与真假分开记</span><RuleChip clause="knowledge-tier" compact label="依 14.3" /></div>
         <div className="knowledge-legend" role="toolbar" aria-label="按知识状态筛选">
-          {filters.map(item => <button key={item} className={`${item === '已核实' ? 'verified' : item === '存疑' ? 'doubt' : ''} ${filter === item ? 'active' : ''}`} aria-pressed={filter === item} onClick={() => setFilter(item)}>
+          {filters.map(item => <button key={item} className={`${item === '已核实' ? 'verified' : item === '存疑' ? 'doubt' : ''} ${filter === item ? 'active' : ''}`} aria-pressed={filter === item} onClick={() => { setFilter(item); onFilterChange?.(item) }}>
             {filter === item && <motion.span className="intel-filter-ink" layoutId="intel-filter-ink" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
             <span className="intel-filter-label">{item}<b>{counts[item]}</b></span>
           </button>)}

@@ -7,7 +7,7 @@ import { AtlasDrawer, type AtlasView } from './components/AtlasDrawer'
 import { LocationScene, type LocationSceneId } from './components/LocationScene'
 import { SettlementScene } from './components/SettlementScene'
 import { DocumentWorkspace } from './components/DocumentWorkspace'
-import { BanquetModal, DaySummary, DrawerFrame, GoalPrologue, IntelligenceDrawer, PlanDrawer } from './components/Overlays'
+import { BanquetModal, DaySummary, DrawerFrame, GoalPrologue, IntelligenceDrawer, PlanDrawer, type IntelligenceFilter } from './components/Overlays'
 import { PersonPanel } from './components/PersonPanel'
 import type { ArchivePage } from './components/PersonArchive'
 import { LedgerSection, LifeSection, PeopleSection, TodayAside } from './components/Sections'
@@ -103,8 +103,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
   // FE-080 跨屏跳转后留一枚「回 · 上一处」，只记表面与焦点，不改业务、不写存档。
   // FE-082 再补来处小节与滚轴位置：回来时不再落在纸页顶端。
-  const [returnSpot, setReturnSpot] = useState<{ label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number } | null>(null)
+  const [returnSpot, setReturnSpot] = useState<{ label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter } | null>(null)
   const [evidenceFocus, setEvidenceFocus] = useState<string | null>(null)
+  // FE-177：证据板展开态 lifted 到 App，跨来源回跳保留原查验面板（与来源焦点 evidenceFocus 分离）。
+  const [evidenceExpanded, setEvidenceExpanded] = useState<string | null>(null)
+  // FE-176：情报筛选 lifted 到 App，跨来源回查经 returnSpot 捕获/恢复，抽屉重挂不丢档。
+  const [intelFilter, setIntelFilter] = useState<IntelligenceFilter>('存疑')
   // FE-090：回跳落位后短暂留一枚「已归位」纸角，只说明看见了，不改任何状态。
   const [arrivedSpot, setArrivedSpot] = useState<string | null>(null)
   const arrivedTimer = useRef<number | null>(null)
@@ -504,54 +508,63 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     const doc = document.scrollingElement as HTMLElement | null
     return doc && doc.scrollHeight - doc.clientHeight > 4 ? doc : null
   }
-  const captureSpot = (label: string, detail: string, scrollSelector?: string) => ({ label, detail, overlay, section: activeSection, scrollTop: (scrollSelector ? document.querySelector<HTMLElement>(scrollSelector) : scrollRootOf())?.scrollTop ?? 0 })
+  const captureSpot = (label: string, detail: string, scrollSelector?: string) => ({ label, detail, overlay, section: activeSection, scrollTop: (scrollSelector ? document.querySelector<HTMLElement>(scrollSelector) : scrollRootOf())?.scrollTop ?? 0, filter: overlay === 'intelligence' ? intelFilter : undefined })
   const restoreScrollTo = (top: number, selector?: string, delay = 70) => {
     if (!top) return
-    let tries = 0
-    const step = () => {
-      const root = selector
-        ? document.querySelector<HTMLElement>(selector)
-        : scrollRootOf()
-      if (root) {
-        root.scrollTop = top
-        if (Math.abs(root.scrollTop - top) <= 2) return
+    const start = performance.now()
+    let lastHeight = -1
+    let lastHeightChange = performance.now()
+    let reachedSince: number | null = null
+    // FE-177：锚定焦点所在叠层实例的内层滚动容器，避免 querySelector 首/末匹配命中退场中的旧板。
+    const resolveRoot = () => {
+      if (!selector) return scrollRootOf()
+      const active = document.activeElement
+      if (active instanceof HTMLElement) {
+        const dialog = active.closest<HTMLElement>('[role="dialog"]')
+        const innerSelector = selector.slice(selector.lastIndexOf(' ') + 1)
+        const inner = dialog?.querySelector<HTMLElement>(innerSelector)
+        if (inner) return inner
       }
-      // 叠层退场/重挂与内容展开可能分帧完成；持续重试，直到真实滚动容器具备目标容量。
-      if (tries++ < 48) window.setTimeout(step, 60)
+      const all = document.querySelectorAll<HTMLElement>(selector)
+      return all[all.length - 1] ?? null
     }
-    window.setTimeout(step, delay)
+    const step = () => {
+      const root = resolveRoot()
+      if (root) {
+        // FE-177：恢复期禁用滚动锚定并保持禁用——内容重排不得把已落位的 scrollTop 推走。
+        root.style.overflowAnchor = 'none'
+        root.dataset.scrollRestored = 'pending'
+        // 动画/重排窗口内持续持位，对抗焦点滚动与内容增高造成的漂移。
+        root.scrollTop = top
+        if (root.scrollHeight !== lastHeight) { lastHeight = root.scrollHeight; lastHeightChange = performance.now() }
+        if (Math.abs(root.scrollTop - top) <= 2) { if (reachedSince === null) reachedSince = performance.now() } else reachedSince = null
+        // 容量稳定且目标持位连续稳定后才发就绪信号，释放持位（对抗晚期重排漂移）。
+        if (performance.now() - lastHeightChange > 500 && reachedSince !== null && performance.now() - reachedSince > 500) {
+          root.dataset.scrollRestored = 'done'
+          return
+        }
+      }
+      if (performance.now() - start < 6000) requestAnimationFrame(step)
+      else if (root) root.dataset.scrollRestored = 'timeout'
+    }
+    window.setTimeout(() => requestAnimationFrame(step), delay)
   }
   const echoArrived = (detail: string) => {
     setArrivedSpot(detail)
     if (arrivedTimer.current) window.clearTimeout(arrivedTimer.current)
     arrivedTimer.current = window.setTimeout(() => setArrivedSpot(null), 1200)
   }
-  const returnToSpot = (spot: { detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number } | null) => {
+  const returnToSpot = (spot: { detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter } | null) => {
     if (!spot) return
     setReturnSpot(null)
-    if (spot.overlay !== 'evidence') setEvidenceFocus(null)
+    // FE-177：evidenceFocus 不被异源返回清除，后续证据回跳仍保原来源展开态。
+    if (spot.overlay === 'intelligence' && spot.filter) setIntelFilter(spot.filter)
     setOverlay(spot.overlay)
     setActiveSection(spot.section)
+    // FE-176/177：焦点由叠层挂载就绪信号自行接管（当前筛选项/原证据钉），App 不再延时抢焦形成竞态。
     if (spot.overlay === 'intelligence') {
-      // FE-176：抽屉重挂后将真实键盘焦点交还当前筛选项；随后定点恢复内层卷轴，避免外层叠层抢滚动。
-      window.setTimeout(() => {
-        document.querySelector<HTMLButtonElement>('.intelligence-drawer .knowledge-legend button[aria-pressed="true"]')
-          ?.focus({ preventScroll: true })
-      }, 180)
       restoreScrollTo(spot.scrollTop, '.intelligence-drawer .drawer-scroll', 300)
     } else if (spot.overlay === 'evidence') {
-      // FE-177：证据板重挂后将焦点交还原来源卡；若来源不是证据钉，则落在模态关闭控件。
-      window.setTimeout(() => {
-        // 等待新证据板完成挂载与首帧焦点接管，再把焦点交还原证据钉。
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const board = document.querySelector<HTMLElement>('.evidence-board')
-          const source = evidenceFocus
-            ? Array.from(board?.querySelectorAll<HTMLElement>('[data-chain-id]') ?? []).find(node => node.dataset.chainId === evidenceFocus)?.querySelector<HTMLElement>('.chain-card')
-            : null
-          const target = source ?? board?.querySelector<HTMLButtonElement>('.evidence-head button[aria-label="收起并置"]')
-          target?.focus({ preventScroll: true })
-        }))
-      }, 240)
       restoreScrollTo(spot.scrollTop, '.evidence-board .evidence-scroll', 300)
     } else {
       restoreScrollTo(spot.scrollTop)
@@ -861,10 +874,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => setOverlay('evidence')} onOpenPerson={openPerson} onOpenPlan={openPlan} onOpenPlace={openPlace} /> : <LocationScene key="location" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => setOverlay('intelligence')} onOpenReview={() => setOverlay('review')} onOpenPlace={openPlace} />)}
         {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => setOverlay('review')} onOpenEvidence={() => setOverlay('evidence')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} />}
         {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} />}
-        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={() => setOverlay('evidence')} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} />}
-        {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} onClose={() => { setOverlay(null); setEvidenceFocus(null) }} onOpenSource={openSource} />}
+        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={() => setOverlay('evidence')} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} />}
+        {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} initialExpanded={evidenceExpanded} onExpandedChange={setEvidenceExpanded} onClose={() => { setOverlay(null); setEvidenceFocus(null); setEvidenceExpanded(null) }} onOpenSource={openSource} />}
         {overlay === 'banquet' && <BanquetModal key="banquet" period={period} onClose={() => setOverlay(null)} onChoose={handleBanquet} />}
-        {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} />}
+        {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} />}
         {overlay === 'review' && <OfficialReview key="review" state={state} onClose={() => setOverlay(null)} onAction={handleOfficial} />}
         {overlay === 'world' && currentEvent && <WorldEventCard key={`world-${currentEvent.id}`} event={currentEvent} onChoose={chooseEventOption} onLater={() => { narrator.dismiss(); setOverlay(null) }} currentDay={state.day} onLocateDay={locateWorldDay} generated={Boolean(generatedEvent && currentEvent.id === generatedEvent.id)} optionNotes={generatedNotes} />}
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}

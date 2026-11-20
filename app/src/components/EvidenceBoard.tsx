@@ -12,6 +12,8 @@ interface Props {
   onClose: () => void
   onOpenSource: (source: ClueSource, refs?: string[]) => void
   initialRef?: string | null
+  initialExpanded?: string | null
+  onExpandedChange?: (id: string | null) => void
 }
 
 const chain = [
@@ -28,8 +30,10 @@ const chainQuestions = [
   { needs: ['E-004', 'E-008'], text: '修造册与委员勘报相合 则书办「毋庸拆验」不只是判断 是失察 谁担这个失察？' },
 ]
 
-export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null }: Props) {
-  const [expanded, setExpanded] = useState<string | null>(initialRef && chain.some(item => item.id === initialRef) ? initialRef : null)
+export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null, initialExpanded = null, onExpandedChange }: Props) {
+  // FE-177：展开态与来源焦点分离——跨来源回跳保留原查验面板，容量不缩水，滚动才可落位。
+  const [expanded, setExpanded] = useState<string | null>(initialExpanded ?? (initialRef && chain.some(item => item.id === initialRef) ? initialRef : null))
+  const updateExpanded = (id: string | null) => { setExpanded(id); onExpandedChange?.(id) }
   const [focusedSource, setFocusedSource] = useState<string | null>(initialRef)
   const [activeComparison, setActiveComparison] = useState<string | null>(null)
   const unlockedChain = chain.filter(item => state.unlocked.includes(item.id))
@@ -43,7 +47,8 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null 
   const relatedComparisons = activeSource ? state.comparisons.filter(item => item.refs.includes(activeSource)) : []
   const sourcePath = activeComparisonItem?.source ?? (relatedComparisons[0]?.source || (activeSource && chain.some(item => item.id === activeSource) ? 'ledger' : null))
   const reduceMotion = useReducedMotion()
-  const dialogRef = useOverlayDialog<HTMLDivElement>()
+  // FE-177：回跳重挂时首焦点直接落原证据钉；initialRef 非证据钉（如文书 cause 引用）时回退首可焦控件。
+  const dialogRef = useOverlayDialog<HTMLDivElement>(initialRef ? `[data-chain-id="${initialRef}"] .chain-card` : undefined)
 
   const handleChainKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
@@ -82,7 +87,7 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null 
               return (
                 <motion.div key={item.id} data-chain-id={item.id} className={`chain-node ${unlocked ? 'is-unlocked' : ''} ${isLinked ? 'is-source-linked' : ''}`} initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .18, delay: reduceMotion ? 0 : index * .07 }}>
                   <span className="chain-tone">{item.tone}</span>
-                  <motion.button className={`chain-card ${isOpen ? 'is-open' : ''}`} disabled={!unlocked} aria-expanded={isOpen} aria-controls="chain-inspector" onClick={() => { setExpanded(isOpen ? null : item.id); setActiveComparison(null) }} onFocus={() => { setFocusedSource(item.id); setActiveComparison(null) }} onBlur={() => setFocusedSource(current => current === item.id ? null : current)} onMouseEnter={() => setFocusedSource(item.id)} onMouseLeave={() => setFocusedSource(current => current === item.id ? null : current)} whileTap={unlocked ? { scale: .985 } : undefined}>
+                  <motion.button className={`chain-card ${isOpen ? 'is-open' : ''}`} disabled={!unlocked} aria-expanded={isOpen} aria-controls="chain-inspector" onClick={() => { updateExpanded(isOpen ? null : item.id); setActiveComparison(null) }} onFocus={() => { setFocusedSource(item.id); setActiveComparison(null) }} onBlur={() => setFocusedSource(current => current === item.id ? null : current)} onMouseEnter={() => setFocusedSource(item.id)} onMouseLeave={() => setFocusedSource(current => current === item.id ? null : current)} whileTap={unlocked ? { scale: .985 } : undefined}>
                     <header><b>{item.label}</b><span>{item.id}</span><ChevronDown size={14} /></header>
                     <p>{unlocked ? item.role : row?.source ?? '尚未接触'}</p>
                     <footer>{unlocked ? <><Check size={12} />{isOpen ? '查验中' : '已取得 · 点开查验'}</> : <><LockKeyhole size={12} />未接触</>}</footer>
@@ -96,7 +101,7 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null 
 
           <AnimatePresence mode="wait" initial={false}>
             {activeItem && activeRow && state.unlocked.includes(activeItem.id) && <motion.section id="chain-inspector" className="chain-inspector" key={activeItem.id} initial={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -6 }} animate={{ opacity: 1, height: 'auto', y: 0 }} exit={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -4 }} transition={{ duration: reduceMotion ? 0 : .22 }}>
-              <header><div><span className="eyebrow">原证查验 / {activeItem.id}</span><h3>{activeItem.label}</h3></div><button className="icon-button" onClick={() => setExpanded(null)} aria-label="收起原证查验"><ChevronDown size={16} /></button></header>
+              <header><div><span className="eyebrow">原证查验 / {activeItem.id}</span><h3>{activeItem.label}</h3></div><button className="icon-button" onClick={() => updateExpanded(null)} aria-label="收起原证查验"><ChevronDown size={16} /></button></header>
               <p>{activeRow.text}</p>
               <footer><span>{activeRow.source} · {activeRow.amount}</span><button className="text-link" onClick={() => onOpenSource('ledger', [activeItem.id])}>带回账房并置<ArrowUpRight size={13} /></button></footer>
             </motion.section>}
