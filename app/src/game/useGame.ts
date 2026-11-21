@@ -420,7 +420,12 @@ export function useGuanyuanGame() {
   // AI 选项先走账外候选与可信回执，再由运行时原子追加事实并完整重放。
   // 拒绝时只保留候选日志反馈，不更新世界投影；成功/幂等重试才提交 React state。
   const resolveGeneratedEvent = useCallback(async (event: GeneratedEvent, optionId: string): Promise<CommandResult> => {
-    const resolution = await dispatchGeneratedEventForGame(runtimeRef.current!, event, optionId)
+    const session = runtimeRef.current!
+    const resolution = await dispatchGeneratedEventForGame(session, event, optionId)
+    // §5.4：await 期间会话可能被重立志/切档/恢复替换；同一性不符即丢弃回执，不跨世界写投影/存档。
+    if (runtimeRef.current !== session) {
+      return { state: runtimeRef.current?.state ?? session.state, rejected: 'session-changed' }
+    }
     runtimeRef.current = resolution.session
     if (resolution.committed) {
       setState(resolution.result.state)

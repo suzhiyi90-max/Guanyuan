@@ -541,12 +541,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         if (layout !== lastLayout) { lastLayout = layout; lastLayoutChange = performance.now(); reachedSince = null }
         if (Math.abs(root.scrollTop - top) <= 2) { if (reachedSince === null) reachedSince = performance.now() } else reachedSince = null
         // 布局稳定且目标持位连续稳定后才发就绪信号，释放持位（对抗晚期重排/布局漂移）。
-        if (performance.now() - lastLayoutChange > 500 && reachedSince !== null && performance.now() - reachedSince > 500) {
+        if (performance.now() - lastLayoutChange > 1000 && reachedSince !== null && performance.now() - reachedSince > 500) {
           root.dataset.scrollRestored = 'done'
           return
         }
       }
-      if (performance.now() - start < 6000) requestAnimationFrame(step)
+      if (performance.now() - start < 8000) requestAnimationFrame(step)
       else if (root) root.dataset.scrollRestored = 'timeout'
     }
     window.setTimeout(() => requestAnimationFrame(step), delay)

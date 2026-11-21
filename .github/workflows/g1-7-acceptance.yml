@@ -216,7 +216,7 @@ jobs:
         run: npm run test:domain:runtime-ai-candidate
       - name: Generated event game-hook integration contracts
         run: npm run test:domain:generated-event-hook
-      - name: IndexedDB save repository adapter contracts
+      - name: IndexedDB save repository adapter type contracts
         run: npm run test:domain:indexeddb-save-repository
       - name: Runtime SavePackage orchestration contracts
         run: npm run test:domain:runtime-save-orchestrator
@@ -242,6 +242,8 @@ jobs:
           done
           cat /tmp/guanyuan-vite.log
           exit 1
+      - name: IndexedDB save repository browser contracts (real run)
+        run: npm run test:indexeddb-browser
       - name: Playwright smoke and archive regression
         env:
           TEMP: /tmp

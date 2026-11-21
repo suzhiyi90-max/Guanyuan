@@ -23,32 +23,33 @@ export function useOverlayDialog<T extends HTMLElement>(initialFocusSelector?: s
     let focusRaf = 0
     const focusStart = performance.now()
     let settledSince: number | null = null
+    let landed = false
     const focusStep = () => {
       // 有更新叠层挂载时旧叠层持位即停，不跨叠层抢焦。
       if (newestDialog !== dialog) return
       const preferred = initialFocusSelector ? dialog.querySelector<HTMLElement>(initialFocusSelector) : null
       // 无来源控件：挂载即交首可焦焦点（保持原模态首焦点/trap 行为）。
       if (!preferred) { (focusable()[0] ?? dialog).focus({ preventScroll: true }); return }
-      const ready = Boolean(preferred.getClientRects().length > 0 && !preferred.hasAttribute('disabled'))
+      if (document.activeElement === preferred) landed = true
       // preventScroll——焦点接管不得滚动内层卷轴，否则与回跳滚动恢复互相推走。
-      if (ready) {
-        // 有来源控件：以它为收敛目标，被吹掉即补焦，避免停在兜底/被重排吹散。
-        if (document.activeElement === preferred) {
+      if (landed) {
+        // 来源焦点已落：板内（含用户键盘巡览）即收敛停，不拽回；仅被吹到板外才补焦。
+        if (dialog.contains(document.activeElement)) {
           if (settledSince === null) settledSince = performance.now()
           if (performance.now() - settledSince > 150) return
         } else {
           preferred.focus({ preventScroll: true })
           settledSince = null
         }
-      } else if (dialog.contains(document.activeElement)) {
-        // 无来源控件（如人物档案）：焦点入板即收敛，不覆盖 App 后置焦点。
-        if (settledSince === null) settledSince = performance.now()
-        if (performance.now() - settledSince > 150) return
-      } else if (performance.now() - focusStart > 1200) {
+      } else if (preferred.getClientRects().length > 0 && !preferred.hasAttribute('disabled')) {
+        preferred.focus({ preventScroll: true })
+        settledSince = null
+      } else {
+        // preferred 未就绪/禁用：立即兜底入板保模态首焦点，同时继续重试 preferred 直至落点。
         (focusable()[0] ?? dialog).focus({ preventScroll: true })
-        return
+        settledSince = null
       }
-      if (performance.now() - focusStart < 2000) focusRaf = requestAnimationFrame(focusStep)
+      if (performance.now() - focusStart < 8000) focusRaf = requestAnimationFrame(focusStep)
     }
     focusRaf = requestAnimationFrame(focusStep)
     const trapFocus = (event: KeyboardEvent) => {

@@ -607,13 +607,20 @@ try {
     && await page.locator('.knowledge-legend button:has-text("已核实")').getAttribute('aria-pressed') === 'true'
     && await intelScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, intelOriginScroll),
     `expectedScroll=${intelOriginScroll}; actualScroll=${await intelScroll.evaluate(node => node.scrollTop)}`)
-  // FE-176/177：焦点断言等就绪信号（焦点真实落筛选项）再判定，不做与挂载/退场时序竞态的瞬时读。
+  // FE-176/177：退场重叠期 DOM 可能有新旧两个抽屉，焦点断言取进入实例（末匹配），避免命中退场旧实例假失败。
   await page.waitForFunction(() => {
-    const selected = document.querySelector('.knowledge-legend button[aria-pressed="true"]')
+    const drawers = document.querySelectorAll('.intelligence-drawer')
+    const drawer = drawers[drawers.length - 1]
+    const selected = drawer?.querySelector('.knowledge-legend button[aria-pressed="true"]')
     return Boolean(selected && document.activeElement === selected)
   }, null, { timeout: 8000 }).catch(() => undefined)
   check('FE-176 文书来源回跳后键盘焦点归还当前筛选项',
-    await page.locator('.knowledge-legend button[aria-pressed="true"]').evaluate(node => document.activeElement === node))
+    await page.evaluate(() => {
+      const drawers = document.querySelectorAll('.intelligence-drawer')
+      const drawer = drawers[drawers.length - 1]
+      const selected = drawer?.querySelector('.knowledge-legend button[aria-pressed="true"]')
+      return Boolean(selected && document.activeElement === selected)
+    }))
   const ledgerOriginFilter = await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText()
   await verifiedPins.nth(1).click()
   await page.waitForSelector('.ledger-section', { state: 'visible' })
@@ -721,13 +728,18 @@ try {
   check('FE-177 文书回跳恢复证据板内层滚动位置',
     await evidenceScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, evidenceDocumentOriginScroll),
     `expected=${evidenceDocumentOriginScroll}; actual=${await evidenceScroll.evaluate(node => node.scrollTop)}`)
-  // FE-177：焦点断言等就绪信号（焦点真实落证据板内）再判定，不做与挂载/退场时序竞态的瞬时读。
+  // FE-177：焦点断言取进入实例（末匹配）等就绪信号，避免退场旧板假失败。
   await page.waitForFunction(() => {
-    const board = document.querySelector('.evidence-board')
+    const boards = document.querySelectorAll('.evidence-board')
+    const board = boards[boards.length - 1]
     return Boolean(board && board.contains(document.activeElement))
   }, null, { timeout: 8000 }).catch(() => {})
   check('FE-177 文书回跳后键盘焦点仍由证据板模态接管',
-    await page.locator('.evidence-board').evaluate(node => node.contains(document.activeElement)))
+    await page.evaluate(() => {
+      const boards = document.querySelectorAll('.evidence-board')
+      const board = boards[boards.length - 1]
+      return Boolean(board && board.contains(document.activeElement))
+    }))
   check('FE-177 文书回跳保留原来源上下文',
     (await page.locator('.evidence-board').getAttribute('data-source-focus')) !== 'none')
 
