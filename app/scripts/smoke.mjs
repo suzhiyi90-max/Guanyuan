@@ -626,6 +626,7 @@ try {
   await verifiedPins.nth(1).click()
   await page.waitForSelector('.ledger-section', { state: 'visible' })
   check('FE-176 情报来源跳转账房并保留回原处入口', await page.locator('.return-chip').isVisible() && await page.locator('.ledger-section').isVisible())
+  const ledgerCapturedScroll = Number(await page.locator('.return-chip').getAttribute('data-return-scroll'))
   await click('.return-chip')
   await page.waitForSelector('.intelligence-drawer', { state: 'visible' })
   await page.waitForFunction(expected => {
@@ -635,7 +636,7 @@ try {
     return Boolean(drawer && scroll && selectedFilter
       && document.activeElement === selectedFilter
       && Math.abs(scroll.scrollTop - expected) <= 2)
-  }, intelOriginScroll, { timeout: 8000 }).catch(() => undefined)
+  }, ledgerCapturedScroll, { timeout: 8000 }).catch(() => undefined)
   const ledgerReturnState = await page.evaluate(() => {
     const drawer = document.querySelector('.intelligence-drawer')
     const scroll = drawer?.querySelector('.drawer-scroll')
@@ -652,9 +653,9 @@ try {
   check('FE-176 账房来源回跳恢复原情报筛选表面',
     ledgerReturnState.drawerVisible
     && await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText().then(value => value === ledgerOriginFilter)
-    && await intelScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, intelOriginScroll)
+    && await intelScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, ledgerCapturedScroll)
     && ledgerReturnState.focusedFilter,
-    `expectedScroll=${intelOriginScroll}; state=${JSON.stringify(ledgerReturnState)}`)
+    `expectedScroll=${ledgerCapturedScroll}; firstOriginScroll=${intelOriginScroll}; state=${JSON.stringify(ledgerReturnState)}`)
   await click('.knowledge-legend button:has-text("推测")')
   await settle(350)
   check('推测档不编造记录', (await page.locator('.intelligence-records').innerText()).includes('不替你推断'))

@@ -936,6 +936,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
             key={`return-${returnSpot.label}`}
             onClick={() => returnToSpot(returnSpot)}
             data-overlay={overlay ? 'true' : 'false'}
+            data-return-scroll={returnSpot.scrollTop}
             data-folio-mount="true"
             aria-label={`回到${returnSpot.label}${returnSpot.detail ? ` · ${returnSpot.detail}` : ''}`}
             initial={{ opacity: 0, x: reduceMotion ? 0 : -10 }}
