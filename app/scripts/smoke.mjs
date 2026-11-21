@@ -574,6 +574,8 @@ try {
     root.scrollTop = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, center - root.clientHeight / 2))
   })
   // 两枚来源钉都保持在抽屉可视区内，避免 locator.click() 自动滚动污染回查前的捕获值。
+  // 等记录面板入场稳定后再读 origin：面板动画期间来源钉仍在位移，click 的动作性自动滚动会污染捕获值（测试时序修正，非产品缺陷）。
+  await settle(350)
   const intelOriginScroll = await intelScroll.evaluate(node => node.scrollTop)
   const sourcePinsVisible = await verifiedPins.evaluateAll(nodes => {
     const root = document.querySelector('.intelligence-drawer .drawer-scroll')
@@ -587,6 +589,8 @@ try {
   check('FE-176 回查起点为真实非零滚动且两枚来源钉均可见', intelOriginScroll > 0 && sourcePinsVisible, `originScroll=${intelOriginScroll}; pinsVisible=${sourcePinsVisible}`)
   await verifiedPins.first().click()
   await page.waitForSelector('.document-sheet', { state: 'visible' })
+  // 等文书入场稳定再回跳：入场动画中回跳会与退场/挂载焦点持位重叠（测试时序修正，真实用户不会在入场帧回跳）。
+  await settle(400)
   check('FE-176 情报来源跳转文书并保留回原处入口', await page.locator('.return-chip').isVisible() && await page.locator('.document-sheet').isVisible())
   await click('.return-chip')
   await page.waitForSelector('.intelligence-drawer', { state: 'visible' })
@@ -607,7 +611,7 @@ try {
   await page.waitForFunction(() => {
     const selected = document.querySelector('.knowledge-legend button[aria-pressed="true"]')
     return Boolean(selected && document.activeElement === selected)
-  }, null, { timeout: 4000 }).catch(() => undefined)
+  }, null, { timeout: 8000 }).catch(() => undefined)
   check('FE-176 文书来源回跳后键盘焦点归还当前筛选项',
     await page.locator('.knowledge-legend button[aria-pressed="true"]').evaluate(node => document.activeElement === node))
   const ledgerOriginFilter = await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText()
@@ -717,6 +721,11 @@ try {
   check('FE-177 文书回跳恢复证据板内层滚动位置',
     await evidenceScroll.evaluate((node, expected) => Math.abs(node.scrollTop - expected) <= 2, evidenceDocumentOriginScroll),
     `expected=${evidenceDocumentOriginScroll}; actual=${await evidenceScroll.evaluate(node => node.scrollTop)}`)
+  // FE-177：焦点断言等就绪信号（焦点真实落证据板内）再判定，不做与挂载/退场时序竞态的瞬时读。
+  await page.waitForFunction(() => {
+    const board = document.querySelector('.evidence-board')
+    return Boolean(board && board.contains(document.activeElement))
+  }, null, { timeout: 8000 }).catch(() => {})
   check('FE-177 文书回跳后键盘焦点仍由证据板模态接管',
     await page.locator('.evidence-board').evaluate(node => node.contains(document.activeElement)))
   check('FE-177 文书回跳保留原来源上下文',

@@ -512,8 +512,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const restoreScrollTo = (top: number, selector?: string, delay = 70) => {
     if (!top) return
     const start = performance.now()
-    let lastHeight = -1
-    let lastHeightChange = performance.now()
+    let lastLayout = ''
+    let lastLayoutChange = performance.now()
     let reachedSince: number | null = null
     // FE-177：锚定焦点所在叠层实例的内层滚动容器，避免 querySelector 首/末匹配命中退场中的旧板。
     const resolveRoot = () => {
@@ -536,10 +536,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         root.dataset.scrollRestored = 'pending'
         // 动画/重排窗口内持续持位，对抗焦点滚动与内容增高造成的漂移。
         root.scrollTop = top
-        if (root.scrollHeight !== lastHeight) { lastHeight = root.scrollHeight; lastHeightChange = performance.now() }
+        // 布局签名＝内容高×容器高：晚期布局长高会钳制 scrollTop，须两者都稳定才释放。
+        const layout = `${root.scrollHeight}x${root.clientHeight}`
+        if (layout !== lastLayout) { lastLayout = layout; lastLayoutChange = performance.now(); reachedSince = null }
         if (Math.abs(root.scrollTop - top) <= 2) { if (reachedSince === null) reachedSince = performance.now() } else reachedSince = null
-        // 容量稳定且目标持位连续稳定后才发就绪信号，释放持位（对抗晚期重排漂移）。
-        if (performance.now() - lastHeightChange > 500 && reachedSince !== null && performance.now() - reachedSince > 500) {
+        // 布局稳定且目标持位连续稳定后才发就绪信号，释放持位（对抗晚期重排/布局漂移）。
+        if (performance.now() - lastLayoutChange > 500 && reachedSince !== null && performance.now() - reachedSince > 500) {
           root.dataset.scrollRestored = 'done'
           return
         }
