@@ -16,6 +16,13 @@ const surfaces = [
   ['cases', '案卷'],
   ['life', '生活'],
 ]
+const overlaySurfaces = [
+  ['intelligence', '情报台账', '.intelligence-drawer', '.intelligence-drawer'],
+  ['evidence', '证据板', '.evidence-board', '.evidence-board'],
+  ['plan', '抢护委牌', '.plan-drawer', '.plan-drawer'],
+  ['person', '人物卷', '.side-drawer', '.side-drawer'],
+  ['archive', '全貌档案', '.side-drawer', '.person-archive'],
+]
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
@@ -37,12 +44,14 @@ async function ready(selector) {
   })
 }
 
-async function inspect(width, id, label) {
-  const selector = id === 'prologue' ? '.prologue' : id === 'today' ? '.scene-panel' : id === 'cases' ? '.document-sheet' : '.content-section'
-  await ready(selector)
-  const evidence = await page.evaluate(() => {
+async function inspect(width, id, label, rootSelector = null, readySelector = null) {
+  const surfaceSelector = id === 'prologue' ? '.prologue' : id === 'today' ? '.scene-panel' : id === 'cases' ? '.document-sheet' : '.content-section'
+  await ready(readySelector ?? rootSelector ?? surfaceSelector)
+  const evidence = await page.evaluate(root => {
+    const scope = root ? document.querySelector(root) : document.body
+    const rootRect = root ? scope?.getBoundingClientRect() : null
     const clipped = []
-    for (const el of document.querySelectorAll('body *')) {
+    for (const el of scope?.querySelectorAll('*') ?? []) {
       const style = getComputedStyle(el)
       const rect = el.getBoundingClientRect()
       if (style.display === 'none' || style.visibility === 'hidden' || rect.width < 2 || rect.height < 2) continue
@@ -63,12 +72,37 @@ async function inspect(width, id, label) {
     return {
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
+      rootRect: rootRect ? { left: rootRect.left, right: rootRect.right } : null,
       clipped,
     }
-  })
-  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && evidence.clipped.length === 0
+  }, rootSelector)
+  const rootInViewport = !evidence.rootRect || (evidence.rootRect.left >= -1 && evidence.rootRect.right <= width + 1)
+  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0
   check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify(evidence))
   await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled' })
+}
+
+async function openOverlay(id) {
+  if (id === 'intelligence') await page.locator('.nav-intel').click()
+  if (id === 'evidence') {
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+  }
+  if (id === 'plan') {
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.hotspot-seal').click()
+  }
+  if (id === 'person') {
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').first().click()
+  }
+  if (id === 'archive') await page.locator('.archive-entry').click()
+}
+
+async function closeOverlay(id) {
+  if (id === 'intelligence') await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
+  if (id === 'evidence') await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'plan') await page.locator('.plan-drawer .drawer-header .icon-button').click()
 }
 
 try {
@@ -98,6 +132,12 @@ try {
       await inspect(width, id, label)
       if (id === 'cases') await page.locator('.document-close').click()
     }
+
+    for (const [id, label, rootSelector, readySelector] of overlaySurfaces) {
+      await openOverlay(id)
+      await inspect(width, id, label, rootSelector, readySelector)
+      await closeOverlay(id)
+    }
   }
 } catch (error) {
   check('200% 浏览器契约执行完成', false, error.message)
@@ -105,6 +145,6 @@ try {
 
 await browser.close()
 const passed = results.filter(result => result.ok).length
-const expected = surfaces.length * 2
+const expected = (surfaces.length + overlaySurfaces.length) * 2
 console.log(`Text zoom contracts ${passed}/${expected}${passed === expected && results.length === expected ? ' PASS' : ' FAIL'}`)
 if (passed !== expected || results.length !== expected) process.exit(1)

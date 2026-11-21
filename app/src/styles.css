@@ -7039,7 +7039,7 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
   top: var(--rank-card-identity-top);
   height: var(--rank-card-identity-height);
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   overflow: hidden;
 }
 .name-card.is-rank-card .rank-card-slot-identity b {
