@@ -1010,3 +1010,10 @@
 - 新增 `text-zoom-contract.mjs` / `npm run test:text-zoom`：720/512 两档各验立志与六个一级工作面，共 14 项横向溢出与直接文本裁切断言。
 - G1.7 在现有 vite dev-server smoke 后执行专项，并将 14 张截图纳入既有 artifact；专项连跑两次 14/14，全量 smoke 336/336（含 IndexedDB 32/32）、engine 166/166、build、check:docs 21、diff --check 全 0。
 - 基线与终态均通过，产品 UI/CSS/动效/美术零改动；不改引擎、账本、存档、规则或数值，既有合并/裁决/390/美术闸门不变。
+
+
+### v1.76（2026-11-21 · Patch · FE-179 200% 叠层扩展与品秩卡文字裁切修复）
+
+- 200% 专项扩至情报、证据、委牌、人物卷、全貌档案，两档共 24 项，并新增叠层根节点视口边界断言。
+- 修复人物卷 512 身份槽两行各 2px 裁切：两个 1px 间隙归零，保留全部文字；卡框、slotMap、字体和图位不变。
+- 专项 24/24 连跑两次，dev-server 全量 smoke 336/336（含 IndexedDB 32/32）、engine 166/166、build、check:docs 21、diff --check 全 0；新增回跳封存值探针并校准 smoke 逐次断言，无新规则、美术、引擎、账本或存档改动。
