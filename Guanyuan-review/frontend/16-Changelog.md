@@ -1008,5 +1008,5 @@
 ### v1.75（2026-11-21 · Patch · FE-178 200% 全工作面复验与 CI 固化）
 
 - 新增 `text-zoom-contract.mjs` / `npm run test:text-zoom`：720/512 两档各验立志与六个一级工作面，共 14 项横向溢出与直接文本裁切断言。
-- G1.7 在现有 vite dev-server smoke 后执行专项，并将 14 张截图纳入既有 artifact；专项连跑两次 14/14，engine 166/166、build、check:docs 21、diff --check 全 0。
+- G1.7 在现有 vite dev-server smoke 后执行专项，并将 14 张截图纳入既有 artifact；专项连跑两次 14/14，全量 smoke 336/336（含 IndexedDB 32/32）、engine 166/166、build、check:docs 21、diff --check 全 0。
 - 基线与终态均通过，产品 UI/CSS/动效/美术零改动；不改引擎、账本、存档、规则或数值，既有合并/裁决/390/美术闸门不变。
