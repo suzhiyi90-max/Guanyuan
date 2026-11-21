@@ -986,3 +986,12 @@
 - 修正东堤来源跳转未关闭当前叠层的问题；Smoke 增加文书 / 账房跨来源返回测试。
 - G1.7 CI 与定向 smoke 等待验收；PR #102 Draft/Open，未合并。
 - 不改视觉构图、CSS、动效、美术资产、事实 / 证据语义或 W5 / G1.7 内核。
+
+
+### v1.73（2026-11-20 · Patch · FE-177 跨来源回跳时序竞态修复）
+
+- 修复证据板 / 情报台账跨来源回跳的焦点与滚动时序竞态：叠层挂载即交来源焦点（preventScroll）、收敛式焦点持位＋newestDialog 守卫消除入场/退场重叠抢焦；滚动恢复锚定焦点所在叠层实例、持续持位至布局稳定并发 `data-scroll-restored` 就绪信号。
+- 证据板展开态与来源焦点分离（initialExpanded/onExpandedChange），回跳保留查验面板容量；情报筛选 lifted 到 App 经 returnSpot 捕获/恢复，重挂不重置默认档。
+- Smoke 滚动/焦点断言改等就绪信号；修正 FE-176 读 origin 前记录面板未稳定、文书入场帧即回跳两处测试时序假失败（playwright 动作性自动滚动污染捕获值）。
+- dev-server smoke **336/336（连跑两次稳定）**；check:docs 21 项、test:engine 166/166、build、diff --check 全 0；三档截图眼审通过。分支 `work/fe177-return-race-fix`，Draft/Open，未合并。
+- 不改视觉构图、CSS、动效、美术资产、事实 / 证据语义、数值或 W5 / G1.7 内核。遗留 P2：390 文书视图回跳纸签既有 CSS 隐藏（另轮）。
