@@ -368,6 +368,7 @@ try {
   check('人物档案不提供交谈请托委托等行动入口', !archiveButtons.some(label => /交谈|请托|委托|问话|送礼|升堂/.test(label)))
   await click('.archive-back')
   check('人物档案子页返回综合主页', (await page.locator('.archive-title').innerText()).includes('全貌'))
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.archive-title'), undefined, { timeout: 3000 })
   check('返回综合主页后焦点落在主页标题', await page.evaluate(() => document.activeElement === document.querySelector('.archive-title')))
   const originalArchivePerson = await page.locator('.archive-crumb b').innerText()
   await click('.archive-module:has-text("关系网络")')
