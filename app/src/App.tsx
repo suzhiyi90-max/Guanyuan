@@ -556,6 +556,33 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     if (arrivedTimer.current) window.clearTimeout(arrivedTimer.current)
     arrivedTimer.current = window.setTimeout(() => setArrivedSpot(null), 1200)
   }
+  // FE-176/177：回跳焦点持位——快速回跳时 AnimatePresence 可能复用未卸完旧实例（不重挂），
+  // 挂载持位不重跑；故回跳本身驱动焦点归位（取进入实例），落点收敛即停，不拽后续巡览。
+  const holdReturnFocus = (selectors: string[]) => {
+    const start = performance.now()
+    let settled: number | null = null
+    const step = () => {
+      let target: HTMLElement | undefined
+      for (const sel of selectors) {
+        const all = document.querySelectorAll<HTMLElement>(sel)
+        if (all.length) { target = all[all.length - 1]; break }
+      }
+      if (target) {
+        const dialog = target.closest('[role="dialog"]')
+        if (document.activeElement === target) {
+          if (settled === null) settled = performance.now()
+          if (performance.now() - settled > 150) return
+        } else if (dialog && dialog.contains(document.activeElement)) {
+          return // 用户已在板内巡览，不拽回
+        } else {
+          target.focus({ preventScroll: true })
+          settled = null
+        }
+      }
+      if (performance.now() - start < 2500) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  }
   const returnToSpot = (spot: { detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter } | null) => {
     if (!spot) return
     setReturnSpot(null)
@@ -565,9 +592,14 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     setActiveSection(spot.section)
     // FE-176/177：焦点由叠层挂载就绪信号自行接管（当前筛选项/原证据钉），App 不再延时抢焦形成竞态。
     if (spot.overlay === 'intelligence') {
+      holdReturnFocus(['.intelligence-drawer .knowledge-legend button[aria-pressed="true"]'])
       restoreScrollTo(spot.scrollTop, '.intelligence-drawer .drawer-scroll', 300)
     } else if (spot.overlay === 'evidence') {
+      holdReturnFocus(evidenceFocus ? [`.evidence-board [data-chain-id="${evidenceFocus}"] .chain-card`, '.evidence-board .evidence-head button[aria-label="收起并置"]'] : ['.evidence-board .evidence-head button[aria-label="收起并置"]'])
       restoreScrollTo(spot.scrollTop, '.evidence-board .evidence-scroll', 300)
+    } else if (spot.overlay === 'person') {
+      holdReturnFocus(['.archive-title'])
+      restoreScrollTo(spot.scrollTop)
     } else {
       restoreScrollTo(spot.scrollTop)
     }
