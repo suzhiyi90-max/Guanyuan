@@ -22,6 +22,10 @@ const overlaySurfaces = [
   ['plan', '抢护委牌', '.plan-drawer', '.plan-drawer'],
   ['person', '人物卷', '.side-drawer', '.side-drawer'],
   ['archive', '全貌档案', '.side-drawer', '.person-archive'],
+  ['debt', '人情簿', '.debt-folio', '.debt-folio'],
+  ['power', '权界纸', '.pw-folio', '.pw-folio'],
+  ['rule', '则例册', '.rb-folio', '.rb-folio'],
+  ['save', '存档案卷', '.save-folio', '.save-folio-library'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -97,12 +101,31 @@ async function openOverlay(id) {
     await page.locator('.person-card').first().click()
   }
   if (id === 'archive') await page.locator('.archive-entry').click()
+  if (id === 'debt') {
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.people-debt-button').click()
+  }
+  if (id === 'power') await page.locator('.power-seal').click()
+  if (id === 'rule') await page.locator('.rule-seal').click()
+  if (id === 'save') {
+    await page.locator('.goal-seal').click()
+    await page.locator('.save-folio-head').click()
+    await page.locator('.save-folio-library').scrollIntoViewIfNeeded()
+  }
 }
 
 async function closeOverlay(id) {
   if (id === 'intelligence') await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
   if (id === 'evidence') await page.locator('[aria-label="收起并置"]').click()
   if (id === 'plan') await page.locator('.plan-drawer .drawer-header .icon-button').click()
+  if (id === 'archive') {
+    await page.locator('.archive-back').click()
+    await page.locator('.side-drawer .drawer-header .icon-button').click()
+  }
+  if (id === 'debt') await page.locator('[aria-label="收起人情簿"]').click()
+  if (id === 'power') await page.locator('[aria-label="收起权界纸"]').click()
+  if (id === 'rule') await page.locator('[aria-label="收起则例册"]').click()
+  if (id === 'save') await page.locator('.start-button').click()
 }
 
 try {
