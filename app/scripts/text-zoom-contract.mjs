@@ -46,6 +46,10 @@ const featureSurfaces = [
   ['station', '北驿铺', '.location-scene', '.location-layout'],
   ['town', '青石镇', '.settlement-scene', '.location-layout'],
   ['manor', '桑家庄', '.settlement-scene', '.location-layout'],
+  ['compare', '呈文对勘', '.document-sheet', '#document-panel[data-doc-mode="compare"]'],
+  ['dossier', '卷宗', '.document-sheet', '.dossier-folio'],
+  ['profile', '自我履历', '.profile-folio', '.profile-body'],
+  ['signing', '签押纸', '.signing-paper', '.signing-seal'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -194,10 +198,37 @@ async function closeStateSurface(id) {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'signing') {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+    await page.evaluate(() => {
+      localStorage.clear()
+      return new Promise(resolve => {
+        const request = indexedDB.deleteDatabase('guanyuan-world-saves')
+        request.onsuccess = request.onerror = request.onblocked = () => resolve(true)
+      })
+    })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('.goal-card').first().click()
+    await page.locator('button:has-text("以此立志，进入第一日")').click()
+    await page.locator('.hotspot-seal').click()
+    await page.locator('.guarantee-check').click()
+    await page.locator('button:has-text("签押，发起抢护")').click()
+    return
+  }
   await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
   await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
   if (id === 'world') return
   if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+  if (id === 'compare' || id === 'dossier') {
+    await page.locator('.main-nav button:has-text("案卷")').click()
+    await page.locator(`#document-tab-${id}`).click()
+    return
+  }
+  if (id === 'profile') {
+    await page.locator('.nav-profile').click()
+    return
+  }
   if (id === 'causality' || id === 'brief') {
     await page.locator('.main-nav button:has-text("事务")').click()
     if (id === 'causality') await page.locator('.outcome-causal-link').click()
@@ -219,6 +250,12 @@ async function closeFeatureSurface(id) {
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
+  if (id === 'compare' || id === 'dossier') await page.locator('.document-close').click()
+  if (id === 'profile') await page.locator('[aria-label="合上履历"]').click()
+  if (id === 'signing') {
+    await page.locator('.task-board').waitFor({ state: 'visible' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+  }
   if (['atlas', 'arrival', 'city', 'journey'].includes(id)) await page.locator('[aria-label="收起舆图"]').click()
   if (id === 'ferry' || id === 'station') await page.locator('[aria-label="收起地点场景"]').click()
   if (id === 'town' || id === 'manor') await page.locator('[aria-label="收起镇庄场景"]').click()
