@@ -34,6 +34,13 @@ const stateSurfaces = [
   ['official', '上宪批答', '.review-paper', '.review-paper'],
   ['epilogue', '章末行状', '.career-record', '.career-record'],
 ]
+const featureSurfaces = [
+  ['world', '世界事件卡', '.world-card', '.world-card'],
+  ['causality', '因果纸', '.causal-folio', '.causal-folio'],
+  ['brief', '详文拟稿', '.brief-folio', '.brief-folio'],
+  ['atlas', '舆图', '.atlas-drawer', '.atlas-map-layout'],
+  ['arrival', '抵达样纸', '.atlas-drawer', '.arrival-preview'],
+]
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
@@ -165,6 +172,32 @@ async function closeStateSurface(id) {
   if (id === 'epilogue') await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
+async function openFeatureSurface(id) {
+  await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (id === 'world') return
+  if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+  if (id === 'causality' || id === 'brief') {
+    await page.locator('.main-nav button:has-text("事务")').click()
+    if (id === 'causality') await page.locator('.outcome-causal-link').click()
+    if (id === 'brief') await page.locator('button:has-text("拟详文")').click()
+    return
+  }
+  await page.locator('.main-nav button:has-text("今日")').click()
+  await page.locator('.scene-atlas-button').click()
+  if (id === 'arrival') {
+    await page.locator('.atlas-node-inspector .primary-button').click()
+    await page.locator('.journey-preview-button').click()
+  }
+}
+
+async function closeFeatureSurface(id) {
+  if (id === 'world') await page.locator('.world-later').click()
+  if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
+  if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
+  if (id === 'atlas' || id === 'arrival') await page.locator('[aria-label="收起舆图"]').click()
+}
+
 try {
   for (const width of [720, 512]) {
     await page.setViewportSize({ width, height: 900 })
@@ -198,6 +231,11 @@ try {
       await inspect(width, id, label, rootSelector, readySelector)
       await closeOverlay(id)
     }
+    for (const [id, label, rootSelector, readySelector] of featureSurfaces) {
+      await openFeatureSurface(id)
+      await inspect(width, id, label, rootSelector, readySelector)
+      await closeFeatureSurface(id)
+    }
     for (const [id, label, rootSelector, readySelector] of stateSurfaces) {
       await openStateSurface(id)
       await inspect(width, id, label, rootSelector, readySelector)
@@ -210,6 +248,6 @@ try {
 
 await browser.close()
 const passed = results.filter(result => result.ok).length
-const expected = (surfaces.length + overlaySurfaces.length + stateSurfaces.length) * 2
+const expected = (surfaces.length + overlaySurfaces.length + featureSurfaces.length + stateSurfaces.length) * 2
 console.log(`Text zoom contracts ${passed}/${expected}${passed === expected && results.length === expected ? ' PASS' : ' FAIL'}`)
 if (passed !== expected || results.length !== expected) process.exit(1)
