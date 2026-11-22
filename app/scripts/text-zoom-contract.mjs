@@ -40,6 +40,12 @@ const featureSurfaces = [
   ['brief', '详文拟稿', '.brief-folio', '.brief-folio'],
   ['atlas', '舆图', '.atlas-drawer', '.atlas-map-layout'],
   ['arrival', '抵达样纸', '.atlas-drawer', '.arrival-preview'],
+  ['city', '城郭图', '.atlas-drawer', '.city-panel'],
+  ['journey', '行程样纸', '.atlas-drawer', '.journey-preview'],
+  ['ferry', '河湾渡口', '.location-scene', '.location-layout'],
+  ['station', '北驿铺', '.location-scene', '.location-layout'],
+  ['town', '青石镇', '.settlement-scene', '.location-layout'],
+  ['manor', '桑家庄', '.settlement-scene', '.location-layout'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -92,11 +98,26 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       scrollWidth: document.documentElement.scrollWidth,
       rootRect: rootRect ? { left: rootRect.left, right: rootRect.right } : null,
       clipped,
+      overlapping: (() => {
+        const footer = scope?.querySelector('.location-paper > footer')
+        if (!footer) return []
+        const footerRect = footer.getBoundingClientRect()
+        const overlaps = []
+        for (const el of scope.querySelectorAll('.location-inspector > .primary-button, .location-inspector > .outline-button, .location-presence')) {
+          const inspector = el.closest('.location-inspector')
+          if (inspector && getComputedStyle(inspector).overflowY !== 'visible') continue
+          const rect = el.getBoundingClientRect()
+          const x = Math.min(rect.right, footerRect.right) - Math.max(rect.left, footerRect.left)
+          const y = Math.min(rect.bottom, footerRect.bottom) - Math.max(rect.top, footerRect.top)
+          if (x > 1 && y > 1) overlaps.push({ element: el.className, x, y })
+        }
+        return overlaps
+      })(),
     }
   }, rootSelector)
   const rootInViewport = !evidence.rootRect || (evidence.rootRect.left >= -1 && evidence.rootRect.right <= width + 1)
   const invalidText = id === 'summary' && (await page.locator(rootSelector).innerText()).includes('undefined')
-  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && !invalidText
+  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText
   check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText }))
   await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled' })
 }
@@ -185,9 +206,12 @@ async function openFeatureSurface(id) {
   }
   await page.locator('.main-nav button:has-text("今日")').click()
   await page.locator('.scene-atlas-button').click()
-  if (id === 'arrival') {
+  if (id === 'city') await page.locator('#atlas-tab-city').click()
+  if (id === 'journey' || id === 'arrival') await page.locator('.atlas-node-inspector .primary-button').click()
+  if (id === 'arrival') await page.locator('.journey-preview-button').click()
+  if (['ferry', 'station', 'town', 'manor'].includes(id)) {
+    await page.locator(`[data-node-id="${id}"]`).click()
     await page.locator('.atlas-node-inspector .primary-button').click()
-    await page.locator('.journey-preview-button').click()
   }
 }
 
@@ -195,7 +219,9 @@ async function closeFeatureSurface(id) {
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
-  if (id === 'atlas' || id === 'arrival') await page.locator('[aria-label="收起舆图"]').click()
+  if (['atlas', 'arrival', 'city', 'journey'].includes(id)) await page.locator('[aria-label="收起舆图"]').click()
+  if (id === 'ferry' || id === 'station') await page.locator('[aria-label="收起地点场景"]').click()
+  if (id === 'town' || id === 'manor') await page.locator('[aria-label="收起镇庄场景"]').click()
 }
 
 try {

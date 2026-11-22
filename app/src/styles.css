@@ -2931,7 +2931,7 @@ html[data-casefolder-fallback='true'] .dossier-cover-note { display: block; }
   .location-anchor b { font-size: 9px; }
   .location-anchor small { font-size: 6px; }
   .location-paper { border-left: 0; border-top: 1px solid #cbbba0; }
-  .location-inspector { overflow: visible; padding: 16px; }
+  .location-inspector { flex: 0 0 auto; overflow: visible; padding: 16px; }
   .location-inspector-title { margin: 16px 0 13px; }
   .location-inspector > p { font-size: 12px; }
   .location-foot { padding: 0 12px; }
