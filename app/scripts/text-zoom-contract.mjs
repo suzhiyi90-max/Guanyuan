@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs'
 // 依赖已启动的 vite dev server；只测既有页面，不注入字号或改写产品 DOM。
 const BASE = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const OUT = process.env.TEXT_ZOOM_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-text-zoom`
+const smokeFixtureUrl = name => { const url = new URL(BASE); url.searchParams.set('smoke', name); return url.toString() }
 mkdirSync(OUT, { recursive: true })
 
 const surfaces = [
@@ -26,6 +27,12 @@ const overlaySurfaces = [
   ['power', '权界纸', '.pw-folio', '.pw-folio'],
   ['rule', '则例册', '.rb-folio', '.rb-folio'],
   ['save', '存档案卷', '.save-folio', '.save-folio-library'],
+]
+const stateSurfaces = [
+  ['banquet', '夜宴', '.banquet-modal', '.banquet-modal'],
+  ['summary', '夜结算', '.day-summary', '.day-summary'],
+  ['official', '上宪批答', '.review-paper', '.review-paper'],
+  ['epilogue', '章末行状', '.career-record', '.career-record'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -81,8 +88,9 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     }
   }, rootSelector)
   const rootInViewport = !evidence.rootRect || (evidence.rootRect.left >= -1 && evidence.rootRect.right <= width + 1)
-  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0
-  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify(evidence))
+  const invalidText = id === 'summary' && (await page.locator(rootSelector).innerText()).includes('undefined')
+  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && !invalidText
+  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText }))
   await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled' })
 }
 
@@ -128,6 +136,35 @@ async function closeOverlay(id) {
   if (id === 'save') await page.locator('.start-button').click()
 }
 
+async function openStateSurface(id) {
+  if (id === 'banquet') {
+    await page.goto(smokeFixtureUrl('day10-night'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.scene-panel').waitFor({ state: 'visible' })
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.hotspot-invitation').click()
+  }
+  if (id === 'summary') await page.locator('button:has-text("闭门查旧册")').click()
+  if (id === 'official') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.thread-list button:has-text("上宪来文")').click()
+  }
+  if (id === 'epilogue') {
+    await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.scene-panel').waitFor({ state: 'visible' })
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.epilogue-entry').click()
+  }
+}
+
+async function closeStateSurface(id) {
+  if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
+  if (id === 'official') await page.locator('[aria-label="收起来文"]').click()
+  if (id === 'epilogue') await page.locator('[aria-label="收起考语与行状"]').click()
+}
+
 try {
   for (const width of [720, 512]) {
     await page.setViewportSize({ width, height: 900 })
@@ -161,6 +198,11 @@ try {
       await inspect(width, id, label, rootSelector, readySelector)
       await closeOverlay(id)
     }
+    for (const [id, label, rootSelector, readySelector] of stateSurfaces) {
+      await openStateSurface(id)
+      await inspect(width, id, label, rootSelector, readySelector)
+      await closeStateSurface(id)
+    }
   }
 } catch (error) {
   check('200% 浏览器契约执行完成', false, error.message)
@@ -168,6 +210,6 @@ try {
 
 await browser.close()
 const passed = results.filter(result => result.ok).length
-const expected = (surfaces.length + overlaySurfaces.length) * 2
+const expected = (surfaces.length + overlaySurfaces.length + stateSurfaces.length) * 2
 console.log(`Text zoom contracts ${passed}/${expected}${passed === expected && results.length === expected ? ' PASS' : ' FAIL'}`)
 if (passed !== expected || results.length !== expected) process.exit(1)

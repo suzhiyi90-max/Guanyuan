@@ -257,7 +257,7 @@ export function DaySummary({ log, privateFunds, day, reckoning, onContinue, onLo
           </section>
         )}
         <div className="summary-stats"><span>私囊余 <b>{privateFunds}</b> 两</span><span>情报疑点已留痕</span><span>抢护任务按自身日程推进</span></div>
-        <button className="primary-button" onClick={onContinue}>翻到第{dayNames[day]}日 · 晨<ArrowRight size={17} /></button>
+        <button className="primary-button" onClick={onContinue}>{day >= 10 ? '回到第十日 · 晨' : `翻到第${dayNames[day]}日 · 晨`}<ArrowRight size={17} /></button>
       </motion.div>
     </motion.section>
   )
