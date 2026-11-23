@@ -52,6 +52,10 @@ const featureSurfaces = [
   ['signing', '签押纸', '.signing-paper', '.signing-seal'],
   ['reading', '呈文释文', '.document-sheet', '#document-panel[data-doc-mode="reading"]'],
   ['narration', '候墨备笔', '.narration-card', '.narrator-config[data-open="true"]'],
+  ['desk', '掌上案头', '.desk-drawer', '.desk-sheet'],
+  ['narrationArchive', '候墨查档', '.narration-card', '.narration-stage[data-phase="archive"]'],
+  ['narrationDraft', '候墨议拟', '.narration-card', '.narration-stage[data-phase="draft"]'],
+  ['narrationInk', '候墨落笔', '.narration-card', '.narration-stage[data-phase="ink"]'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -199,36 +203,72 @@ async function closeStateSurface(id) {
   if (id === 'epilogue') await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
-async function openFeatureSurface(id) {
-  if (id === 'narration') {
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' })
-    await page.evaluate(() => {
-      localStorage.clear()
-      return new Promise(resolve => {
-        const request = indexedDB.deleteDatabase('guanyuan-world-saves')
-        request.onsuccess = request.onerror = request.onblocked = () => resolve(true)
-      })
+const syntheticNarrative = JSON.stringify({
+  beat: { scene: '县衙 · 签押房', present: ['王慎之', '你'], mood: '试探' },
+  title: '灯下问册',
+  scene: '县衙 · 签押房',
+  present: '王慎之 你',
+  known: '你已知道两版呈文对工法说法不一。',
+  body: '王慎之把旧册推到灯下，指尖停在运输损耗那一行。你没有急着追问，只把两版呈文并在一处，看他先翻哪一页。',
+  options: [
+    { label: '记下这次翻检', hint: '只留已办，不添凭据', effect: 'log-done', result: '旧册已经翻检，两版呈文仍并排放在灯下。', refs: [] },
+    { label: '留待以后再问', hint: '保留未决，不推进事务', effect: 'log-stuck', result: '运输损耗仍留作未决，旧册没有合上。', refs: [] },
+  ],
+})
+const narrativeMockUrl = 'https://api.deepseek.com/v1/chat/completions'
+const narrativeMockBody = `data: ${JSON.stringify({ choices: [{ delta: { content: syntheticNarrative }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: syntheticNarrative.length } })}\n\ndata: [DONE]\n\n`
+let releaseNarrativeMock = async () => {}
+
+async function installNarrativeMock(hold) {
+  releaseNarrativeMock = async () => {}
+  await page.unroute(narrativeMockUrl)
+  await page.route(narrativeMockUrl, route => {
+    if (!hold) return route.fulfill({ status: 200, contentType: 'text/event-stream', body: narrativeMockBody })
+    releaseNarrativeMock = () => route.fulfill({ status: 200, contentType: 'text/event-stream', body: narrativeMockBody })
+  })
+}
+
+async function enterFreshToday() {
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.evaluate(() => {
+    localStorage.clear()
+    return new Promise(resolve => {
+      const request = indexedDB.deleteDatabase('guanyuan-world-saves')
+      request.onsuccess = request.onerror = request.onblocked = () => resolve(true)
     })
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.locator('.goal-card').first().click()
-    await page.locator('button:has-text("以此立志，进入第一日")').click()
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.goal-card').first().click()
+  await page.locator('button:has-text("以此立志，进入第一日")').click()
+}
+
+async function openFeatureSurface(id) {
+  if (id === 'desk') {
+    await enterFreshToday()
+    await page.locator('.desk-tab').click()
+    return
+  }
+  if (['narrationArchive', 'narrationDraft', 'narrationInk'].includes(id)) {
+    await enterFreshToday()
+    await page.locator('.desk-tab').click()
+    await page.locator('.desk-drawer .official-letter.is-narration').click()
+    await page.locator('.narrator-switch').click()
+    await page.locator('[aria-label="模型钥匙"]').fill('synthetic-test-only')
+    await page.locator('.narrator-mini:has-text("收好")').click()
+    await page.locator('.narration-await').waitFor({ state: 'visible' })
+    await installNarrativeMock(id !== 'narrationInk')
+    await page.locator('.narration-await').click()
+    return
+  }
+  if (id === 'narration') {
+    await enterFreshToday()
     await page.locator('.desk-tab').click()
     await page.locator('.desk-drawer .official-letter.is-narration').click()
     return
   }
   if (id === 'signing') {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' })
-    await page.evaluate(() => {
-      localStorage.clear()
-      return new Promise(resolve => {
-        const request = indexedDB.deleteDatabase('guanyuan-world-saves')
-        request.onsuccess = request.onerror = request.onblocked = () => resolve(true)
-      })
-    })
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.locator('.goal-card').first().click()
-    await page.locator('button:has-text("以此立志，进入第一日")').click()
+    await enterFreshToday()
     await page.locator('.hotspot-seal').click()
     await page.locator('.guarantee-check').click()
     await page.locator('button:has-text("签押，发起抢护")').click()
@@ -269,6 +309,11 @@ async function closeFeatureSurface(id) {
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
   if (id === 'compare' || id === 'dossier' || id === 'reading') await page.locator('.document-close').click()
+  if (id === 'desk') await page.locator('[aria-label="关闭今日案头"]').click()
+  if (['narrationArchive', 'narrationDraft', 'narrationInk'].includes(id)) {
+    await releaseNarrativeMock()
+    await page.locator('.narration-card [aria-label="回案头"]').click()
+  }
   if (id === 'narration') await page.locator('.narration-card [aria-label="回案头"]').click()
   if (id === 'profile') await page.locator('[aria-label="合上履历"]').click()
   if (id === 'signing') {
