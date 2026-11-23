@@ -50,6 +50,8 @@ const featureSurfaces = [
   ['dossier', '卷宗', '.document-sheet', '.dossier-folio'],
   ['profile', '自我履历', '.profile-folio', '.profile-body'],
   ['signing', '签押纸', '.signing-paper', '.signing-seal'],
+  ['reading', '呈文释文', '.document-sheet', '#document-panel[data-doc-mode="reading"]'],
+  ['narration', '候墨备笔', '.narration-card', '.narrator-config[data-open="true"]'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -198,6 +200,22 @@ async function closeStateSurface(id) {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'narration') {
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+    await page.evaluate(() => {
+      localStorage.clear()
+      return new Promise(resolve => {
+        const request = indexedDB.deleteDatabase('guanyuan-world-saves')
+        request.onsuccess = request.onerror = request.onblocked = () => resolve(true)
+      })
+    })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('.goal-card').first().click()
+    await page.locator('button:has-text("以此立志，进入第一日")').click()
+    await page.locator('.desk-tab').click()
+    await page.locator('.desk-drawer .official-letter.is-narration').click()
+    return
+  }
   if (id === 'signing') {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto(BASE, { waitUntil: 'domcontentloaded' })
@@ -220,7 +238,7 @@ async function openFeatureSurface(id) {
   await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
   if (id === 'world') return
   if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
-  if (id === 'compare' || id === 'dossier') {
+  if (id === 'compare' || id === 'dossier' || id === 'reading') {
     await page.locator('.main-nav button:has-text("案卷")').click()
     await page.locator(`#document-tab-${id}`).click()
     return
@@ -250,7 +268,8 @@ async function closeFeatureSurface(id) {
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
-  if (id === 'compare' || id === 'dossier') await page.locator('.document-close').click()
+  if (id === 'compare' || id === 'dossier' || id === 'reading') await page.locator('.document-close').click()
+  if (id === 'narration') await page.locator('.narration-card [aria-label="回案头"]').click()
   if (id === 'profile') await page.locator('[aria-label="合上履历"]').click()
   if (id === 'signing') {
     await page.locator('.task-board').waitFor({ state: 'visible' })
