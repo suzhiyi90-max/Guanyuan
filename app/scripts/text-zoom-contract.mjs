@@ -56,6 +56,8 @@ const featureSurfaces = [
   ['narrationArchive', '候墨查档', '.narration-card', '.narration-stage[data-phase="archive"]'],
   ['narrationDraft', '候墨议拟', '.narration-card', '.narration-stage[data-phase="draft"]'],
   ['narrationInk', '候墨落笔', '.narration-card', '.narration-stage[data-phase="ink"]'],
+  ['narrationSettled', '候选成卷', '.world-card', '.world-ai-slip'],
+  ['narrationQuiet', '断供回落', '.narration-card', '.narration-quiet'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -205,14 +207,14 @@ async function closeStateSurface(id) {
 
 const syntheticNarrative = JSON.stringify({
   beat: { scene: '县衙 · 签押房', present: ['王慎之', '你'], mood: '试探' },
-  title: '灯下问册',
+  title: '翻检旧册',
   scene: '县衙 · 签押房',
   present: '王慎之 你',
-  known: '你已知道两版呈文对工法说法不一。',
-  body: '王慎之把旧册推到灯下，指尖停在运输损耗那一行。你没有急着追问，只把两版呈文并在一处，看他先翻哪一页。',
+  known: '两版呈文的工法措辞不同。',
+  body: '王慎之把旧册推到灯下，指尖停在运输损耗那一行。你不作声，只把两版呈文并在一处，看他先翻哪一页。',
   options: [
     { label: '记下这次翻检', hint: '只留已办，不添凭据', effect: 'log-done', result: '旧册已经翻检，两版呈文仍并排放在灯下。', refs: [] },
-    { label: '留待以后再问', hint: '保留未决，不推进事务', effect: 'log-stuck', result: '运输损耗仍留作未决，旧册没有合上。', refs: [] },
+    { label: '留待后核', hint: '保留未决，不推进事务', effect: 'log-stuck', result: '运输损耗仍留作未决，旧册没有合上。', refs: [] },
   ],
 })
 const narrativeMockUrl = 'https://api.deepseek.com/v1/chat/completions'
@@ -226,6 +228,12 @@ async function installNarrativeMock(hold) {
     if (!hold) return route.fulfill({ status: 200, contentType: 'text/event-stream', body: narrativeMockBody })
     releaseNarrativeMock = () => route.fulfill({ status: 200, contentType: 'text/event-stream', body: narrativeMockBody })
   })
+}
+
+async function installNarrativeFailure() {
+  releaseNarrativeMock = async () => {}
+  await page.unroute(narrativeMockUrl)
+  await page.route(narrativeMockUrl, route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'synthetic unavailable' }))
 }
 
 async function enterFreshToday() {
@@ -248,7 +256,7 @@ async function openFeatureSurface(id) {
     await page.locator('.desk-tab').click()
     return
   }
-  if (['narrationArchive', 'narrationDraft', 'narrationInk'].includes(id)) {
+  if (['narrationArchive', 'narrationDraft', 'narrationInk', 'narrationSettled', 'narrationQuiet'].includes(id)) {
     await enterFreshToday()
     await page.locator('.desk-tab').click()
     await page.locator('.desk-drawer .official-letter.is-narration').click()
@@ -256,7 +264,8 @@ async function openFeatureSurface(id) {
     await page.locator('[aria-label="模型钥匙"]').fill('synthetic-test-only')
     await page.locator('.narrator-mini:has-text("收好")').click()
     await page.locator('.narration-await').waitFor({ state: 'visible' })
-    await installNarrativeMock(id !== 'narrationInk')
+    if (id === 'narrationQuiet') await installNarrativeFailure()
+    else await installNarrativeMock(!['narrationInk', 'narrationSettled'].includes(id))
     await page.locator('.narration-await').click()
     return
   }
@@ -310,10 +319,12 @@ async function closeFeatureSurface(id) {
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
   if (id === 'compare' || id === 'dossier' || id === 'reading') await page.locator('.document-close').click()
   if (id === 'desk') await page.locator('[aria-label="关闭今日案头"]').click()
-  if (['narrationArchive', 'narrationDraft', 'narrationInk'].includes(id)) {
+  if (['narrationArchive', 'narrationDraft', 'narrationInk', 'narrationQuiet'].includes(id)) {
     await releaseNarrativeMock()
-    await page.locator('.narration-card [aria-label="回案头"]').click()
+    if (await page.locator('.world-later').count()) await page.locator('.world-later').click()
+    else await page.locator('.narration-card [aria-label="回案头"]').click()
   }
+  if (id === 'narrationSettled') await page.locator('.world-later').click()
   if (id === 'narration') await page.locator('.narration-card [aria-label="回案头"]').click()
   if (id === 'profile') await page.locator('[aria-label="合上履历"]').click()
   if (id === 'signing') {
