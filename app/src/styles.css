@@ -4179,6 +4179,12 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
   .growth-axis:last-child { grid-column: auto; }
   .doc-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 900px) {
+  .people-view-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .people-view-tabs > button { min-height: 48px; padding: 8px 10px; }
+  .people-view-tabs > button > span:not(.section-subtab-ink) { font-size: 11.5px; letter-spacing: .04em; white-space: nowrap; }
+  .people-view-tabs > button > small { font-size: 7.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 @media (max-width: 700px) {
   .decency-line { padding: 13px 13px 11px; }
   .decency-head { flex-direction: column; gap: 8px; }
@@ -4195,10 +4201,6 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
   .growth-slip { margin: 10px 14px 0; }
   .brief-foot-actions { flex-direction: column; align-items: stretch; gap: 7px; }
   .brief-foot-actions .text-link { justify-content: center; }
-  .people-view-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .people-view-tabs > button { min-height: 48px; padding: 8px 10px; }
-  .people-view-tabs > button > span:not(.section-subtab-ink) { font-size: 11.5px; letter-spacing: .04em; white-space: nowrap; }
-  .people-view-tabs > button > small { font-size: 7.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: reduce) {
   .decency-line, .growth-preview, .growth-slip, .doc-kind-chain, .doc-kind { transition: none !important; }
@@ -5187,6 +5189,7 @@ html[data-readacross-fallback='true'] .read-across.is-strip .read-across-strip-h
   .read-across-columns { grid-template-columns: 1fr; }
   .read-across-col { border-right: 0; border-bottom: 1px dashed #d3c4ad; }
   .read-across-col:last-child { border-bottom: 0; }
+  .read-across-strip-grid small { overflow: visible; white-space: normal; }
 }
 @media (max-width: 700px) {
   .read-across-head { padding: 11px 12px 9px; }

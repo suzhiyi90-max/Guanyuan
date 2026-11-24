@@ -72,6 +72,15 @@ const featureSurfaces = [
   ['saveImport', '便携存档预检', '.save-folio', '.save-folio-import-preview'],
   ['saveImportDuplicate', '重复档案拒绝', '.save-folio', '.save-folio-import [role="alert"]'],
   ['saveDelete', '档案删除确认', '.save-folio-delete-dialog', '.save-folio-delete-dialog'],
+  ['personQuestions', '人物三问分签', '.side-drawer', '#person-folio-questions'],
+  ['personHistory', '人物行状分签', '.side-drawer', '#person-folio-history'],
+  ['peopleNetwork', '人情关系谱', '.content-section', '#people-panel-network'],
+  ['peopleCollection', '人情图鉴', '.content-section', '#people-panel-collection'],
+  ['peopleGrowth', '人情成长预览', '.content-section', '#people-panel-growth'],
+  ['lifeHome', '生活内宅', '.content-section', '#life-panel-home'],
+  ['lifeStreet', '生活街市', '.content-section', '#life-panel-street'],
+  ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
+  ['ledgerCompare', '账房并置分签', '.content-section', '.ledger-folio-tabs[data-active="compare"]'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -372,6 +381,28 @@ async function openFeatureSurface(id) {
   await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
   if (id === 'world') return
   if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+  if (id === 'personQuestions' || id === 'personHistory') {
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card:not(.depth-闻名)').first().click()
+    await page.locator(`#person-tab-${id === 'personQuestions' ? 'questions' : 'history'}`).click()
+    return
+  }
+  if (id.startsWith('people')) {
+    await page.locator('.main-nav button:has-text("人情")').click()
+    const view = { peopleNetwork: 'network', peopleCollection: 'collection', peopleGrowth: 'growth' }[id]
+    if (view) await page.locator(`#people-tab-${view}`).click()
+    return
+  }
+  if (id === 'lifeHome' || id === 'lifeStreet') {
+    await page.locator('.main-nav button:has-text("生活")').click()
+    await page.locator(`#life-tab-${id === 'lifeHome' ? 'home' : 'street'}`).click()
+    return
+  }
+  if (id === 'ledgerMaterial' || id === 'ledgerCompare') {
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-folio-tabs').getByRole('tab', { name: id === 'ledgerMaterial' ? '料账' : '并置', exact: true }).click()
+    return
+  }
   if (id === 'compare' || id === 'dossier' || id === 'reading') {
     await page.locator('.main-nav button:has-text("案卷")').click()
     await page.locator(`#document-tab-${id}`).click()
@@ -412,6 +443,7 @@ async function closeFeatureSurface(id) {
   if (['saveImport', 'saveImportDuplicate', 'saveDelete'].includes(id)) await page.locator('.start-button').click()
   if (id.startsWith('readPrefs')) await page.locator('[aria-label="收起阅览偏好"]').click()
   if (id === 'parley' || id === 'parleyAnswer' || id === 'parleyGreeted') await page.locator('.parley-head .icon-button').click()
+  if (id === 'personQuestions' || id === 'personHistory') await page.locator('.side-drawer .drawer-header .icon-button').click()
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
