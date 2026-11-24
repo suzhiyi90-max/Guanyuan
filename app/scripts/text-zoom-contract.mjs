@@ -32,6 +32,9 @@ const stateSurfaces = [
   ['banquet', '夜宴', '.banquet-modal', '.banquet-modal'],
   ['summary', '夜结算', '.day-summary', '.day-summary'],
   ['official', '上宪批答', '.review-paper', '.review-paper'],
+  ['officialAction', '上宪批答 · 压案查验', '.review-paper', '[data-action-id="suppress"][aria-pressed="true"]'],
+  ['officialConfirm', '上宪批答 · 压案确认', '.review-paper', '.action-confirm'],
+  ['officialConfirmed', '上宪批答 · 压案入卷', '.review-paper', '.review-paper[data-reply-state="archived"] .action-archive-seal'],
   ['epilogue', '章末行状', '.career-record', '.career-record'],
   ['epilogueCorner', '章末折角', '.career-record', '.career-corner-slip'],
   ['epilogueDeeds', '章末行状次页', '.career-record', '#career-panel-deeds'],
@@ -81,6 +84,16 @@ const featureSurfaces = [
   ['lifeStreet', '生活街市', '.content-section', '#life-panel-street'],
   ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
   ['ledgerCompare', '账房并置分签', '.content-section', '.ledger-folio-tabs[data-active="compare"]'],
+  ['affairsTasks', '事务盘 · 在办', '.content-section', '#affairs-panel-tasks'],
+  ['affairsTokens', '政令木牌 · 抽取', '.content-section', '#affairs-panel-tokens'],
+  ['affairsTokenBack', '政令木牌 · 翻面', '.content-section', '#affairs-panel-tokens .policy-flip-card.is-back'],
+  ['affairsTokenCompare', '政令木牌 · 并置', '.content-section', '.policy-compare-slots'],
+  ['affairsOffices', '六房值房 · 工房', '.content-section', '#affairs-panel-offices'],
+  ['affairsOfficePersonnel', '六房值房 · 吏房', '.content-section', '#office-tab-吏[aria-selected="true"]'],
+  ['affairsOfficeRevenue', '六房值房 · 户房', '.content-section', '#office-tab-户[aria-selected="true"]'],
+  ['affairsOfficeRites', '六房值房 · 礼房', '.content-section', '#office-tab-礼[aria-selected="true"]'],
+  ['affairsOfficeWar', '六房值房 · 兵房', '.content-section', '#office-tab-兵[aria-selected="true"]'],
+  ['affairsOfficeJustice', '六房值房 · 刑房', '.content-section', '#office-tab-刑[aria-selected="true"]'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -157,9 +170,34 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     const rect = element.getBoundingClientRect()
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
-  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText && !nativeFileExposed
-  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText, nativeFileExposed }))
-  await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled' })
+  const dynamicState = await page.evaluate(id => {
+    if (id === 'affairsTokenBack') return { ok: Boolean(document.querySelector('#affairs-panel-tokens .policy-flip-card.is-back')) }
+    if (id === 'affairsTokenCompare') {
+      const slots = Array.from(document.querySelectorAll('.policy-compare-slots article'))
+      const text = slots.map(slot => slot.textContent).join(' ')
+      return { ok: slots.length === 2 && text.includes('以工代赈') && text.includes('清丈'), slots: slots.length }
+    }
+    const affairViews = { affairsTasks: 'tasks', affairsTokens: 'tokens' }
+    if (affairViews[id]) {
+      const view = affairViews[id]
+      return { ok: Boolean(document.querySelector(`#affairs-tab-${view}[aria-selected="true"]`) && document.querySelector(`#affairs-panel-${view}`)), view }
+    }
+    const officeTabs = { affairsOfficePersonnel: '吏', affairsOfficeRevenue: '户', affairsOfficeRites: '礼', affairsOfficeWar: '兵', affairsOfficeJustice: '刑', affairsOffices: '工' }
+    if (officeTabs[id]) return { ok: Boolean(document.querySelector(`#office-tab-${officeTabs[id]}[aria-selected="true"]`) && document.querySelector('#office-panel')), office: officeTabs[id] }
+    if (id === 'officialAction') {
+      const selected = document.querySelector('[data-action-id="suppress"]')
+      return { ok: document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'review' && selected?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.action-confirm') }
+    }
+    if (id === 'officialConfirm') return { ok: document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'review' && Boolean(document.querySelector('.action-confirm')) }
+    if (id === 'officialConfirmed') {
+      const selected = document.querySelector('[data-action-id="suppress"]')
+      return { ok: document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'archived' && selected?.classList.contains('is-done') && Boolean(document.querySelector('.action-archive-seal')) }
+    }
+    return { ok: true }
+  }, id)
+  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText && !nativeFileExposed && dynamicState.ok
+  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText, nativeFileExposed, dynamicState }))
+  await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled', timeout: 30000 })
 }
 
 async function openOverlay(id) {
@@ -212,12 +250,17 @@ async function openStateSurface(id) {
     await page.locator('.hotspot-invitation').click()
   }
   if (id === 'summary') await page.locator('button:has-text("闭门查旧册")').click()
-  if (id === 'official') {
+  if (id.startsWith('official')) {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
     if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
     await page.locator('.main-nav button:has-text("事务")').click()
     await page.locator('.thread-list button:has-text("上宪来文")').click()
+    if (id !== 'official') {
+      await page.locator('[data-action-id="suppress"]').click()
+      if (id === 'officialConfirm' || id === 'officialConfirmed') await page.locator('.action-run').click()
+      if (id === 'officialConfirmed') await page.locator('.action-confirm .danger-button').click()
+    }
   }
   if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) {
     await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
@@ -232,7 +275,7 @@ async function openStateSurface(id) {
 
 async function closeStateSurface(id) {
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
-  if (id === 'official') await page.locator('[aria-label="收起来文"]').click()
+  if (id.startsWith('official')) await page.locator('[aria-label="收起来文"]').click()
   if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
@@ -289,6 +332,35 @@ async function openSavePanel() {
 }
 
 async function openFeatureSurface(id) {
+  if (id.startsWith('affairs')) {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("事务")').click()
+    if (id === 'affairsTasks') {
+      await page.locator('#affairs-tab-tasks').click()
+      return
+    }
+    if (id.startsWith('affairsToken')) {
+      await page.locator('#affairs-tab-tokens').click()
+      if (id === 'affairsTokenBack') {
+        await page.locator('[aria-label="查验以工代赈牌式"]').click()
+        await page.locator('.policy-flip-button').click()
+      }
+      if (id === 'affairsTokenCompare') {
+        await page.locator('[aria-label="查验以工代赈牌式"]').click()
+        await page.locator('.policy-inspector-actions .primary-button').click()
+        await page.locator('[aria-label="查验清丈牌式"]').click()
+        await page.locator('.policy-inspector-actions .primary-button').click()
+        await page.locator('.policy-comparison').scrollIntoViewIfNeeded()
+      }
+      return
+    }
+    await page.locator('#affairs-tab-offices').click()
+    const office = { affairsOffices: '工', affairsOfficePersonnel: '吏', affairsOfficeRevenue: '户', affairsOfficeRites: '礼', affairsOfficeWar: '兵', affairsOfficeJustice: '刑' }[id]
+    await page.locator(`#office-tab-${office}`).click()
+    return
+  }
   if (id === 'saveImport' || id === 'saveImportDuplicate') {
     await openSavePanel()
     const [download] = await Promise.all([
