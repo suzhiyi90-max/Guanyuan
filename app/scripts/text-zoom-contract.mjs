@@ -35,6 +35,8 @@ const stateSurfaces = [
   ['epilogue', '章末行状', '.career-record', '.career-record'],
   ['epilogueCorner', '章末折角', '.career-record', '.career-corner-slip'],
   ['epilogueDeeds', '章末行状次页', '.career-record', '#career-panel-deeds'],
+  ['epilogueReckoning', '章末志向对账', '.career-record', '#career-panel-reckoning'],
+  ['epilogueLegacy', '章末留下的账', '.career-record', '#career-panel-legacy'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -61,8 +63,12 @@ const featureSurfaces = [
   ['narrationSettled', '候选成卷', '.world-card', '.world-ai-slip'],
   ['narrationQuiet', '断供回落', '.narration-card', '.narration-quiet'],
   ['readPrefs', '阅览偏好', '.read-prefs-panel', '.read-prefs-panel'],
+  ['readPrefsLarge', '阅览大字', '.read-prefs-panel', '.read-prefs-panel'],
+  ['readPrefsXLarge', '阅览特大字', '.read-prefs-panel', '.read-prefs-panel'],
+  ['readPrefsDenseMuted', '浓墨静音偏好', '.read-prefs-panel', '.read-prefs-panel'],
   ['parley', '当场接谈', '.parley-paper', '.parley-paper'],
   ['parleyAnswer', '接谈释答', '.parley-paper', '.parley-answer'],
+  ['parleyGreeted', '接谈寒暄', '.parley-paper', '.parley-greet-quote'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -196,20 +202,21 @@ async function openStateSurface(id) {
     await page.locator('.main-nav button:has-text("事务")').click()
     await page.locator('.thread-list button:has-text("上宪来文")').click()
   }
-  if (['epilogue', 'epilogueCorner', 'epilogueDeeds'].includes(id)) {
+  if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) {
     await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
     await page.locator('.scene-panel').waitFor({ state: 'visible' })
     await page.locator('.main-nav button:has-text("事务")').click()
     await page.locator('.epilogue-entry').click()
     if (id === 'epilogueCorner') await page.locator('.career-folio-corner').click()
-    if (id === 'epilogueDeeds') await page.locator('#career-tab-deeds').click()
+    const tab = { epilogueDeeds: 'deeds', epilogueReckoning: 'reckoning', epilogueLegacy: 'legacy' }[id]
+    if (tab) await page.locator(`#career-tab-${tab}`).click()
   }
 }
 
 async function closeStateSurface(id) {
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
   if (id === 'official') await page.locator('[aria-label="收起来文"]').click()
-  if (['epilogue', 'epilogueCorner', 'epilogueDeeds'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
+  if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
 const syntheticNarrative = JSON.stringify({
@@ -258,9 +265,19 @@ async function enterFreshToday() {
 }
 
 async function openFeatureSurface(id) {
-  if (id === 'readPrefs') {
+  if (id.startsWith('readPrefs')) {
     await enterFreshToday()
     await page.locator('.read-seal').click()
+    if (id === 'readPrefsLarge' || id === 'readPrefsXLarge') {
+      const label = id === 'readPrefsLarge' ? '大' : '特大'
+      await page.locator('.read-prefs-group').filter({ hasText: '字号' }).getByRole('button', { name: label, exact: true }).click()
+    }
+    if (id === 'readPrefsDenseMuted') {
+      await page.locator('.read-prefs-group').filter({ hasText: '墨色' }).getByRole('button', { name: '浓墨', exact: true }).click()
+      await page.locator('.read-mute').click()
+      await page.locator('.read-volume').focus()
+      await page.keyboard.press('End')
+    }
     return
   }
   if (id === 'desk') {
@@ -308,10 +325,11 @@ async function openFeatureSurface(id) {
     await page.locator('.nav-profile').click()
     return
   }
-  if (id === 'parley' || id === 'parleyAnswer') {
+  if (id === 'parley' || id === 'parleyAnswer' || id === 'parleyGreeted') {
     await page.locator('.main-nav button:has-text("今日")').click()
     await page.locator('.presence-card').first().click()
     if (id === 'parleyAnswer') await page.locator('.parley-question > button').first().click()
+    if (id === 'parleyGreeted') await page.locator('.parley-greet-btn').click()
     return
   }
   if (id === 'causality' || id === 'brief') {
@@ -332,8 +350,8 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
-  if (id === 'readPrefs') await page.locator('[aria-label="收起阅览偏好"]').click()
-  if (id === 'parley' || id === 'parleyAnswer') await page.locator('.parley-head .icon-button').click()
+  if (id.startsWith('readPrefs')) await page.locator('[aria-label="收起阅览偏好"]').click()
+  if (id === 'parley' || id === 'parleyAnswer' || id === 'parleyGreeted') await page.locator('.parley-head .icon-button').click()
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
