@@ -33,6 +33,8 @@ const stateSurfaces = [
   ['summary', '夜结算', '.day-summary', '.day-summary'],
   ['official', '上宪批答', '.review-paper', '.review-paper'],
   ['epilogue', '章末行状', '.career-record', '.career-record'],
+  ['epilogueCorner', '章末折角', '.career-record', '.career-corner-slip'],
+  ['epilogueDeeds', '章末行状次页', '.career-record', '#career-panel-deeds'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -58,6 +60,9 @@ const featureSurfaces = [
   ['narrationInk', '候墨落笔', '.narration-card', '.narration-stage[data-phase="ink"]'],
   ['narrationSettled', '候选成卷', '.world-card', '.world-ai-slip'],
   ['narrationQuiet', '断供回落', '.narration-card', '.narration-quiet'],
+  ['readPrefs', '阅览偏好', '.read-prefs-panel', '.read-prefs-panel'],
+  ['parley', '当场接谈', '.parley-paper', '.parley-paper'],
+  ['parleyAnswer', '接谈释答', '.parley-paper', '.parley-answer'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -191,18 +196,20 @@ async function openStateSurface(id) {
     await page.locator('.main-nav button:has-text("事务")').click()
     await page.locator('.thread-list button:has-text("上宪来文")').click()
   }
-  if (id === 'epilogue') {
+  if (['epilogue', 'epilogueCorner', 'epilogueDeeds'].includes(id)) {
     await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
     await page.locator('.scene-panel').waitFor({ state: 'visible' })
     await page.locator('.main-nav button:has-text("事务")').click()
     await page.locator('.epilogue-entry').click()
+    if (id === 'epilogueCorner') await page.locator('.career-folio-corner').click()
+    if (id === 'epilogueDeeds') await page.locator('#career-tab-deeds').click()
   }
 }
 
 async function closeStateSurface(id) {
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
   if (id === 'official') await page.locator('[aria-label="收起来文"]').click()
-  if (id === 'epilogue') await page.locator('[aria-label="收起考语与行状"]').click()
+  if (['epilogue', 'epilogueCorner', 'epilogueDeeds'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
 const syntheticNarrative = JSON.stringify({
@@ -251,6 +258,11 @@ async function enterFreshToday() {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'readPrefs') {
+    await enterFreshToday()
+    await page.locator('.read-seal').click()
+    return
+  }
   if (id === 'desk') {
     await enterFreshToday()
     await page.locator('.desk-tab').click()
@@ -296,6 +308,12 @@ async function openFeatureSurface(id) {
     await page.locator('.nav-profile').click()
     return
   }
+  if (id === 'parley' || id === 'parleyAnswer') {
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.presence-card').first().click()
+    if (id === 'parleyAnswer') await page.locator('.parley-question > button').first().click()
+    return
+  }
   if (id === 'causality' || id === 'brief') {
     await page.locator('.main-nav button:has-text("事务")').click()
     if (id === 'causality') await page.locator('.outcome-causal-link').click()
@@ -314,6 +332,8 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
+  if (id === 'readPrefs') await page.locator('[aria-label="收起阅览偏好"]').click()
+  if (id === 'parley' || id === 'parleyAnswer') await page.locator('.parley-head .icon-button').click()
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
