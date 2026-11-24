@@ -69,6 +69,9 @@ const featureSurfaces = [
   ['parley', '当场接谈', '.parley-paper', '.parley-paper'],
   ['parleyAnswer', '接谈释答', '.parley-paper', '.parley-answer'],
   ['parleyGreeted', '接谈寒暄', '.parley-paper', '.parley-greet-quote'],
+  ['saveImport', '便携存档预检', '.save-folio', '.save-folio-import-preview'],
+  ['saveImportDuplicate', '重复档案拒绝', '.save-folio', '.save-folio-import [role="alert"]'],
+  ['saveDelete', '档案删除确认', '.save-folio-delete-dialog', '.save-folio-delete-dialog'],
 ]
 const results = []
 const check = (name, ok, detail = '') => {
@@ -140,8 +143,13 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
   }, rootSelector)
   const rootInViewport = !evidence.rootRect || (evidence.rootRect.left >= -1 && evidence.rootRect.right <= width + 1)
   const invalidText = id === 'summary' && (await page.locator(rootSelector).innerText()).includes('undefined')
-  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText
-  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText }))
+  const nativeFileExposed = ['saveImport', 'saveImportDuplicate'].includes(id) && await page.locator('.save-folio-import input[type="file"]').evaluate(element => {
+    const style = getComputedStyle(element)
+    const rect = element.getBoundingClientRect()
+    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
+  })
+  const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText && !nativeFileExposed
+  check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText, nativeFileExposed }))
   await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled' })
 }
 
@@ -264,7 +272,55 @@ async function enterFreshToday() {
   await page.locator('button:has-text("以此立志，进入第一日")').click()
 }
 
+async function openSavePanel() {
+  await enterFreshToday()
+  await page.locator('.goal-seal').click()
+  await page.locator('.save-folio-head').click()
+  await page.locator('.save-folio-library').waitFor({ state: 'visible' })
+}
+
 async function openFeatureSurface(id) {
+  if (id === 'saveImport' || id === 'saveImportDuplicate') {
+    await openSavePanel()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.save-folio-act:has-text("导出便携存档")').click(),
+    ])
+    const portablePath = await download.path()
+    if (await page.locator('[aria-label="关闭提示"]').count()) await page.locator('[aria-label="关闭提示"]').click()
+    await page.locator('.save-folio-import input[type="file"]').setInputFiles(portablePath)
+    await page.locator('.save-folio-import-preview').waitFor({ state: 'visible' })
+    if (id === 'saveImportDuplicate') {
+      await page.locator('.save-folio-import-preview button:has-text("确认导入")').click()
+      await page.locator('.save-folio-import [role="alert"]').waitFor({ state: 'visible' })
+    }
+    return
+  }
+  if (id === 'saveDelete') {
+    await openSavePanel()
+    const worldId = await page.evaluate(async () => {
+      const { IndexedDbSaveRepository } = await import('/src/persistence/indexeddb-save-repository.ts')
+      const repository = new IndexedDbSaveRepository()
+      const id = `text-zoom-delete-${Date.now()}`
+      const genesis = { kind: 'genesis', seq: 0 }
+      const packageChain = {
+        packageKind: 'full', worldId: id, schemaVersion: 1,
+        streamRange: { fromExclusive: genesis, toInclusive: genesis },
+        events: [],
+        snapshot: { schemaVersion: 1, worldId: id, streamHead: genesis, checkpointAt: { day: 1, period: '晨' }, materialized: {} },
+        checksum: `sha256:${'a'.repeat(64)}`,
+      }
+      const result = await repository.importWorld({ worldId: id, packageChain, streamHead: genesis, savedAt: new Date().toISOString() })
+      repository.close()
+      if (result.status !== 'success') throw new Error(`删除夹具导入失败：${result.status}`)
+      return id
+    })
+    const row = page.locator('.save-folio-world').filter({ hasText: worldId.slice(-8) })
+    await page.locator('.save-folio-library-head button:has-text("刷新列表")').click()
+    await row.waitFor({ state: 'visible' })
+    await row.locator('button:has-text("删除档案")').click()
+    return
+  }
   if (id.startsWith('readPrefs')) {
     await enterFreshToday()
     await page.locator('.read-seal').click()
@@ -350,6 +406,10 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
+  if (id === 'saveImport') await page.locator('.save-folio-import-preview button:has-text("取消")').click()
+  if (id === 'saveImportDuplicate') await page.locator('.save-folio-import button:has-text("关闭")').click()
+  if (id === 'saveDelete') await page.locator('.save-folio-delete-actions button:has-text("取消")').click()
+  if (['saveImport', 'saveImportDuplicate', 'saveDelete'].includes(id)) await page.locator('.start-button').click()
   if (id.startsWith('readPrefs')) await page.locator('[aria-label="收起阅览偏好"]').click()
   if (id === 'parley' || id === 'parleyAnswer' || id === 'parleyGreeted') await page.locator('.parley-head .icon-button').click()
   if (id === 'world') await page.locator('.world-later').click()
@@ -360,7 +420,10 @@ async function closeFeatureSurface(id) {
   if (['narrationArchive', 'narrationDraft', 'narrationInk', 'narrationQuiet'].includes(id)) {
     await releaseNarrativeMock()
     if (await page.locator('.world-later').count()) await page.locator('.world-later').click()
-    else await page.locator('.narration-card [aria-label="回案头"]').click()
+    else {
+      await page.keyboard.press('Escape')
+      await page.locator('.narration-card').waitFor({ state: 'hidden' })
+    }
   }
   if (id === 'narrationSettled') await page.locator('.world-later').click()
   if (id === 'narration') await page.locator('.narration-card [aria-label="回案头"]').click()

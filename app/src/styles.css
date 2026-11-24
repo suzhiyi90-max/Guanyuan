@@ -35,6 +35,8 @@ button { color: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible, [role='button']:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 3px; }
 button { -webkit-tap-highlight-color: transparent; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.save-folio-import:has(> .sr-only:focus-visible) > label { outline: 2px solid var(--cinnabar); outline-offset: 3px; }
 h1, h2, h3, h4, p { margin: 0; }
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-thumb { background: #b7aa94; border-radius: 4px; }
