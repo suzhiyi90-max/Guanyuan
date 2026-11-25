@@ -49,6 +49,43 @@ async function enterDocumentFromIntelligence() {
   await waitForStable('.document-sheet')
 }
 
+async function enterArchiveHistory() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.main-nav button:has-text("人情")').click()
+  await page.locator('.person-card:has-text("王慎之")').click()
+  await page.locator('.archive-entry').click()
+  await page.locator('.archive-module:has-text("历史与公文")').click()
+  await page.waitForFunction(() => document.querySelector('.archive-title')?.textContent?.includes('历史与公文'))
+}
+
+async function inspectOverlayReturn(slipSelector, dialogSelector) {
+  return page.evaluate(({ slipSelector, dialogSelector }) => {
+    const slips = document.querySelectorAll(slipSelector)
+    const slip = slips[slips.length - 1]
+    const dialogs = document.querySelectorAll(dialogSelector)
+    const dialog = dialogs[dialogs.length - 1]
+    const rect = slip?.getBoundingClientRect()
+    const dialogRect = dialog?.getBoundingClientRect()
+    const style = slip ? getComputedStyle(slip) : null
+    const globalSlip = document.querySelector('.return-chip')
+    return {
+      mobile: window.innerWidth <= 700,
+      display: style?.display ?? null,
+      label: slip?.getAttribute('aria-label') ?? null,
+      insideDialog: Boolean(rect && dialogRect && rect.left >= dialogRect.left - 1 && rect.right <= dialogRect.right + 1 && rect.top >= dialogRect.top - 1 && rect.bottom <= dialogRect.bottom + 1),
+      insideViewport: Boolean(rect && rect.left >= 0 && rect.right <= window.innerWidth + 1 && rect.top >= 0 && rect.bottom <= window.innerHeight + 1),
+      textFits: Boolean(slip && slip.scrollWidth <= slip.clientWidth + 1),
+      globalDisplay: globalSlip ? getComputedStyle(globalSlip).display : null,
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    }
+  }, { slipSelector, dialogSelector })
+}
+
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
 const runtimeErrors = []
@@ -112,11 +149,53 @@ try {
     })
     check(`FE-195 ${width}px 回跳恢复情报来源与筛选`, await last('.knowledge-legend button[aria-pressed="true"]').innerText().then(text => text.includes('已核实')))
   }
-  check('FE-195 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const target of ['evidence', 'intelligence']) {
+      await enterArchiveHistory()
+      if (target === 'evidence') {
+        await page.locator('.archive-chips .is-link').filter({ hasText: 'E-002' }).click()
+        await page.locator('.evidence-board').waitFor({ state: 'visible' })
+        await waitForStable('.evidence-board')
+      } else {
+        await page.locator('.archive-jumps .text-link').filter({ hasText: '回情报台账' }).click()
+        await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+        await waitForStable('.intelligence-drawer')
+      }
+      const slipSelector = target === 'evidence' ? '.evidence-return-slip' : '.drawer-return-slip'
+      const dialogSelector = target === 'evidence' ? '.evidence-board' : '.intelligence-drawer'
+      const state = await inspectOverlayReturn(slipSelector, dialogSelector)
+      check(`FE-196 ${target} ${width}px 回跳入口按断点分工`, state.mobile
+        ? state.display !== 'none' && state.globalDisplay === 'none'
+        : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+      check(`FE-196 ${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE196-${target}-${width}.png` })
+      if (state.mobile) {
+        check(`FE-196 ${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+        check(`FE-196 ${target} 390px 来源纸签文字不被裁切`, state.textFits)
+        check(`FE-196 ${target} 390px 来源纸签保留人物档案语义`, Boolean(state.label?.includes('人物档案')), state.label ?? '')
+        await last(slipSelector).focus()
+        check(`FE-196 ${target} 390px 来源纸签位于模态焦点圈内`, await page.evaluate(selector => {
+          const dialogs = document.querySelectorAll(selector)
+          return Boolean(dialogs[dialogs.length - 1]?.contains(document.activeElement))
+        }, dialogSelector))
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.person-archive').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const title = document.querySelector('.archive-title')
+        return Boolean(title?.textContent?.includes('历史与公文') && document.activeElement === title)
+      })
+      check(`FE-196 ${target} ${width}px 回跳恢复原人物历史子页与焦点`, await page.locator('.archive-crumb b').innerText().then(text => text.includes('王慎之')))
+    }
+  }
+  check('FE-195/FE-196 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1

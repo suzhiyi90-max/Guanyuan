@@ -368,6 +368,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .drawer-header > div { min-width: 0; }
 .drawer-header h2 { font: 600 23px/1.35 var(--serif); margin-top: 5px; letter-spacing: .05em; word-break: keep-all; overflow-wrap: break-word; }
 .drawer-header .icon-button { flex: 0 0 auto; }
+.drawer-header .drawer-return-slip { display: none; }
 .drawer-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 23px 26px; }
 .document-sheet:focus, .evidence-board:focus, .review-paper:focus, .world-card:focus, .banquet-modal:focus, .day-summary:focus { outline: none; }
 .drawer-footer { flex: 0 0 auto; border-top: 1px solid #d0c2ac; padding: 17px 25px 18px; background: #f2e9da; }
@@ -690,6 +691,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .side-drawer { width: 100vw; max-width: none; }
   .drawer-header { min-height: 89px; padding: 0 18px; }
   .drawer-header h2 { font-size: 20px; letter-spacing: .02em; }
+  .drawer-header .drawer-return-slip { display: inline-flex; flex: 0 0 auto; min-height: 32px; }
+  .drawer-header .drawer-return-slip > small { display: none; }
   .overlay-backdrop .icon-button, .document-sheet .icon-button { min-width: 44px; min-height: 44px; }
   .drawer-scroll { padding: 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .drawer-footer { padding: 14px 18px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
@@ -1485,6 +1488,10 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
   .evidence-board { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; }
   .evidence-head { padding: 18px; }
   .evidence-head h2 { font-size: 21px; }
+  .evidence-head.has-return-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; }
+  .evidence-head.has-return-context .evidence-head-actions { grid-column: 2; grid-row: 1; }
+  .evidence-head.has-return-context .evidence-return-slip { display: inline-flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; min-height: 32px; }
+  .evidence-head.has-return-context .evidence-return-slip > small { display: none; }
   .evidence-scroll { padding: 18px; }
   .evidence-foot { padding: 13px 18px; flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
   .chain-strip { flex-direction: column; }
@@ -6069,7 +6076,8 @@ html[data-read-size='xlarge'] .empty-slip { padding: 8px 10px; }
   html[data-print-surface='evidence'] .evidence-head {
     padding: 0 0 4mm; border-bottom: 1px solid #0003; background: #fff !important;
   }
-  html[data-print-surface='evidence'] .evidence-head .icon-button { display: none !important; }
+  html[data-print-surface='evidence'] .evidence-head .icon-button,
+  html[data-print-surface='evidence'] .evidence-head .evidence-return-slip { display: none !important; }
   html[data-print-surface='evidence'] .evidence-scroll { overflow: visible; padding: 0; }
   html[data-print-surface='evidence'] .chain-strip {
     display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -6174,6 +6182,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--cinnabar); out
 
 /* FE-124：证据链头部动作成组，打印与关闭靠右对齐，不把打印图标漂在标题与关闭之间。 */
 .evidence-head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.evidence-return-slip { display: none; }
 
 /* FE-124：账房标题区两个动作并排，不把「印此页」单独压成第四行。 */
 .ledger-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
