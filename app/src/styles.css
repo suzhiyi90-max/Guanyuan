@@ -3494,6 +3494,7 @@ html[data-rulebase-fallback='true'] .rule-base-note { display: block; }
 .rb-head h2 { margin-top: 6px; font: 600 clamp(23px, 2.2vw, 30px)/1.35 var(--serif); letter-spacing: .07em; }
 .rb-head p { margin-top: 5px; font: 11.5px/1.8 var(--serif); color: var(--ink-2); }
 .rb-head-right { display: flex; align-items: center; gap: 12px; }
+.rb-head .rb-return-slip { display: none; }
 .rb-rule-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #a64c3c; color: var(--cinnabar); font: 8.5px var(--sans); letter-spacing: .1em; white-space: nowrap; }
 .rb-rule-badge svg { opacity: .8; }
 
@@ -3571,6 +3572,10 @@ html[data-rulebase-fallback='true'] .rule-base-note { display: block; }
   .rb-folio { width: 100vw; height: 100dvh; max-height: none; border: 0; box-shadow: none; }
   .rb-folio::after { display: none; }
   .rb-head { padding: 15px 15px 12px; gap: 10px; }
+  .rb-head.has-return-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: start; }
+  .rb-head.has-return-context .rb-head-right { grid-column: 2; grid-row: 1; }
+  .rb-head.has-return-context .rb-return-slip { display: inline-flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; min-height: 32px; }
+  .rb-head.has-return-context .rb-return-slip > small { display: none; }
   .rb-head h2 { font-size: 22px; letter-spacing: .04em; }
   .rb-head p { font-size: 10.5px; }
   .rb-rule-badge { display: none; }
@@ -4030,6 +4035,7 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .brief-head h2 { margin-top: 6px; font: 600 clamp(23px, 2.2vw, 30px)/1.35 var(--serif); letter-spacing: .07em; }
 .brief-head p { margin-top: 5px; font: 11.5px/1.8 var(--serif); color: var(--ink-2); }
 .brief-head-right { display: flex; align-items: center; gap: 12px; }
+.brief-head .brief-return-slip { display: none; }
 .brief-tabs { flex: 0 0 auto; display: flex; gap: 3px; padding: 10px 24px 0; border-bottom: 1px solid #d3c4ad; }
 .brief-tabs button { position: relative; isolation: isolate; min-width: 150px; padding: 7px 13px 9px; border: 1px solid #cbbca4; border-bottom: 0; background: #f7efdf; text-align: left; }
 .brief-tabs button > span:not(.brief-tab-ink), .brief-tabs button > small { position: relative; z-index: 1; display: block; }
@@ -4074,6 +4080,10 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
   .brief-folio { width: 100vw; height: 100dvh; max-height: none; border: 0; box-shadow: none; }
   .brief-folio::after { display: none; }
   .brief-head { padding: 15px 15px 12px; }
+  .brief-head.has-return-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: start; }
+  .brief-head.has-return-context .brief-head-right { grid-column: 2; grid-row: 1; }
+  .brief-head.has-return-context .brief-return-slip { display: inline-flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; min-height: 32px; }
+  .brief-head.has-return-context .brief-return-slip > small { display: none; }
   .brief-head h2 { font-size: 22px; letter-spacing: .04em; }
   .brief-head p { font-size: 10.5px; }
   .brief-head-right .rb-chip { display: none; }

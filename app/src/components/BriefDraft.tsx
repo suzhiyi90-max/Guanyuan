@@ -4,6 +4,7 @@ import { ArrowRight, FileWarning, Link2, ScrollText, Stamp, X } from 'lucide-rea
 import { officialAvailableOf, type GameState } from '../game/useGame'
 import { RuleChip } from './RuleBook'
 import { useOverlayDialog } from './useOverlayDialog'
+import { FolioSlip } from './FolioSlip'
 
 type DraftKind = 'brief' | 'petition' | 'impeach'
 
@@ -65,7 +66,7 @@ export function draftsOf(state: GameState): Record<DraftKind, Draft | null> {
 }
 
 /** C-57 文书三体：详文 / 禀帖 / 揭，全部据既有事实拟稿，标「未入卷」。 */
-export function BriefDraft({ state, onClose, onOpenPlan, onOpenReview, onOpenDossier }: { state: GameState; onClose: () => void; onOpenPlan: () => void; onOpenReview: () => void; onOpenDossier?: () => void }) {
+export function BriefDraft({ state, onClose, onOpenPlan, onOpenReview, onOpenDossier, returnContext, onReturnContext }: { state: GameState; onClose: () => void; onOpenPlan: () => void; onOpenReview: () => void; onOpenDossier?: () => void; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const drafts = draftsOf(state)
@@ -82,12 +83,13 @@ export function BriefDraft({ state, onClose, onOpenPlan, onOpenReview, onOpenDos
   return (
     <motion.section className="overlay-backdrop brief-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="brief-folio" role="dialog" aria-modal="true" aria-labelledby="brief-title" tabIndex={-1} initial={{ y: reduceMotion ? 0 : 20, opacity: 0, scale: reduceMotion ? 1 : .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: reduceMotion ? 0 : 12, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 235, damping: 28 }}>
-        <header className="brief-head">
+        <header className={`brief-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="brief-title">C-57 / 文书三体 · 据既有事实拟稿</span>
             <h2>话要落到纸上，才算说过。</h2>
             <p>详文、禀帖、揭各有分寸；这里只拟稿，不代你具名，也不写进卷宗。</p>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="brief-return-slip" />}
           <div className="brief-head-right">
             <RuleChip clause="trace-record" label="依 8.4" />
             <button className="icon-button" onClick={onClose} aria-label="收起文书拟稿"><X size={20} /></button>

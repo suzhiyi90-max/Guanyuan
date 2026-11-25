@@ -143,6 +143,32 @@ async function enterAtlasCity(location, freshNight = false) {
   await page.waitForFunction(expected => document.querySelector('.city-atlas')?.getAttribute('data-city-location-active') === expected, location)
 }
 
+async function enterPlanFromDay8() {
+  await page.goto(fixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.hotspot-seal').click()
+  await page.locator('.plan-drawer').waitFor({ state: 'visible' })
+}
+
+async function enterBriefFromDocument() {
+  await page.goto(fixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.hotspot-document').click()
+  await page.locator('.document-sheet').waitFor({ state: 'visible' })
+  await page.locator('#document-tab-dossier').click()
+  await page.locator('#document-panel[data-doc-mode="dossier"]').waitFor({ state: 'visible' })
+  await page.locator('button:has-text("据卷拟稿")').click()
+  await page.locator('.brief-folio').waitFor({ state: 'visible' })
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -453,11 +479,84 @@ try {
       check(`FE-200 ${target} ${width}px 回跳恢复原舆图城郭地点与焦点`, await page.locator('.city-atlas').getAttribute('data-city-location-active') === location)
     }
   }
-  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await enterPlanFromDay8()
+    await page.locator('.plan-drawer .rb-chip').first().click()
+    await page.locator('.rb-folio').waitFor({ state: 'visible' })
+    await waitForStable('.rb-folio')
+    const ruleFromPlan = await inspectOverlayReturn('.rb-return-slip', '.rb-folio')
+    check(`FE-201 rule-from-plan ${width}px 回跳入口按断点分工`, ruleFromPlan.mobile
+      ? ruleFromPlan.display !== 'none' && ruleFromPlan.globalDisplay === 'none'
+      : ruleFromPlan.display === 'none' && ruleFromPlan.globalDisplay !== 'none', JSON.stringify(ruleFromPlan))
+    check(`FE-201 rule-from-plan ${width}px 保留委牌来源语义`, Boolean(ruleFromPlan.label?.includes('抢护委牌')), ruleFromPlan.label ?? '')
+    check(`FE-201 rule-from-plan ${width}px 页面无横向溢出`, !ruleFromPlan.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE201-rule-plan-${width}.png` })
+    if (ruleFromPlan.mobile) {
+      await last('.rb-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.plan-drawer').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.matches('.plan-drawer .choice-list button[aria-pressed="true"]'))
+    check(`FE-201 rule-from-plan ${width}px 回跳恢复委牌与主办焦点`, await page.locator('.plan-drawer .choice-list button[aria-pressed="true"]').count() === 1)
+
+    await enterBriefFromDocument()
+    await waitForStable('.brief-folio')
+    const briefState = await inspectOverlayReturn('.brief-return-slip', '.brief-folio')
+    check(`FE-201 brief ${width}px 回跳入口按断点分工`, briefState.mobile
+      ? briefState.display !== 'none' && briefState.globalDisplay === 'none'
+      : briefState.display === 'none' && briefState.globalDisplay !== 'none', JSON.stringify(briefState))
+    check(`FE-201 brief ${width}px 保留案卷来源语义`, Boolean(briefState.label?.includes('案卷')), briefState.label ?? '')
+    check(`FE-201 brief ${width}px 页面无横向溢出`, !briefState.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE201-brief-${width}.png` })
+    const nestedSource = width === 390 ? '抢护委牌' : '拟稿'
+    if (width === 390) {
+      await page.locator('.brief-actions .text-link').filter({ hasText: '回委牌' }).click()
+      await page.locator('.plan-drawer').waitFor({ state: 'visible' })
+      await page.locator('.plan-drawer .rb-chip').first().click()
+    } else {
+      await page.locator('.brief-head .rb-chip').click()
+    }
+    await page.locator('.rb-folio').waitFor({ state: 'visible' })
+    await waitForStable('.rb-folio')
+    const ruleFromBrief = await inspectOverlayReturn('.rb-return-slip', '.rb-folio')
+    check(`FE-201 rule-from-brief ${width}px 回跳入口按断点分工`, ruleFromBrief.mobile
+      ? ruleFromBrief.display !== 'none' && ruleFromBrief.globalDisplay === 'none'
+      : ruleFromBrief.display === 'none' && ruleFromBrief.globalDisplay !== 'none', JSON.stringify(ruleFromBrief))
+    check(`FE-201 rule-from-brief ${width}px 保留中间来源语义`, Boolean(ruleFromBrief.label?.includes(nestedSource)), ruleFromBrief.label ?? '')
+    check(`FE-201 rule-from-brief ${width}px 页面无横向溢出`, !ruleFromBrief.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE201-rule-brief-${width}.png` })
+    if (ruleFromBrief.mobile) {
+      await last('.rb-return-slip').focus()
+      await page.keyboard.press('Enter')
+      await page.locator('.plan-drawer').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.matches('.plan-drawer .choice-list button[aria-pressed="true"]'))
+      check('FE-201 390px 则例回跳先恢复委牌并保留拟稿父来源', (await last('.plan-drawer .drawer-return-slip').getAttribute('aria-label'))?.includes('拟稿'))
+      await last('.plan-drawer .drawer-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.brief-folio').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.matches('.brief-folio .brief-tabs button[aria-selected="true"]'))
+    check(`FE-201 rule-from-brief ${width}px 回跳恢复拟稿并保留父案卷来源`, (await last('.brief-return-slip').getAttribute('aria-label'))?.includes('案卷'))
+    if (briefState.mobile) {
+      await last('.brief-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.document-sheet').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.id === 'document-tab-dossier')
+    check(`FE-201 nested ${width}px 二次回跳恢复案卷目录与焦点`, await page.locator('#document-tab-dossier').getAttribute('aria-selected') === 'true')
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
