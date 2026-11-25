@@ -56,6 +56,9 @@ const featureSurfaces = [
   ['compare', '呈文对勘', '.document-sheet', '#document-panel[data-doc-mode="compare"]'],
   ['dossier', '卷宗', '.document-sheet', '.dossier-folio'],
   ['profile', '自我履历', '.profile-folio', '.profile-body'],
+  ['planCoordinator', '抢护委牌 · 协办查验', '.plan-drawer', '.plan-drawer .inline-warning'],
+  ['planReady', '抢护委牌 · 可签押', '.plan-drawer', '.plan-ticket-status.ready'],
+  ['planRisk', '抢护委牌 · 无会勘风险', '.plan-drawer', '.plan-entitlement .pw-risk-strip'],
   ['signing', '签押纸', '.signing-paper', '.signing-seal'],
   ['reading', '呈文释文', '.document-sheet', '#document-panel[data-doc-mode="reading"]'],
   ['narration', '候墨备笔', '.narration-card', '.narrator-config[data-open="true"]'],
@@ -177,6 +180,38 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
   const dynamicState = await page.evaluate(id => {
+    if (id === 'plan') {
+      const button = document.querySelector('.plan-drawer .plan-summary .primary-button')
+      const ticket = document.querySelector('.plan-drawer .plan-ticket-status')
+      const why = document.querySelector('.plan-drawer .rb-why-not')
+      return { ok: Boolean(button?.disabled && ticket?.textContent.includes('待补足') && why?.textContent.includes('尚缺保正具结')) }
+    }
+    if (id === 'planCoordinator') {
+      const selected = document.querySelector('.plan-drawer .choice-list button[aria-pressed="true"]')
+      const button = document.querySelector('.plan-drawer .plan-summary .primary-button')
+      const ticket = document.querySelector('.plan-drawer .plan-ticket')
+      const warning = document.querySelector('.plan-drawer .inline-warning')
+      const why = document.querySelector('.plan-drawer .rb-why-not')
+      return { ok: Boolean(selected?.textContent.includes('林绍棠') && button?.disabled && ticket?.textContent.includes('林绍棠') && warning?.textContent.includes('协办') && why?.textContent.includes('条件尚未补足')) }
+    }
+    if (id === 'planReady') {
+      const guarantee = document.querySelector('.plan-drawer .guarantee-check')
+      const button = document.querySelector('.plan-drawer .plan-summary .primary-button')
+      const ticket = document.querySelector('.plan-drawer .plan-ticket')
+      return { ok: Boolean(guarantee?.getAttribute('aria-pressed') === 'true' && button && !button.disabled && ticket?.textContent.includes('可签押') && ticket?.textContent.includes('保正具结已附') && !document.querySelector('.plan-drawer .rb-why-not')) }
+    }
+    if (id === 'planRisk') {
+      const supervisor = document.querySelector('.plan-drawer .plan-fields select')
+      const guarantee = document.querySelector('.plan-drawer .guarantee-check')
+      const button = document.querySelector('.plan-drawer .plan-summary .primary-button')
+      const risk = document.querySelector('.plan-drawer .plan-entitlement .pw-risk-strip')
+      const ticket = document.querySelector('.plan-drawer .plan-ticket')
+      return { ok: Boolean(supervisor?.value === '仅工头监作 · 暂无会勘' && guarantee?.getAttribute('aria-pressed') === 'true' && button && !button.disabled && risk?.textContent.includes('无会勘签押') && ticket?.textContent.includes('仅工头监作')) }
+    }
+    if (id === 'signing') {
+      const dialog = document.querySelector('.signing-paper[role="dialog"]')
+      return { ok: dialog?.getAttribute('aria-label') === '东堤抢护签押落印' && document.querySelector('.signing-caption')?.textContent.includes('印已落 事已发起') }
+    }
     if (id === 'affairsStagePast') {
       const inspector = document.querySelector('.stage-inspector')
       const selected = document.querySelector('.stage-node[aria-pressed="true"]')
@@ -357,6 +392,31 @@ async function openSavePanel() {
 }
 
 async function openFeatureSurface(id) {
+  if (id.startsWith('plan')) {
+    await enterFreshToday()
+    await page.locator('.hotspot-seal').click()
+    await page.locator('.plan-drawer').waitFor({ state: 'visible' })
+    if (id === 'planCoordinator') {
+      await page.locator('.choice-list button').filter({ hasText: '林绍棠' }).click()
+      await page.locator('.guarantee-check').click()
+      await page.locator('.plan-drawer .inline-warning').waitFor({ state: 'visible' })
+      await page.locator('.plan-drawer .plan-ticket').filter({ hasText: '林绍棠' }).waitFor({ state: 'visible' })
+      await page.locator('.plan-drawer .rb-why-not').filter({ hasText: '条件尚未补足' }).waitFor({ state: 'visible' })
+      await page.locator('.plan-drawer .inline-warning').scrollIntoViewIfNeeded()
+    }
+    if (id === 'planReady') {
+      await page.locator('.guarantee-check').click()
+      await page.locator('.plan-ticket-status.ready').waitFor({ state: 'visible' })
+      await page.locator('.plan-ticket').scrollIntoViewIfNeeded()
+    }
+    if (id === 'planRisk') {
+      await page.locator('.plan-fields select').selectOption({ label: '仅工头监作 · 暂无会勘' })
+      await page.locator('.guarantee-check').click()
+      await page.locator('.plan-entitlement .pw-risk-strip').waitFor({ state: 'visible' })
+      await page.locator('.plan-entitlement .pw-risk-strip').scrollIntoViewIfNeeded()
+    }
+    return
+  }
   if (id.startsWith('affairs')) {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
@@ -559,6 +619,7 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
+  if (id.startsWith('plan')) await page.locator('.plan-drawer .drawer-header .icon-button').click()
   if (id === 'saveImport') await page.locator('.save-folio-import-preview button:has-text("取消")').click()
   if (id === 'saveImportDuplicate') await page.locator('.save-folio-import button:has-text("关闭")').click()
   if (id === 'saveDelete') await page.locator('.save-folio-delete-actions button:has-text("取消")').click()
