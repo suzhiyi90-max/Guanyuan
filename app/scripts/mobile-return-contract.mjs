@@ -169,6 +169,17 @@ async function enterBriefFromDocument() {
   await page.locator('.brief-folio').waitFor({ state: 'visible' })
 }
 
+async function enterProfile(fixture = 'day8') {
+  await page.goto(fixtureUrl(fixture), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.nav-profile').click()
+  await page.locator('.profile-folio').waitFor({ state: 'visible' })
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -552,11 +563,59 @@ try {
     await page.waitForFunction(() => document.activeElement?.id === 'document-tab-dossier')
     check(`FE-201 nested ${width}px 二次回跳恢复案卷目录与焦点`, await page.locator('#document-tab-dossier').getAttribute('aria-selected') === 'true')
   }
-  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const target of ['power', 'intelligence', 'epilogue']) {
+      const anchor = target === 'power' ? 'power' : 'accum'
+      await enterProfile(target === 'epilogue' ? 'day10' : 'day8')
+      await page.locator(`.profile-anchors button:has-text("${anchor === 'power' ? '权' : '积累'}")`).click()
+      if (target === 'power') {
+        await page.locator('.profile-return').filter({ hasText: '回权界纸' }).click()
+        await page.locator('.pw-folio').waitFor({ state: 'visible' })
+        await waitForStable('.pw-folio')
+      } else if (target === 'intelligence') {
+        await page.locator('.profile-accum-group[aria-label^="记疑"]').click()
+        await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+        await waitForStable('.intelligence-drawer')
+      } else {
+        await page.locator('.profile-accum-group[aria-label^="入卷"]').click()
+        await page.locator('.career-record').waitFor({ state: 'visible' })
+        await waitForStable('.career-record')
+      }
+      const slipSelector = target === 'power' ? '.pw-return-slip' : target === 'intelligence' ? '.drawer-return-slip' : '.epilogue-return-slip'
+      const dialogSelector = target === 'power' ? '.pw-folio' : target === 'intelligence' ? '.intelligence-drawer' : '.career-record'
+      const state = await inspectOverlayReturn(slipSelector, dialogSelector)
+      check(`FE-202 ${target} ${width}px 回跳入口按断点分工`, state.mobile
+        ? state.display !== 'none' && state.globalDisplay === 'none'
+        : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+      check(`FE-202 ${target} ${width}px 保留履历来源语义`, Boolean(state.label?.includes('自我履历')), state.label ?? '')
+      check(`FE-202 ${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE202-${target}-${width}.png` })
+      if (state.mobile) {
+        check(`FE-202 ${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+        check(`FE-202 ${target} 390px 来源纸签文字不被裁切`, state.textFits)
+        await last(slipSelector).focus()
+        check(`FE-202 ${target} 390px 来源纸签位于模态焦点圈内`, await page.evaluate(selector => {
+          const dialogs = document.querySelectorAll(selector)
+          return Boolean(dialogs[dialogs.length - 1]?.contains(document.activeElement))
+        }, dialogSelector))
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.profile-folio').waitFor({ state: 'visible' })
+      await page.waitForFunction(expected => {
+        const active = document.querySelector('.profile-anchors button[aria-current="true"]')
+        return Boolean(active?.textContent?.includes(expected) && document.activeElement === active)
+      }, anchor === 'power' ? '权' : '积累')
+      check(`FE-202 ${target} ${width}px 回跳恢复履历原锚段与焦点`, await page.locator('.profile-anchors button[aria-current="true"]').innerText().then(text => text.includes(anchor === 'power' ? '权' : '积累')))
+    }
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
