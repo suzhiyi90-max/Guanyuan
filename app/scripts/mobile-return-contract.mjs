@@ -4,6 +4,8 @@ import { mkdirSync } from 'node:fs'
 const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const out = process.env.MOBILE_RETURN_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-mobile-return`
 const fe203Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
+const fe204Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
+const returnScope = process.env.MOBILE_RETURN_SCOPE
 const fixtureUrl = (name = 'day8') => {
   const url = new URL(base)
   url.searchParams.set('smoke', name)
@@ -204,6 +206,44 @@ async function enterGoal() {
   await page.locator('.prologue').waitFor({ state: 'visible' })
 }
 
+async function enterDocumentDossier(fixture = 'day8') {
+  await page.goto(fixtureUrl(fixture), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.hotspot-document').click()
+  await page.locator('.document-sheet').waitFor({ state: 'visible' })
+  await page.locator('#document-tab-dossier').click()
+  await page.locator('#document-panel[data-doc-mode="dossier"]').waitFor({ state: 'visible' })
+  await waitForStable('.dossier-folio')
+}
+
+async function enterIntelligence() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.nav-intel').click()
+  await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+}
+
+async function enterPower() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.power-seal').click()
+  await page.locator('.pw-folio').waitFor({ state: 'visible' })
+  await page.locator('#pw-seat-river').click()
+  await page.locator('#pw-echo-tab-gift').click()
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -233,7 +273,7 @@ const runtimeErrors = []
 page.on('pageerror', error => runtimeErrors.push(error.message))
 
 try {
-  if (process.env.MOBILE_RETURN_SCOPE !== 'fe203') {
+  if (!['fe203', 'fe204'].includes(returnScope)) {
   for (const width of [1440, 1024, 390]) {
     const height = width === 390 ? 844 : 900
     await page.setViewportSize({ width, height })
@@ -637,6 +677,7 @@ try {
     }
   }
   }
+  if (returnScope !== 'fe204') {
   for (const width of fe203Widths) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await enterPeople()
@@ -730,11 +771,92 @@ try {
     check(`FE-203 goal ${width}px 回跳恢复原入口焦点`, await page.evaluate(() => document.activeElement?.matches('.goal-seal')) === true)
     check(`FE-203 goal ${width}px 回跳后不残留旧纸签`, await page.locator('.return-chip').count() === 0)
   }
-  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  }
+  if (returnScope !== 'fe203') {
+    for (const width of fe204Widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      for (const target of ['review', 'evidence', 'epilogue']) {
+        await enterDocumentDossier(target === 'epilogue' ? 'day10' : 'day8')
+        const entry = target === 'epilogue' ? 'outcome' : target
+        await page.locator(`.dossier-flow [data-entry-id="${entry}"]`).click()
+        await page.locator('.dossier-inspector-actions .primary-button').click()
+        const dialogSelector = target === 'review' ? '.review-paper' : target === 'evidence' ? '.evidence-board' : '.career-record'
+        const slipSelector = target === 'review' ? '.review-return-slip' : target === 'evidence' ? '.evidence-return-slip' : '.epilogue-return-slip'
+        await last(dialogSelector).waitFor({ state: 'visible' })
+        await waitForStable(dialogSelector)
+        const state = await inspectOverlayReturn(slipSelector, dialogSelector)
+        check(`FE-204 document-${target} ${width}px 回跳入口按断点分工`, state.mobile
+          ? state.display !== 'none' && state.globalDisplay === 'none'
+          : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+        check(`FE-204 document-${target} ${width}px 保留案卷来源语义`, Boolean(state.label?.includes('案卷')), state.label ?? '')
+        check(`FE-204 document-${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+        await page.screenshot({ path: `${out}/FE204-document-${target}-${width}.png` })
+        if (state.mobile) {
+          check(`FE-204 document-${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+          check(`FE-204 document-${target} 390px 来源纸签文字不被裁切`, state.textFits)
+          await last(slipSelector).focus()
+          await page.keyboard.press('Enter')
+        } else {
+          await page.locator('.return-chip').click()
+        }
+        await page.locator('.document-sheet').waitFor({ state: 'visible' })
+        await page.waitForFunction(() => document.activeElement?.id === 'document-tab-dossier')
+        check(`FE-204 document-${target} ${width}px 回跳恢复卷宗页签与焦点`, await page.locator('#document-tab-dossier').getAttribute('aria-selected') === 'true')
+      }
+
+      await enterIntelligence()
+      await page.locator('.knowledge-legend button:has-text("已核实")').click()
+      await page.locator('.evidence-entry').click()
+      await page.locator('.evidence-board').waitFor({ state: 'visible' })
+      await waitForStable('.evidence-board')
+      const intelState = await inspectOverlayReturn('.evidence-return-slip', '.evidence-board')
+      check(`FE-204 intelligence-evidence ${width}px 回跳入口按断点分工`, intelState.mobile
+        ? intelState.display !== 'none' && intelState.globalDisplay === 'none'
+        : intelState.display === 'none' && intelState.globalDisplay !== 'none', JSON.stringify(intelState))
+      check(`FE-204 intelligence-evidence ${width}px 保留情报来源语义`, Boolean(intelState.label?.includes('情报台账')), intelState.label ?? '')
+      check(`FE-204 intelligence-evidence ${width}px 页面无横向溢出`, !intelState.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE204-intelligence-evidence-${width}.png` })
+      if (intelState.mobile) {
+        check(`FE-204 intelligence-evidence 390px 来源纸签完整落在模态与视口内`, intelState.insideDialog && intelState.insideViewport)
+        await last('.evidence-return-slip').focus()
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const active = document.querySelector('.knowledge-legend button[aria-pressed="true"]')
+        return active?.textContent?.includes('已核实') && document.activeElement === active
+      })
+      check(`FE-204 intelligence-evidence ${width}px 回跳恢复原筛选与焦点`, (await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText()).includes('已核实'))
+
+      await enterPower()
+      await page.locator('.pw-entry').filter({ hasText: '账房 · 河工料账' }).click()
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      const powerState = await page.evaluate(() => ({
+        label: document.querySelector('.return-chip')?.getAttribute('aria-label') ?? null,
+        display: document.querySelector('.return-chip') ? getComputedStyle(document.querySelector('.return-chip')).display : null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }))
+      check(`FE-204 power-ledger ${width}px 保留权界来源语义`, Boolean(powerState.label?.includes('权界纸')), powerState.label ?? '')
+      check(`FE-204 power-ledger ${width}px 回跳入口可见`, powerState.display !== 'none', powerState.display ?? '')
+      check(`FE-204 power-ledger ${width}px 页面无横向溢出`, !powerState.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE204-power-ledger-${width}.png` })
+      await page.locator('.return-chip').click()
+      await page.locator('.pw-folio').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const context = document.querySelector('.pw-seat-tabs button[aria-selected="true"]')
+        const echo = document.querySelector('.pw-echo-tabs button[aria-selected="true"]')
+        return context?.id === 'pw-seat-river' && echo?.id === 'pw-echo-tab-gift' && document.activeElement === context
+      })
+      check(`FE-204 power-ledger ${width}px 回跳恢复河工场合与礼簿回声`, await page.locator('#pw-seat-river').getAttribute('aria-selected') === 'true' && await page.locator('#pw-echo-tab-gift').getAttribute('aria-selected') === 'true')
+    }
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
