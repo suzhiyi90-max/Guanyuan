@@ -21,9 +21,10 @@ interface CityAtlasProps {
   onOpenLedger: () => void
   onOpenBanquet: () => void
   onOpenPerson: (id: string) => void
+  onLocationChange?: (location: CityLocationId, streetId?: StreetStationId) => void
 }
 
-export function CityAtlas({ state, period, scene, initialLocation, initialStreetId, onGoScene, onReturnStreet, onReturnHome, onOpenLedger, onOpenBanquet, onOpenPerson }: CityAtlasProps) {
+export function CityAtlas({ state, period, scene, initialLocation, initialStreetId, onGoScene, onReturnStreet, onReturnHome, onOpenLedger, onOpenBanquet, onOpenPerson, onLocationChange }: CityAtlasProps) {
   const initialStreet = streetStationOf(initialStreetId)
   const [activeLocationId, setActiveLocationId] = useState<CityLocationId>(initialStreet?.cityLocationId ?? initialLocation)
   const [activeStreetId, setActiveStreetId] = useState<StreetStationId | null>(initialStreet?.id ?? null)
@@ -42,8 +43,13 @@ export function CityAtlas({ state, period, scene, initialLocation, initialStreet
 
   const selectLocation = (id: CityLocationId) => {
     setActiveLocationId(id)
-    if (id === 'tea' || id === 'wharf') setActiveStreetId(id)
-    else setActiveStreetId(null)
+    if (id === 'tea' || id === 'wharf') {
+      setActiveStreetId(id)
+      onLocationChange?.(id, id)
+    } else {
+      setActiveStreetId(null)
+      onLocationChange?.(id)
+    }
   }
 
   const selectStreet = (id: StreetStationId) => {
@@ -51,6 +57,7 @@ export function CityAtlas({ state, period, scene, initialLocation, initialStreet
     if (!station) return
     setActiveStreetId(id)
     setActiveLocationId(station.cityLocationId)
+    onLocationChange?.(station.cityLocationId, id)
   }
 
   const handleLocationKeys = (event: KeyboardEvent<HTMLDivElement>) => {
