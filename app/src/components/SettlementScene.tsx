@@ -21,10 +21,11 @@ interface Props {
   onOpenPerson: (id: string) => void
   onOpenPlan: () => void
   onOpenPlace?: (id: PlaceId) => void
+  onLocationChange?: (id: SettlementSceneId) => void
 }
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
-export function SettlementScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenEvidence, onOpenPerson, onOpenPlan, onOpenPlace }: Props) {
+export function SettlementScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenEvidence, onOpenPerson, onOpenPlan, onOpenPlace, onLocationChange }: Props) {
   const [location, setLocation] = useState(initialLocation)
   useEffect(() => { recordPlace(initialLocation) }, [initialLocation])
   const [anchor, setAnchor] = useState<AnchorId>(initialLocation === 'town' ? 'market' : 'ancestral')
@@ -41,7 +42,7 @@ export function SettlementScene({ initialLocation, state, period, onClose, onRet
     { id: 'soil' as AnchorId, name: '堤边土源', note: '取土与会勘', icon: Mountain, x: 64, y: 68 },
   ]
   const active = anchors.find(item => item.id === anchor) ?? anchors[0]
-  const changeLocation = (next: SettlementSceneId) => { recordPlace(next); setLocation(next); setAnchor(next === 'town' ? 'market' : 'ancestral') }
+  const changeLocation = (next: SettlementSceneId) => { recordPlace(next); setLocation(next); onLocationChange?.(next); setAnchor(next === 'town' ? 'market' : 'ancestral') }
   const handleKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-settlement-anchor]')

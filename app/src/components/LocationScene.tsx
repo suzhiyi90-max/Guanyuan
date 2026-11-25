@@ -21,11 +21,12 @@ interface Props {
   onOpenIntelligence: () => void
   onOpenReview: () => void
   onOpenPlace?: (id: PlaceId) => void
+  onLocationChange?: (id: LocationSceneId) => void
 }
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
-export function LocationScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenLedger, onOpenIntelligence, onOpenReview, onOpenPlace }: Props) {
+export function LocationScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenLedger, onOpenIntelligence, onOpenReview, onOpenPlace, onLocationChange }: Props) {
   const [location, setLocation] = useState<LocationSceneId>(initialLocation)
   useEffect(() => { recordPlace(initialLocation) }, [initialLocation])
   const [anchor, setAnchor] = useState<AnchorId>(initialLocation === 'ferry' ? 'boat' : 'register')
@@ -46,6 +47,7 @@ export function LocationScene({ initialLocation, state, period, onClose, onRetur
   const changeLocation = (next: LocationSceneId) => {
     recordPlace(next)
     setLocation(next)
+    onLocationChange?.(next)
     setAnchor(next === 'ferry' ? 'boat' : 'register')
   }
   const handleKeys = (event: KeyboardEvent<HTMLDivElement>) => {
