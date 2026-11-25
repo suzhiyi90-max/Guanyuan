@@ -470,9 +470,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
   const backToReviewOrigin = () => {
     const origin = lastReviewOrigin()
-    if (origin === 'ledger') { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }
-    else if (origin === 'intel') { setOverlay('intelligence'); focusOn('intel-drawer') }
-    else if (origin === 'epilogue') setOverlay('epilogue')
+    if (origin === 'ledger') { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three'); holdReturnFocus(['.ledger-section .last-review-chip'], true) }
+    else if (origin === 'intel') { setOverlay('intelligence'); focusOn('intel-drawer'); holdReturnFocus(['.intelligence-drawer .last-review-chip'], true) }
+    else if (origin === 'epilogue') { setOverlay('epilogue'); holdReturnFocus(['.career-record .last-review-chip'], true) }
     else { setOverlay(null); setActiveSection('today') }
     if (origin) {
       restoreScrollTo(reviewOriginScroll.current[origin] ?? 0)
@@ -493,6 +493,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const epiloguePage = Math.max(1, epilogueOrder.indexOf(readView('epilogue-tab', 'citation')) + 1)
   // FE-094：风闻行迹只回既有街市 / 情报两处，不打开章末。
   const openRumorTarget = (target: 'street' | 'intel') => {
+    const sourceLabel = overlay === 'desk' || (!overlay && activeSection === 'today') ? '今日案头'
+      : overlay === 'intelligence' ? '情报台账'
+        : overlay === 'epilogue' ? '章末四页' : null
+    if (sourceLabel) {
+      const spot = { ...captureSpot(sourceLabel, target === 'street' ? '风闻行迹 · 茶楼' : '风闻行迹 · 情报听说'), focusSelector: !overlay && activeSection === 'today' ? '.today-aside .rumor-chip' : undefined }
+      setReturnSpot({ ...spot, parent: returnSpot })
+    }
     if (target === 'intel') { setOverlay('intelligence'); focusOn('intel-drawer') }
     else openLifeDestination('street', 'tea')
   }
@@ -669,6 +676,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       if (spot.debtFocusId) setDebtFocusId(spot.debtFocusId)
       holdReturnFocus(spot.debtFocusId ? [`.debt-entry[data-person-id="${spot.debtFocusId}"] footer button`] : ['.debt-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop, '.debt-body', 300)
+    } else if (spot.overlay === 'desk') {
+      holdReturnFocus(['.desk-drawer .rumor-chip'], true)
+      restoreScrollTo(spot.scrollTop, '.desk-drawer .drawer-scroll', 300)
     } else if (spot.overlay === 'goal') {
       holdReturnFocus(['.prologue-return-slip'], true)
       restoreScrollTo(spot.scrollTop, '.prologue-paper', 300)
