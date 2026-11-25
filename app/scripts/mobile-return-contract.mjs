@@ -1,0 +1,122 @@
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
+const out = process.env.MOBILE_RETURN_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-mobile-return`
+const fixtureUrl = () => {
+  const url = new URL(base)
+  url.searchParams.set('smoke', 'day8')
+  return url.toString()
+}
+mkdirSync(out, { recursive: true })
+
+const results = []
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok })
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`)
+}
+const visible = locator => locator.isVisible().catch(() => false)
+const last = selector => page.locator(selector).last()
+
+async function waitForStable(selector) {
+  await last(selector).waitFor({ state: 'visible' })
+  await page.waitForFunction(target => {
+    const nodes = document.querySelectorAll(target)
+    const node = nodes[nodes.length - 1]
+    if (!node) return false
+    const rect = node.getBoundingClientRect()
+    const signature = `${rect.x}:${rect.y}:${rect.width}:${rect.height}:${getComputedStyle(node).opacity}:${getComputedStyle(node).transform}`
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const next = node.getBoundingClientRect()
+      const nextSignature = `${next.x}:${next.y}:${next.width}:${next.height}:${getComputedStyle(node).opacity}:${getComputedStyle(node).transform}`
+      resolve(signature === nextSignature)
+    })))
+  }, selector)
+}
+
+async function enterDocumentFromIntelligence() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.main-nav .nav-intel').click()
+  await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+  await page.locator('.knowledge-legend button:has-text("已核实")').click()
+  await page.locator('.fact-row .clue-source').first().click()
+  await page.locator('#document-panel[data-doc-mode="compare"]').waitFor({ state: 'visible' })
+  await waitForStable('.document-sheet')
+}
+
+const browser = await chromium.launch({ headless: true })
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+const runtimeErrors = []
+page.on('pageerror', error => runtimeErrors.push(error.message))
+
+try {
+  for (const width of [1440, 1024, 390]) {
+    const height = width === 390 ? 844 : 900
+    await page.setViewportSize({ width, height })
+    await enterDocumentFromIntelligence()
+    const state = await page.evaluate(() => {
+      const slip = document.querySelectorAll('.document-return-slip')
+      const mobileSlip = slip[slip.length - 1]
+      const globalSlip = document.querySelector('.return-chip')
+      const sheet = document.querySelectorAll('.document-sheet')
+      const dialog = sheet[sheet.length - 1]
+      const meta = mobileSlip?.closest('.document-meta')
+      const rect = mobileSlip?.getBoundingClientRect()
+      const metaRect = meta?.getBoundingClientRect()
+      const dialogRect = dialog?.getBoundingClientRect()
+      const style = mobileSlip ? getComputedStyle(mobileSlip) : null
+      return {
+        mobile: window.innerWidth <= 700,
+        mobileDisplay: style?.display ?? null,
+        mobileRect: rect ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height } : null,
+        mobileInsideMeta: Boolean(rect && metaRect && rect.left >= metaRect.left - 1 && rect.right <= metaRect.right + 1 && rect.top >= metaRect.top - 1 && rect.bottom <= metaRect.bottom + 1),
+        mobileInsideDialog: Boolean(rect && dialogRect && rect.left >= dialogRect.left - 1 && rect.right <= dialogRect.right + 1 && rect.top >= dialogRect.top - 1 && rect.bottom <= dialogRect.bottom + 1),
+        mobileInsideViewport: Boolean(rect && rect.left >= 0 && rect.right <= window.innerWidth + 1 && rect.top >= 0 && rect.bottom <= window.innerHeight + 1),
+        mobileTextFits: Boolean(mobileSlip && mobileSlip.scrollWidth <= mobileSlip.clientWidth + 1),
+        mobileLabel: mobileSlip?.getAttribute('aria-label') ?? null,
+        globalDisplay: globalSlip ? getComputedStyle(globalSlip).display : null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }
+    })
+    check(`FE-195 ${width}px 回跳入口按断点分工`, state.mobile
+      ? state.mobileDisplay !== 'none' && state.globalDisplay === 'none'
+      : state.mobileDisplay === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+    check(`FE-195 ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE195-document-${width}.png` })
+    if (state.mobile) {
+      check('FE-195 390px 文书回跳纸签完整落在卷头条与视口内', state.mobileInsideMeta && state.mobileInsideDialog && state.mobileInsideViewport, JSON.stringify(state.mobileRect))
+      check('FE-195 390px 回跳纸签文字不被压缩裁切', state.mobileTextFits)
+      check('FE-195 390px 卷头条只保留一个回跳纸签', await page.locator('.document-meta .folio-slip:visible').count() === 1)
+      check('FE-195 390px 回跳纸签保留来源语义', Boolean(state.mobileLabel?.includes('情报台账') && state.mobileLabel.includes('cause-1')), state.mobileLabel ?? '')
+      await last('.document-return-slip').focus()
+      check('FE-195 390px 回跳纸签位于文书模态焦点圈内', await page.evaluate(() => {
+        const sheets = document.querySelectorAll('.document-sheet')
+        return Boolean(sheets[sheets.length - 1]?.contains(document.activeElement))
+      }))
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+    await last('.document-sheet').waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => {
+      const drawers = document.querySelectorAll('.intelligence-drawer')
+      const drawer = drawers[drawers.length - 1]
+      const selected = drawer?.querySelector('.knowledge-legend button[aria-pressed="true"]')
+      return Boolean(drawer && selected?.textContent.includes('已核实') && drawer.contains(document.activeElement))
+    })
+    check(`FE-195 ${width}px 回跳恢复情报来源与筛选`, await last('.knowledge-legend button[aria-pressed="true"]').innerText().then(text => text.includes('已核实')))
+  }
+  check('FE-195 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+} finally {
+  await browser.close()
+}
+
+const failed = results.filter(result => !result.ok)
+console.log(`FE-195 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+if (failed.length) process.exitCode = 1
