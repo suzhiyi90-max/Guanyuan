@@ -35,6 +35,14 @@ const stateSurfaces = [
   ['officialAction', '上宪批答 · 压案查验', '.review-paper', '[data-action-id="suppress"][aria-pressed="true"]'],
   ['officialConfirm', '上宪批答 · 压案确认', '.review-paper', '.action-confirm'],
   ['officialConfirmed', '上宪批答 · 压案入卷', '.review-paper', '.review-paper[data-reply-state="archived"] .action-archive-seal'],
+  ['officialFreshEndorse', '上宪六法 · 批驳查验', '.review-paper', '[data-action-id="endorse"][aria-pressed="true"]'],
+  ['officialFreshCommissioner', '上宪六法 · 覆勘查验', '.review-paper', '[data-action-id="commissioner"][aria-pressed="true"]'],
+  ['officialFreshFiles', '上宪六法 · 调卷查验', '.review-paper', '[data-action-id="files"][aria-pressed="true"]'],
+  ['officialFreshCitation', '上宪六法 · 考语查验', '.review-paper', '[data-action-id="citation"][aria-pressed="true"]'],
+  ['officialFreshImpeach', '上宪六法 · 揭参查验', '.review-paper', '[data-action-id="impeach"][aria-pressed="true"]'],
+  ['officialImpeachConfirm', '上宪六法 · 揭参确认', '.review-paper', '.action-confirm'],
+  ['officialImpeachConfirmed', '上宪六法 · 揭参入卷', '.review-paper', '.review-paper[data-reply-state="archived"] .action-archive-seal'],
+  ['officialEndorseConfirmed', '上宪六法 · 批驳入卷', '.review-paper', '.review-paper[data-reply-state="archived"] .action-archive-seal'],
   ['epilogue', '章末行状', '.career-record', '.career-record'],
   ['epilogueCorner', '章末折角', '.career-record', '.career-corner-slip'],
   ['epilogueDeeds', '章末行状次页', '.career-record', '#career-panel-deeds'],
@@ -244,6 +252,24 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     }
     const officeTabs = { affairsOfficePersonnel: '吏', affairsOfficeRevenue: '户', affairsOfficeRites: '礼', affairsOfficeWar: '兵', affairsOfficeJustice: '刑', affairsOffices: '工' }
     if (officeTabs[id]) return { ok: Boolean(document.querySelector(`#office-tab-${officeTabs[id]}[aria-selected="true"]`) && document.querySelector('#office-panel')), office: officeTabs[id] }
+    const officialFresh = { officialFreshEndorse: 'endorse', officialFreshCommissioner: 'commissioner', officialFreshFiles: 'files', officialFreshCitation: 'citation', officialFreshImpeach: 'impeach' }
+    if (officialFresh[id]) {
+      const action = officialFresh[id]
+      const selected = document.querySelector(`[data-action-id="${action}"]`)
+      const card = document.querySelector('.action-card')
+      const head = document.querySelector('.review-actions-head > span')
+      return { ok: Boolean(document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'review' && selected?.getAttribute('aria-pressed') === 'true' && card?.getAttribute('data-archive-state') === '墨稿待落' && head?.textContent.includes('0 / 6') && !document.querySelector('.action-confirm')) }
+    }
+    if (id === 'officialImpeachConfirm') {
+      const selected = document.querySelector('[data-action-id="impeach"]')
+      const confirm = document.querySelector('.action-confirm')
+      return { ok: Boolean(document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'review' && selected?.getAttribute('aria-pressed') === 'true' && confirm?.textContent.includes('揭参一出')) }
+    }
+    if (id === 'officialImpeachConfirmed' || id === 'officialEndorseConfirmed') {
+      const action = id === 'officialImpeachConfirmed' ? 'impeach' : 'endorse'
+      const selected = document.querySelector(`[data-action-id="${action}"]`)
+      return { ok: Boolean(document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'archived' && selected?.classList.contains('is-done') && document.querySelector('.action-archive-seal')) }
+    }
     if (id === 'officialAction') {
       const selected = document.querySelector('[data-action-id="suppress"]')
       return { ok: document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'review' && selected?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.action-confirm') }
@@ -310,6 +336,16 @@ async function openStateSurface(id) {
     await page.locator('.hotspot-invitation').click()
   }
   if (id === 'summary') await page.locator('button:has-text("闭门查旧册")').click()
+  if (['officialFreshEndorse', 'officialFreshCommissioner', 'officialFreshFiles', 'officialFreshCitation', 'officialFreshImpeach', 'officialImpeachConfirm', 'officialImpeachConfirmed', 'officialEndorseConfirmed'].includes(id)) {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.thread-list button:has-text("上宪来文")').click()
+    const action = { officialFreshEndorse: 'endorse', officialFreshCommissioner: 'commissioner', officialFreshFiles: 'files', officialFreshCitation: 'citation', officialFreshImpeach: 'impeach', officialImpeachConfirm: 'impeach', officialImpeachConfirmed: 'impeach', officialEndorseConfirmed: 'endorse' }[id]
+    await page.locator(`[data-action-id="${action}"]`).click()
+    if (['officialImpeachConfirm', 'officialImpeachConfirmed', 'officialEndorseConfirmed'].includes(id)) await page.locator('.action-run').click()
+    if (id === 'officialImpeachConfirmed') await page.locator('.action-confirm .danger-button').click()
+    return
+  }
   if (id.startsWith('official')) {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
