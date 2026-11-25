@@ -35,7 +35,7 @@ import { type ReadAcrossTarget } from './components/ReadAcross'
 import { placeSpecs, recordPlace, type PlaceId } from './placeTrail'
 import { lastReviewOrigin, originLabels, recordReviewOrigin, useReviewTrail, type ReviewOrigin } from './reviewTrail'
 import { readView } from './viewMemory'
-import type { FolioKey } from './folioIndex'
+import { folioSpecs, type FolioKey } from './folioIndex'
 import { serializePortableSaveEnvelope, type PortableSaveEnvelope } from './persistence/portable-save-export'
 import { useReadPrefs } from './readPrefs'
 import { installSoundHooks } from './audio'
@@ -448,6 +448,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
   // FE-092：三向对读只跳到既有表面；FE-093：同源批阅签只回上次批阅组。
   const readAcrossJump = (target: ReadAcrossTarget) => {
+    const sourceLabel = overlay === 'intelligence' ? '情报台账' : activeSection === 'ledger' ? '账房' : activeSection === 'life' ? '生活 · 礼簿' : null
+    const targetLabel = target === 'ledger' ? '账房三数' : target === 'intel' ? '情报台账' : '礼簿'
+    if (sourceLabel) setReturnSpot({ ...captureSpot(sourceLabel, `三向对读 · ${targetLabel}`), parent: returnSpot })
     if (target === 'ledger') { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }
     else if (target === 'intel') { setOverlay('intelligence'); focusOn('intel-drawer') }
     else { openLifeDestination('gift'); focusOn('gift-sheet') }
@@ -478,6 +481,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
   // FE-100：合卷索引只回既有三处表面，不新开入口、不携带业务状态、不记批阅来处。
   const openFolio = (key: FolioKey) => {
+    const currentFolio: FolioKey | null = overlay === 'document' ? 'document' : overlay === 'epilogue' ? 'epilogue' : activeSection === 'ledger' ? 'ledger' : null
+    if (currentFolio && currentFolio !== key) {
+      setReturnSpot({ ...captureSpot(folioSpecs[currentFolio].label, `合卷索引 · ${folioSpecs[key].label}`), parent: returnSpot })
+    }
     if (key === 'epilogue') setOverlay('epilogue')
     else if (key === 'document') { openDocument('original'); focusOn('document-original') }
     else { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }
@@ -665,6 +672,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     } else if (spot.overlay === 'goal') {
       holdReturnFocus(['.prologue-return-slip'], true)
       restoreScrollTo(spot.scrollTop, '.prologue-paper', 300)
+    } else if (!spot.overlay && spot.section === 'ledger') {
+      holdReturnFocus(['.money-ledger-strip .money-number'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (!spot.overlay && spot.section === 'life') {
+      holdReturnFocus(['#life-tab-gift'], true)
+      restoreScrollTo(spot.scrollTop)
     } else if (!spot.overlay && spot.section === 'people') {
       holdReturnFocus(['.network-node[aria-pressed="true"]', '.people-view-tabs button[aria-selected="true"]', '.people-debt-button'], true)
       restoreScrollTo(spot.scrollTop)

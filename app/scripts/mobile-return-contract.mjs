@@ -5,6 +5,7 @@ const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const out = process.env.MOBILE_RETURN_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-mobile-return`
 const fe203Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
 const fe204Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
+const fe205Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
 const returnScope = process.env.MOBILE_RETURN_SCOPE
 const fixtureUrl = (name = 'day8') => {
   const url = new URL(base)
@@ -244,6 +245,40 @@ async function enterPower() {
   await page.locator('#pw-echo-tab-gift').click()
 }
 
+async function enterLedger() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.main-nav button:has-text("账房")').click()
+  await page.locator('.ledger-section').waitFor({ state: 'visible' })
+}
+
+async function enterLifeGift() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.main-nav button:has-text("生活")').click()
+  await page.locator('.life-section').waitFor({ state: 'visible' })
+  await page.locator('#life-tab-gift').click()
+  await page.locator('#life-panel-gift').waitFor({ state: 'visible' })
+}
+
+async function openFolioTarget(key) {
+  const inline = last(`.folio-index.is-inline [data-folio-index-key="${key}"]`)
+  if (await visible(inline)) {
+    await inline.click()
+    return
+  }
+  await page.locator('.folio-fold summary').click()
+  await page.locator(`.folio-fold [data-folio-index-key="${key}"]`).click()
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -273,7 +308,7 @@ const runtimeErrors = []
 page.on('pageerror', error => runtimeErrors.push(error.message))
 
 try {
-  if (!['fe203', 'fe204'].includes(returnScope)) {
+  if (!['fe203', 'fe204', 'fe205'].includes(returnScope)) {
   for (const width of [1440, 1024, 390]) {
     const height = width === 390 ? 844 : 900
     await page.setViewportSize({ width, height })
@@ -677,7 +712,7 @@ try {
     }
   }
   }
-  if (returnScope !== 'fe204') {
+  if (!['fe204', 'fe205'].includes(returnScope)) {
   for (const width of fe203Widths) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await enterPeople()
@@ -772,7 +807,7 @@ try {
     check(`FE-203 goal ${width}px 回跳后不残留旧纸签`, await page.locator('.return-chip').count() === 0)
   }
   }
-  if (returnScope !== 'fe203') {
+  if (!['fe203', 'fe205'].includes(returnScope)) {
     for (const width of fe204Widths) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       for (const target of ['review', 'evidence', 'epilogue']) {
@@ -852,11 +887,146 @@ try {
       check(`FE-204 power-ledger ${width}px 回跳恢复河工场合与礼簿回声`, await page.locator('#pw-seat-river').getAttribute('aria-selected') === 'true' && await page.locator('#pw-echo-tab-gift').getAttribute('aria-selected') === 'true')
     }
   }
-  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  if (!returnScope || returnScope === 'fe205') {
+    for (const width of fe205Widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await enterDocumentDossier()
+      await openFolioTarget('ledger')
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      await waitForStable('.ledger-section')
+      const folioDocumentLedger = await page.evaluate(() => ({
+        label: document.querySelector('.return-chip')?.getAttribute('aria-label') ?? null,
+        display: document.querySelector('.return-chip') ? getComputedStyle(document.querySelector('.return-chip')).display : null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }))
+      check(`FE-205 folio-document-ledger ${width}px 保留文书来源`, Boolean(folioDocumentLedger.label?.includes('文书四视图')), folioDocumentLedger.label ?? '')
+      check(`FE-205 folio-document-ledger ${width}px 回跳入口可见且无溢出`, folioDocumentLedger.display !== 'none' && !folioDocumentLedger.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-folio-document-ledger-${width}.png` })
+      await page.locator('.return-chip').click()
+      await page.locator('.document-sheet').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.id === 'document-tab-dossier')
+      check(`FE-205 folio-document-ledger ${width}px 回跳恢复卷宗页签与焦点`, await page.locator('#document-tab-dossier').getAttribute('aria-selected') === 'true')
+
+      await enterDocumentDossier('day10')
+      await openFolioTarget('epilogue')
+      await page.locator('.career-record').waitFor({ state: 'visible' })
+      await waitForStable('.career-record')
+      const folioDocumentEpilogue = await inspectOverlayReturn('.epilogue-return-slip', '.career-record')
+      check(`FE-205 folio-document-epilogue ${width}px 回跳入口按断点分工`, folioDocumentEpilogue.mobile
+        ? folioDocumentEpilogue.display !== 'none' && folioDocumentEpilogue.globalDisplay === 'none'
+        : folioDocumentEpilogue.display === 'none' && folioDocumentEpilogue.globalDisplay !== 'none', JSON.stringify(folioDocumentEpilogue))
+      check(`FE-205 folio-document-epilogue ${width}px 保留文书来源`, Boolean(folioDocumentEpilogue.label?.includes('文书四视图')), folioDocumentEpilogue.label ?? '')
+      check(`FE-205 folio-document-epilogue ${width}px 页面无横向溢出`, !folioDocumentEpilogue.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-folio-document-epilogue-${width}.png` })
+      if (folioDocumentEpilogue.mobile) {
+        await last('.epilogue-return-slip').focus()
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.document-sheet').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.id === 'document-tab-dossier')
+      check(`FE-205 folio-document-epilogue ${width}px 回跳恢复卷宗页签与焦点`, await page.locator('#document-tab-dossier').getAttribute('aria-selected') === 'true')
+
+      await enterLedger()
+      await openFolioTarget('document')
+      await page.locator('.document-sheet').waitFor({ state: 'visible' })
+      await waitForStable('.document-sheet')
+      const folioLedgerDocument = await inspectOverlayReturn('.document-return-slip', '.document-sheet')
+      check(`FE-205 folio-ledger-document ${width}px 回跳入口按断点分工`, folioLedgerDocument.mobile
+        ? folioLedgerDocument.display !== 'none' && folioLedgerDocument.globalDisplay === 'none'
+        : folioLedgerDocument.display === 'none' && folioLedgerDocument.globalDisplay !== 'none', JSON.stringify(folioLedgerDocument))
+      check(`FE-205 folio-ledger-document ${width}px 保留账房来源`, Boolean(folioLedgerDocument.label?.includes('账房三分签')), folioLedgerDocument.label ?? '')
+      check(`FE-205 folio-ledger-document ${width}px 页面无横向溢出`, !folioLedgerDocument.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-folio-ledger-document-${width}.png` })
+      if (folioLedgerDocument.mobile) {
+        await last('.document-return-slip').focus()
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      await page.locator('.document-sheet').waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.matches('.money-ledger-strip .money-number'))
+      check(`FE-205 folio-ledger-document ${width}px 回跳恢复账房三数焦点`, await page.evaluate(() => document.activeElement?.matches('.money-ledger-strip .money-number')) === true)
+
+      await enterEpilogue()
+      await openFolioTarget('ledger')
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      const folioEpilogueLedger = await page.evaluate(() => ({
+        label: document.querySelector('.return-chip')?.getAttribute('aria-label') ?? null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }))
+      check(`FE-205 folio-epilogue-ledger ${width}px 保留章末来源`, Boolean(folioEpilogueLedger.label?.includes('章末四页')), folioEpilogueLedger.label ?? '')
+      check(`FE-205 folio-epilogue-ledger ${width}px 页面无横向溢出`, !folioEpilogueLedger.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-folio-epilogue-ledger-${width}.png` })
+      await page.locator('.return-chip').click()
+      await page.locator('.career-record').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.matches('.career-record .career-tabs button[aria-selected="true"]'))
+      check(`FE-205 folio-epilogue-ledger ${width}px 回跳恢复章末页签焦点`, await page.locator('#career-tab-citation').getAttribute('aria-selected') === 'true')
+
+      await enterIntelligence()
+      await page.locator('.knowledge-legend button:has-text("已核实")').click()
+      await page.locator('.read-across.is-strip button[aria-label^="账房三数"]').click()
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      const acrossIntelLedger = await page.evaluate(() => ({
+        label: document.querySelector('.return-chip')?.getAttribute('aria-label') ?? null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }))
+      check(`FE-205 across-intel-ledger ${width}px 保留情报来源`, Boolean(acrossIntelLedger.label?.includes('情报台账')), acrossIntelLedger.label ?? '')
+      check(`FE-205 across-intel-ledger ${width}px 页面无横向溢出`, !acrossIntelLedger.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-across-intel-ledger-${width}.png` })
+      await page.locator('.return-chip').click()
+      await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const selected = document.querySelector('.knowledge-legend button[aria-pressed="true"]')
+        return selected?.textContent?.includes('已核实') && document.activeElement === selected
+      })
+      check(`FE-205 across-intel-ledger ${width}px 回跳恢复情报筛选与焦点`, (await page.locator('.knowledge-legend button[aria-pressed="true"]').innerText()).includes('已核实'))
+
+      await enterLedger()
+      await page.locator('.read-across.is-strip button[aria-label^="情报台账"]').click()
+      await page.locator('.intelligence-drawer').waitFor({ state: 'visible' })
+      await waitForStable('.intelligence-drawer')
+      const acrossLedgerIntel = await inspectOverlayReturn('.drawer-return-slip', '.intelligence-drawer')
+      check(`FE-205 across-ledger-intel ${width}px 回跳入口按断点分工`, acrossLedgerIntel.mobile
+        ? acrossLedgerIntel.display !== 'none' && acrossLedgerIntel.globalDisplay === 'none'
+        : acrossLedgerIntel.display === 'none' && acrossLedgerIntel.globalDisplay !== 'none', JSON.stringify(acrossLedgerIntel))
+      check(`FE-205 across-ledger-intel ${width}px 保留账房来源`, Boolean(acrossLedgerIntel.label?.includes('账房')), acrossLedgerIntel.label ?? '')
+      check(`FE-205 across-ledger-intel ${width}px 页面无横向溢出`, !acrossLedgerIntel.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-across-ledger-intel-${width}.png` })
+      if (acrossLedgerIntel.mobile) {
+        await last('.drawer-return-slip').focus()
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      await page.locator('.intelligence-drawer').waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.matches('.money-ledger-strip .money-number'))
+      check(`FE-205 across-ledger-intel ${width}px 回跳恢复账房三数焦点`, await page.evaluate(() => document.activeElement?.matches('.money-ledger-strip .money-number')) === true)
+
+      await enterLifeGift()
+      await page.locator('.read-across.is-strip button[aria-label^="账房三数"]').click()
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      const acrossGiftLedger = await page.evaluate(() => ({
+        label: document.querySelector('.return-chip')?.getAttribute('aria-label') ?? null,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      }))
+      check(`FE-205 across-gift-ledger ${width}px 保留礼簿来源`, Boolean(acrossGiftLedger.label?.includes('生活 · 礼簿')), acrossGiftLedger.label ?? '')
+      check(`FE-205 across-gift-ledger ${width}px 页面无横向溢出`, !acrossGiftLedger.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE205-across-gift-ledger-${width}.png` })
+      await page.locator('.return-chip').click()
+      await page.locator('.life-section').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.id === 'life-tab-gift')
+      check(`FE-205 across-gift-ledger ${width}px 回跳恢复礼簿页签与焦点`, await page.locator('#life-tab-gift').getAttribute('aria-selected') === 'true')
+    }
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204/FE-205 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203/FE-204/FE-205 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
