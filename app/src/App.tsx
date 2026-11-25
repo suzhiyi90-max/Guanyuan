@@ -483,6 +483,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
 
   const openCausality = () => setOverlay('causality')
+  const openEpilogueCausality = () => {
+    setReturnSpot(captureSpot('章末四页', '因果纸 · 得失与回查'))
+    setOverlay('causality')
+  }
   const openDebt = () => { setDebtFocusId(null); setOverlay('debt') }
   const openBrief = () => setOverlay('brief')
   // FE-064：从人情谱点开同一人的名目，只定位纸片，不改债务与接触。
@@ -599,6 +603,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       restoreScrollTo(spot.scrollTop, '.evidence-board .evidence-scroll', 300)
     } else if (spot.overlay === 'person') {
       holdReturnFocus(['.archive-title'])
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'epilogue') {
+      holdReturnFocus(['.career-record .career-tabs button[aria-selected="true"]'])
       restoreScrollTo(spot.scrollTop)
     } else {
       restoreScrollTo(spot.scrollTop)
@@ -912,16 +919,16 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} initialExpanded={evidenceExpanded} onExpandedChange={setEvidenceExpanded} onClose={() => { setOverlay(null); setEvidenceFocus(null); setEvidenceExpanded(null) }} onOpenSource={openSource} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'banquet' && <BanquetModal key="banquet" period={period} onClose={() => setOverlay(null)} onChoose={handleBanquet} />}
         {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} />}
-        {overlay === 'review' && <OfficialReview key="review" state={state} onClose={() => setOverlay(null)} onAction={handleOfficial} />}
+        {overlay === 'review' && <OfficialReview key="review" state={state} onClose={() => setOverlay(null)} onAction={handleOfficial} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'world' && currentEvent && <WorldEventCard key={`world-${currentEvent.id}`} event={currentEvent} onChoose={chooseEventOption} onLater={() => { narrator.dismiss(); setOverlay(null) }} currentDay={state.day} onLocateDay={locateWorldDay} generated={Boolean(generatedEvent && currentEvent.id === generatedEvent.id)} optionNotes={generatedNotes} />}
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}
-        {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onOpenCausality={openCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} />}
+        {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onOpenCausality={openEpilogueCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} />}
         {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerHandlers} />}
         {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} />}
         {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={openPlan} onOpenReview={() => setOverlay('review')} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} />}
         {overlay === 'debt' && <DebtLedger key="debt" state={state} onClose={() => setOverlay(null)} onOpenPerson={id => openPerson(id)} focusPersonId={debtFocusId ?? undefined} onBackToNetwork={id => locatePeopleNetwork(id)} />}
         {overlay === 'profile' && <ProfileFolio key="profile" state={state} onClose={() => setOverlay(null)} onOpenPower={() => { setOverlay('power'); focusOn('power-folio') }} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }} onOpenGift={() => { openLifeDestination('gift'); focusOn('gift-sheet') }} onOpenCitation={() => setOverlay('epilogue')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenIntel={() => { setOverlay('intelligence'); focusOn('intel-drawer') }} onOpenPeople={() => { setOverlay(null); setActiveSection('people') }} onOpenAffairs={() => { setOverlay(null); setActiveSection('affairs'); focusOn('world-clock') }} />}
-        {overlay === 'causality' && <CausalitySheet key="causality" state={state} onClose={() => setOverlay(null)} onOpen={handler => powerHandlers[handler]?.()} />}
+        {overlay === 'causality' && <CausalitySheet key="causality" state={state} onClose={() => setOverlay(null)} onOpen={handler => powerHandlers[handler]?.()} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'desk' && <DrawerFrame key="desk" title="今日案头" eyebrow="掌上案头 / 与桌面同源" onClose={() => setOverlay(null)} className="desk-drawer"><div className="drawer-scroll desk-sheet"><TodayAside {...todayAsideProps} idPrefix="desk" withDeskIndex /></div></DrawerFrame>}
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}

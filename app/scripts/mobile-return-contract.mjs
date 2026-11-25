@@ -3,9 +3,9 @@ import { mkdirSync } from 'node:fs'
 
 const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const out = process.env.MOBILE_RETURN_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-mobile-return`
-const fixtureUrl = () => {
+const fixtureUrl = (name = 'day8') => {
   const url = new URL(base)
-  url.searchParams.set('smoke', 'day8')
+  url.searchParams.set('smoke', name)
   return url.toString()
 }
 mkdirSync(out, { recursive: true })
@@ -61,6 +61,18 @@ async function enterArchiveHistory() {
   await page.locator('.archive-entry').click()
   await page.locator('.archive-module:has-text("历史与公文")').click()
   await page.waitForFunction(() => document.querySelector('.archive-title')?.textContent?.includes('历史与公文'))
+}
+
+async function enterEpilogue(tab = 'citation') {
+  await page.goto(fixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
+  await page.locator('.scene-panel').waitFor({ state: 'visible' })
+  await page.locator('.main-nav button:has-text("事务")').click()
+  await page.locator('.epilogue-entry').click()
+  await page.locator('.career-record').waitFor({ state: 'visible' })
+  if (tab !== 'citation') {
+    await page.locator(`#career-tab-${tab}`).click()
+    await page.waitForFunction(target => document.querySelector(`#career-tab-${target}`)?.getAttribute('aria-selected') === 'true', tab)
+  }
 }
 
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
@@ -191,11 +203,54 @@ try {
       check(`FE-196 ${target} ${width}px 回跳恢复原人物历史子页与焦点`, await page.locator('.archive-crumb b').innerText().then(text => text.includes('王慎之')))
     }
   }
-  check('FE-195/FE-196 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const target of ['review', 'causality']) {
+      const tab = target === 'review' ? 'citation' : 'reckoning'
+      await enterEpilogue(tab)
+      if (target === 'review') {
+        await page.locator('.citation-facts .career-locate').filter({ hasText: '回上宪' }).click()
+        await page.locator('.review-paper').waitFor({ state: 'visible' })
+        await waitForStable('.review-paper')
+      } else {
+        await page.locator('.closing-causal-link').click()
+        await page.locator('.causal-folio').waitFor({ state: 'visible' })
+        await waitForStable('.causal-folio')
+      }
+      const slipSelector = target === 'review' ? '.review-return-slip' : '.causal-return-slip'
+      const dialogSelector = target === 'review' ? '.review-paper' : '.causal-folio'
+      const state = await inspectOverlayReturn(slipSelector, dialogSelector)
+      check(`FE-197 ${target} ${width}px 回跳入口按断点分工`, state.mobile
+        ? state.display !== 'none' && state.globalDisplay === 'none'
+        : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+      check(`FE-197 ${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE197-${target}-${width}.png` })
+      if (state.mobile) {
+        check(`FE-197 ${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+        check(`FE-197 ${target} 390px 来源纸签文字不被裁切`, state.textFits)
+        check(`FE-197 ${target} 390px 来源纸签保留章末语义`, Boolean(state.label?.includes('章末四页')), state.label ?? '')
+        await last(slipSelector).focus()
+        check(`FE-197 ${target} 390px 来源纸签位于模态焦点圈内`, await page.evaluate(selector => {
+          const dialogs = document.querySelectorAll(selector)
+          return Boolean(dialogs[dialogs.length - 1]?.contains(document.activeElement))
+        }, dialogSelector))
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.career-record').waitFor({ state: 'visible' })
+      await page.waitForFunction(target => {
+        const selected = document.querySelector(`#career-tab-${target}`)
+        return Boolean(selected?.getAttribute('aria-selected') === 'true' && document.activeElement === selected)
+      }, tab)
+      check(`FE-197 ${target} ${width}px 回跳恢复原章末页与焦点`, await page.locator(`#career-tab-${tab}`).getAttribute('aria-selected') === 'true')
+    }
+  }
+  check('FE-195/FE-196/FE-197 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
