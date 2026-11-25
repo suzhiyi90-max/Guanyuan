@@ -9,7 +9,7 @@ import type { GameState } from '../game/useGame'
 import type { Period } from '../types'
 
 export type LocationSceneId = 'ferry' | 'station' | 'town' | 'manor'
-type AnchorId = 'ticket' | 'boat' | 'people' | 'register' | 'stable' | 'gate'
+export type LocationAnchorId = 'ticket' | 'boat' | 'people' | 'register' | 'stable' | 'gate'
 
 interface Props {
   initialLocation: LocationSceneId
@@ -22,33 +22,39 @@ interface Props {
   onOpenReview: () => void
   onOpenPlace?: (id: PlaceId) => void
   onLocationChange?: (id: LocationSceneId) => void
+  initialAnchor?: LocationAnchorId
+  onAnchorChange?: (id: LocationAnchorId) => void
 }
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
-export function LocationScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenLedger, onOpenIntelligence, onOpenReview, onOpenPlace, onLocationChange }: Props) {
+export function LocationScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenLedger, onOpenIntelligence, onOpenReview, onOpenPlace, onLocationChange, initialAnchor, onAnchorChange }: Props) {
   const [location, setLocation] = useState<LocationSceneId>(initialLocation)
   useEffect(() => { recordPlace(initialLocation) }, [initialLocation])
-  const [anchor, setAnchor] = useState<AnchorId>(initialLocation === 'ferry' ? 'boat' : 'register')
+  const [anchor, setAnchor] = useState<LocationAnchorId>(initialAnchor ?? (initialLocation === 'ferry' ? 'boat' : 'register'))
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const ferry = location === 'ferry'
   const anchors = ferry ? [
-    { id: 'ticket' as AnchorId, name: '渡亭', note: '渡票与船期', icon: FileText, x: 19, y: 54 },
-    { id: 'boat' as AnchorId, name: '河湾料船', note: '在途与到岸', icon: Ship, x: 58, y: 65 },
-    { id: 'people' as AnchorId, name: '茶棚脚夫', note: '听说与脚力', icon: UsersRound, x: 78, y: 40 },
+    { id: 'ticket' as LocationAnchorId, name: '渡亭', note: '渡票与船期', icon: FileText, x: 19, y: 54 },
+    { id: 'boat' as LocationAnchorId, name: '河湾料船', note: '在途与到岸', icon: Ship, x: 58, y: 65 },
+    { id: 'people' as LocationAnchorId, name: '茶棚脚夫', note: '听说与脚力', icon: UsersRound, x: 78, y: 40 },
   ] : [
-    { id: 'register' as AnchorId, name: '号簿案', note: '过境文书', icon: BookOpen, x: 24, y: 52 },
-    { id: 'stable' as AnchorId, name: '马厩', note: '驿马与脚力', icon: Footprints, x: 69, y: 58 },
-    { id: 'gate' as AnchorId, name: '驿门', note: '往来消息', icon: Landmark, x: 48, y: 30 },
+    { id: 'register' as LocationAnchorId, name: '号簿案', note: '过境文书', icon: BookOpen, x: 24, y: 52 },
+    { id: 'stable' as LocationAnchorId, name: '马厩', note: '驿马与脚力', icon: Footprints, x: 69, y: 58 },
+    { id: 'gate' as LocationAnchorId, name: '驿门', note: '往来消息', icon: Landmark, x: 48, y: 30 },
   ]
   const active = anchors.find(item => item.id === anchor) ?? anchors[0]
 
+  const selectAnchor = (id: LocationAnchorId) => {
+    setAnchor(id)
+    onAnchorChange?.(id)
+  }
   const changeLocation = (next: LocationSceneId) => {
     recordPlace(next)
     setLocation(next)
     onLocationChange?.(next)
-    setAnchor(next === 'ferry' ? 'boat' : 'register')
+    selectAnchor(next === 'ferry' ? 'boat' : 'register')
   }
   const handleKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
@@ -58,7 +64,7 @@ export function LocationScene({ initialLocation, state, period, onClose, onRetur
     const current = anchors.findIndex(item => item.id === anchor)
     const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? anchors.length - 1 : (current + (backward ? -1 : 1) + anchors.length) % anchors.length
-    setAnchor(anchors[next].id)
+    selectAnchor(anchors[next].id)
     requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLButtonElement>(`[data-location-anchor="${anchors[next].id}"]`)?.focus())
   }
 
@@ -80,7 +86,7 @@ export function LocationScene({ initialLocation, state, period, onClose, onRetur
                 <div className="location-light" aria-hidden="true" />
                 {ferry && state.day >= 8 && <div className="location-rain" aria-hidden="true">{Array.from({ length: 10 }, (_, index) => <i key={index} style={{ left: `${index * 10 + 4}%` }} />)}</div>}
                 <div className="location-caption"><span>第{dayNames[state.day - 1]}日 · {period}</span><h3>{ferry ? '水过埠头，船期尚未有凭。' : '驿门半掩，号簿尚未调阅。'}</h3><p>{ferry ? state.day >= 8 ? '雨线入河 · 只投影既有日程' : '水面平静 · 不补写船家口供' : '不生成驿马、信件或过境人物'}</p></div>
-                {anchors.map(item => <button key={item.id} data-location-anchor={item.id} className={`location-anchor ${anchor === item.id ? 'selected' : ''}`} style={{ left: `${item.x}%`, top: `${item.y}%` }} aria-pressed={anchor === item.id} onClick={() => setAnchor(item.id)}>
+                {anchors.map(item => <button key={item.id} data-location-anchor={item.id} className={`location-anchor ${anchor === item.id ? 'selected' : ''}`} style={{ left: `${item.x}%`, top: `${item.y}%` }} aria-pressed={anchor === item.id} onClick={() => selectAnchor(item.id)}>
                   <span><item.icon size={17} /></span><div><b>{item.name}</b><small>{item.note}</small></div><i />
                 </button>)}
               </motion.div>
