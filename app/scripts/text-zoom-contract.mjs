@@ -85,6 +85,12 @@ const featureSurfaces = [
   ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
   ['ledgerCompare', '账房并置分签', '.content-section', '.ledger-folio-tabs[data-active="compare"]'],
   ['affairsTasks', '事务盘 · 在办', '.content-section', '#affairs-panel-tasks'],
+  ['affairsStagePast', '事务盘 · 阶段回查', '.content-section', '.stage-inspector:has-text("已经走过")'],
+  ['affairsStageFuture', '事务盘 · 未到阶段', '.content-section', '.stage-inspector:has-text("尚未到此")'],
+  ['affairsCheckpoint', '事务盘 · 检查点展开', '.content-section', '.task-checkpoint-detail'],
+  ['affairsClockEmpty', '十日时钟 · 无节点', '.content-section', '.world-day-inspector:has-text("无公开日程节点")'],
+  ['affairsClockHandled', '十日时钟 · 已处理', '.content-section', '.world-day-event[data-event-state="已处理"]'],
+  ['affairsClockPending', '十日时钟 · 待决', '.content-section', '.world-day-event[data-event-state="待决"]'],
   ['affairsTokens', '政令木牌 · 抽取', '.content-section', '#affairs-panel-tokens'],
   ['affairsTokenBack', '政令木牌 · 翻面', '.content-section', '#affairs-panel-tokens .policy-flip-card.is-back'],
   ['affairsTokenCompare', '政令木牌 · 并置', '.content-section', '.policy-compare-slots'],
@@ -171,6 +177,25 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
   const dynamicState = await page.evaluate(id => {
+    if (id === 'affairsStagePast') {
+      const inspector = document.querySelector('.stage-inspector')
+      const selected = document.querySelector('.stage-node[aria-pressed="true"]')
+      return { ok: Boolean(inspector?.textContent.includes('已经走过') && inspector?.textContent.includes('接呈立案') && selected?.textContent.includes('接呈立案')) }
+    }
+    if (id === 'affairsStageFuture') {
+      const inspector = document.querySelector('.stage-inspector')
+      const selected = document.querySelector('.stage-node[aria-pressed="true"]')
+      return { ok: Boolean(inspector?.textContent.includes('尚未到此') && inspector?.textContent.includes('验收题销') && selected?.textContent.includes('验收题销')) }
+    }
+    if (id === 'affairsCheckpoint') return { ok: document.querySelector('.task-checkpoint')?.getAttribute('aria-expanded') === 'true' && Boolean(document.querySelector('.task-checkpoint-detail')) }
+    const clockStates = { affairsClockEmpty: { day: 1, state: null }, affairsClockHandled: { day: 2, state: '已处理' }, affairsClockPending: { day: 8, state: '待决' } }
+    if (clockStates[id]) {
+      const { day, state } = clockStates[id]
+      const inspector = document.querySelector('.world-day-inspector')
+      const event = document.querySelector('.world-day-event')
+      const eventOk = state ? event?.getAttribute('data-event-state') === state : inspector?.textContent.includes('无公开日程节点')
+      return { ok: Boolean(inspector?.textContent.includes(`第${day}日`) && eventOk), day, state }
+    }
     if (id === 'affairsTokenBack') return { ok: Boolean(document.querySelector('#affairs-panel-tokens .policy-flip-card.is-back')) }
     if (id === 'affairsTokenCompare') {
       const slots = Array.from(document.querySelectorAll('.policy-compare-slots article'))
@@ -337,6 +362,31 @@ async function openFeatureSurface(id) {
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
     if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
     await page.locator('.main-nav button:has-text("事务")').click()
+    if (['affairsStagePast', 'affairsStageFuture', 'affairsCheckpoint', 'affairsClockEmpty', 'affairsClockHandled', 'affairsClockPending'].includes(id)) {
+      await page.locator('#affairs-tab-tasks').click()
+      if (id === 'affairsStagePast') {
+        await page.locator('.stage-node').first().click()
+        await page.locator('.stage-inspector').filter({ hasText: '已经走过' }).waitFor({ state: 'visible' })
+        await page.locator('.stage-inspector').scrollIntoViewIfNeeded()
+      }
+      if (id === 'affairsStageFuture') {
+        await page.locator('.stage-node').last().click()
+        await page.locator('.stage-inspector').filter({ hasText: '尚未到此' }).waitFor({ state: 'visible' })
+        await page.locator('.stage-inspector').scrollIntoViewIfNeeded()
+      }
+      if (id === 'affairsCheckpoint') {
+        await page.locator('.task-checkpoint').click()
+        await page.locator('.task-checkpoint-detail').waitFor({ state: 'visible' })
+        await page.locator('.task-checkpoint-detail').scrollIntoViewIfNeeded()
+      }
+      const clockDay = { affairsClockEmpty: 1, affairsClockHandled: 2, affairsClockPending: 8 }[id]
+      if (clockDay) {
+        await page.getByRole('button', { name: new RegExp(`查验第${clockDay}日`) }).click()
+        await page.locator('.world-day-inspector').filter({ hasText: `第${clockDay}日` }).waitFor({ state: 'visible' })
+        await page.locator('.world-day-inspector').scrollIntoViewIfNeeded()
+      }
+      return
+    }
     if (id === 'affairsTasks') {
       await page.locator('#affairs-tab-tasks').click()
       return
