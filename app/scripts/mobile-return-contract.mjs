@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 
 const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const out = process.env.MOBILE_RETURN_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-mobile-return`
+const fe203Widths = process.env.MOBILE_RETURN_WIDTH ? [Number(process.env.MOBILE_RETURN_WIDTH)] : [1440, 1024, 390]
 const fixtureUrl = (name = 'day8') => {
   const url = new URL(base)
   url.searchParams.set('smoke', name)
@@ -26,6 +27,7 @@ async function waitForStable(selector) {
     if (!node) return false
     const rect = node.getBoundingClientRect()
     const signature = `${rect.x}:${rect.y}:${rect.width}:${rect.height}:${getComputedStyle(node).opacity}:${getComputedStyle(node).transform}`
+    if (getComputedStyle(node).opacity !== '1') return false
     return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
       const next = node.getBoundingClientRect()
       const nextSignature = `${next.x}:${next.y}:${next.width}:${next.height}:${getComputedStyle(node).opacity}:${getComputedStyle(node).transform}`
@@ -180,6 +182,28 @@ async function enterProfile(fixture = 'day8') {
   await page.locator('.profile-folio').waitFor({ state: 'visible' })
 }
 
+async function enterPeople() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.main-nav button:has-text("人情")').click()
+  await page.locator('.people-section').waitFor({ state: 'visible' })
+}
+
+async function enterGoal() {
+  await page.goto(fixtureUrl(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.goal-seal').click()
+  await page.locator('.prologue').waitFor({ state: 'visible' })
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -209,6 +233,7 @@ const runtimeErrors = []
 page.on('pageerror', error => runtimeErrors.push(error.message))
 
 try {
+  if (process.env.MOBILE_RETURN_SCOPE !== 'fe203') {
   for (const width of [1440, 1024, 390]) {
     const height = width === 390 ? 844 : 900
     await page.setViewportSize({ width, height })
@@ -611,11 +636,105 @@ try {
       check(`FE-202 ${target} ${width}px 回跳恢复履历原锚段与焦点`, await page.locator('.profile-anchors button[aria-current="true"]').innerText().then(text => text.includes(anchor === 'power' ? '权' : '积累')))
     }
   }
-  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  }
+  for (const width of fe203Widths) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await enterPeople()
+    await page.locator('.people-debt-button').click()
+    await page.locator('.debt-folio').waitFor({ state: 'visible' })
+    await waitForStable('.debt-folio')
+    const debtState = await inspectOverlayReturn('.debt-return-slip', '.debt-folio')
+    check(`FE-203 debt ${width}px 回跳入口按断点分工`, debtState.mobile
+      ? debtState.display !== 'none' && debtState.globalDisplay === 'none'
+      : debtState.display === 'none' && debtState.globalDisplay !== 'none', JSON.stringify(debtState))
+    check(`FE-203 debt ${width}px 保留名册来源语义`, Boolean(debtState.label?.includes('人情')), debtState.label ?? '')
+    check(`FE-203 debt ${width}px 页面无横向溢出`, !debtState.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE203-debt-${width}.png` })
+    if (debtState.mobile) {
+      check(`FE-203 debt 390px 来源纸签完整落在模态与视口内`, debtState.insideDialog && debtState.insideViewport)
+      check(`FE-203 debt 390px 来源纸签文字不被裁切`, debtState.textFits)
+      await last('.debt-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.debt-folio').waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.matches('.people-view-tabs button[aria-selected="true"]'))
+    check(`FE-203 debt ${width}px 回跳恢复名册工作面与焦点`, await page.locator('#people-tab-roster').getAttribute('aria-selected') === 'true')
+    check(`FE-203 debt ${width}px 回跳后不残留旧纸签`, await page.locator('.return-chip').count() === 0)
+
+    await enterPeople()
+    await page.locator('#people-tab-network').click()
+    await page.locator('.network-node[aria-label*="王慎之"]').click()
+    await page.waitForFunction(() => document.querySelector('.network-person-title h3')?.textContent?.includes('王慎之'))
+    await page.locator('.network-debt-open').focus()
+    await page.keyboard.press('Enter')
+    await page.locator('.debt-folio').waitFor({ state: 'visible' })
+    await page.locator('.debt-entry[data-debt-focus="true"] footer button').click()
+    await page.locator('.person-drawer').waitFor({ state: 'visible' })
+    await waitForStable('.person-drawer')
+    const personState = await inspectOverlayReturn('.drawer-return-slip', '.person-drawer')
+    check(`FE-203 person-from-debt ${width}px 回跳入口按断点分工`, personState.mobile
+      ? personState.display !== 'none' && personState.globalDisplay === 'none'
+      : personState.display === 'none' && personState.globalDisplay !== 'none', JSON.stringify(personState))
+    check(`FE-203 person-from-debt ${width}px 保留人情簿来源语义`, Boolean(personState.label?.includes('人情簿')), personState.label ?? '')
+    check(`FE-203 person-from-debt ${width}px 页面无横向溢出`, !personState.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE203-person-debt-${width}.png` })
+    if (personState.mobile) {
+      await last('.drawer-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.debt-folio').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.matches('.debt-entry[data-debt-focus="true"] footer button'))
+    check(`FE-203 person-from-debt ${width}px 回跳恢复原人物名目与焦点`, await page.locator('.debt-entry[data-debt-focus="true"]').getAttribute('data-person-id') === 'zhubu')
+    check(`FE-203 person-from-debt ${width}px 保留人情谱父来源`, (await last('.debt-return-slip').getAttribute('aria-label'))?.includes('人情谱'))
+    if (personState.mobile) {
+      await last('.debt-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.debt-folio').waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.matches('.network-node[aria-label*="王慎之"]'))
+    check(`FE-203 person-from-debt ${width}px 二次回跳恢复人情谱原人物`, await page.locator('.network-node[aria-label*="王慎之"]').getAttribute('aria-pressed') === 'true')
+
+    await enterGoal()
+    await waitForStable('.prologue')
+    const goalState = await inspectOverlayReturn('.prologue-return-slip', '.prologue')
+    check(`FE-203 goal ${width}px 回跳入口按断点分工`, goalState.mobile
+      ? goalState.display !== 'none' && goalState.globalDisplay === 'none'
+      : goalState.display === 'none' && goalState.globalDisplay !== 'none', JSON.stringify(goalState))
+    check(`FE-203 goal ${width}px 保留案头来源语义`, Boolean(goalState.label?.includes('县衙')), goalState.label ?? '')
+    check(`FE-203 goal ${width}px 页面无横向溢出`, !goalState.horizontalOverflow)
+    await page.screenshot({ path: `${out}/FE203-goal-${width}.png` })
+    await page.locator('.save-folio-head').click()
+    await page.locator('.save-folio-body').waitFor({ state: 'visible' })
+    check(`FE-203 save ${width}px 折页可展开且保留志向纸`, await page.locator('.prologue').isVisible())
+    await page.screenshot({ path: `${out}/FE203-save-${width}.png` })
+    await page.keyboard.press('Escape')
+    await page.locator('.save-folio-body').waitFor({ state: 'hidden' })
+    check(`FE-203 save ${width}px Esc 折页后焦点归还压角签`, await page.evaluate(() => document.activeElement?.matches('.save-folio-head')) === true)
+    await page.locator('.prologue-paper').evaluate(node => { node.scrollTop = 0 })
+    if (goalState.mobile) {
+      check(`FE-203 goal 390px 来源纸签完整落在视口内`, goalState.insideViewport)
+      check(`FE-203 goal 390px 来源纸签文字不被裁切`, goalState.textFits)
+      await last('.prologue-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.prologue').waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.matches('.goal-seal'))
+    check(`FE-203 goal ${width}px 回跳恢复原入口焦点`, await page.evaluate(() => document.activeElement?.matches('.goal-seal')) === true)
+    check(`FE-203 goal ${width}px 回跳后不残留旧纸签`, await page.locator('.return-chip').count() === 0)
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199/FE-200/FE-201/FE-202/FE-203 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
