@@ -169,7 +169,7 @@ function deedsOf(state: GameState): Deed[] {
   return deeds
 }
 
-export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart }: { state: GameState, onClose: () => void, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void }) {
+export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [tab, setTab] = useViewMemory<RecordTab>('epilogue-tab', 'citation')
   // FE-096：卷页题签只记「翻过哪几页」，会话内内存、刷新即散；不是数值条，也不写存档。
   const [visited, setVisited] = useViewMemory<string>('epilogue-visited', '')
@@ -391,6 +391,7 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
             <h2>一任如何，要看做过什么。</h2>
             <p>考语不评分 行状不补写 每一句都能回到案卷</p>
             <FolioHead label="章末四页" title="第一章 · 行状" index={tabIndex + 1} total={tabs.length} visited={visitedPages} folioKey="epilogue" variant="grand" showBorrow />
+            {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="epilogue-return-slip" />}
           </div>
           <div className="career-head-actions">
             <RuleChip clause="ledger-cause" compact label="依 10.5" />

@@ -1046,6 +1046,7 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .career-heading h2 { font: 600 27px/1.45 var(--serif); margin-top: 5px; letter-spacing: .05em; }
 .career-heading > p { margin-top: 6px; font: 12px/1.7 var(--serif); color: var(--ink-3); }
 .career-head-actions { display: flex; align-items: center; gap: 10px; }
+.career-heading .epilogue-return-slip { display: none; }
 .record-print { min-height: 36px; white-space: nowrap; }
 .career-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #cbbda6; background: #f2e9da; }
 .career-tabs button { position: relative; min-width: 0; min-height: 70px; display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; align-content: center; column-gap: 8px; padding: 12px 18px; border: 0; border-right: 1px solid #d8cbb7; background: transparent; text-align: left; transition: background .18s, color .18s, transform .16s; }
@@ -1510,6 +1511,8 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
   .career-head { gap: 12px; padding: 16px 18px 14px; }
   .career-heading h2 { font-size: 19px; letter-spacing: 0; }
   .career-heading > p { display: none; }
+  .career-heading .epilogue-return-slip { display: inline-flex; min-height: 32px; margin-top: 6px; }
+  .career-heading .epilogue-return-slip > small { display: none; }
   .career-head-actions { gap: 5px; }
   .record-print { width: 36px; min-width: 36px; padding: 0; justify-content: center; font-size: 0; }
   .record-print svg { width: 16px; }
@@ -3048,7 +3051,7 @@ html[data-casefolder-fallback='true'] .dossier-cover-note { display: block; }
   .career-record .surface-colophon, .career-record .folio-index, .career-record .folio-fold,
   .career-record .folio-progress,
   .career-record .folio-landing, .career-record .art-borrow, .career-record .last-review-chip,
-  .career-record .legacy-review-row, .career-record .career-locate, .career-record .closing-locates,
+  .career-record .legacy-review-row, .career-record .career-locate, .career-record .closing-locates, .career-record .epilogue-return-slip,
   .career-record .read-colhead, .career-record .read-colhead-return, .career-record .read-across-longbar,
   .career-record .rumor-trail, .career-record .read-across-col > footer,
   .reading-ribbon, .main-nav, .top-hud, .paper-seal, .paper-pending-note, .return-chip, .toast { display: none !important; }
@@ -3355,6 +3358,7 @@ html[data-casefolder-fallback='true'] .dossier-cover-note { display: block; }
 .pw-folio-head h2 { margin-top: 6px; font: 600 clamp(24px, 2.4vw, 32px)/1.35 var(--serif); letter-spacing: .08em; }
 .pw-folio-head p { margin-top: 5px; font: 12px/1.8 var(--serif); color: var(--ink-2); }
 .pw-folio-head-right { display: flex; align-items: center; gap: 14px; }
+.pw-folio-head .pw-return-slip { display: none; }
 .pw-folio-seal { width: 42px; height: 50px; display: grid; place-items: center; border: 1.5px solid #a64c3c; color: var(--cinnabar); font: 23px var(--serif); transform: rotate(-4deg); opacity: .9; }
 .pw-folio-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 18px; padding: 18px 27px 24px; }
 .pw-seat-band { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; align-items: center; padding: 13px 16px; border: 1px solid #c9b99f; background: #f6efe2; }
@@ -3405,6 +3409,10 @@ html[data-casefolder-fallback='true'] .dossier-cover-note { display: block; }
   .pw-folio { width: 100vw; height: 100dvh; max-height: none; border: 0; box-shadow: none; }
   .pw-folio::after { display: none; }
   .pw-folio-head { padding: 16px 16px 13px; gap: 12px; }
+  .pw-folio-head.has-return-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: start; }
+  .pw-folio-head.has-return-context .pw-folio-head-right { grid-column: 2; grid-row: 1; }
+  .pw-folio-head.has-return-context .pw-return-slip { display: inline-flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; min-height: 32px; }
+  .pw-folio-head.has-return-context .pw-return-slip > small { display: none; }
   .pw-folio-head h2 { font-size: 23px; letter-spacing: .05em; }
   .pw-folio-head p { font-size: 11px; }
   .pw-folio-seal { display: none; }
