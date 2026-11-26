@@ -454,6 +454,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .invitation-side p { font: 12px var(--serif); color: #c8beac; }
 .invitation-seal { width: 50px; height: 50px; border: 2px solid #b75b47; color: #c76b55; display: grid; place-items: center; font: 27px var(--serif); transform: rotate(-5deg); margin-top: auto; }
 .banquet-content { padding: 39px 36px 30px; }
+.banquet-content .banquet-return-slip { display: none; }
 .banquet-content h3 { font: 600 24px/1.5 var(--serif); margin: 8px 0 11px; }
 .banquet-lead { font: 12px/1.9 var(--serif); color: var(--ink-2); max-width: 590px; }
 .time-lock { display: flex; align-items: center; gap: 9px; background: #eee4d3; color: var(--warning); padding: 11px 13px; margin-top: 15px; font-size: 10px; }
@@ -705,6 +706,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .invitation-seal { position: absolute; right: 23px; top: 22px; width: 43px; height: 43px; margin: 0; }
   .banquet-close { right: 77px; top: 26px; color: #e9decb; border-color: #e9decb66; }
   .banquet-content { padding: 23px 18px; }
+  .banquet-content .banquet-return-slip { display: inline-flex; min-height: 32px; margin-bottom: 10px; }
+  .banquet-content .banquet-return-slip > small { display: none; }
   .banquet-content h3 { font-size: 20px; }
   .banquet-options > button { gap: 9px; }
   .prologue { display: block; overflow-y: auto; }

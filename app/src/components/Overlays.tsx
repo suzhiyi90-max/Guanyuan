@@ -183,7 +183,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
   )
 }
 
-export function BanquetModal({ period, onClose, onChoose }: { period: Period, onClose: () => void, onChoose: (choice: 'attend' | 'delegate' | 'audit') => void }) {
+export function BanquetModal({ period, onClose, onChoose, returnContext, onReturnContext }: { period: Period, onClose: () => void, onChoose: (choice: 'attend' | 'delegate' | 'audit') => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const isNight = period === '夜'
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
@@ -192,7 +192,7 @@ export function BanquetModal({ period, onClose, onChoose }: { period: Period, on
       <motion.div ref={dialogRef} className="banquet-modal" role="dialog" aria-modal="true" aria-labelledby="banquet-title" tabIndex={-1} layoutId="overlay-paper" initial={{ y: reduceMotion ? 0 : 28, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: reduceMotion ? 0 : 20, opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .24, ease: 'easeOut' }}>
         <button className="icon-button banquet-close" onClick={onClose} aria-label="收起请帖"><X size={20} /></button>
         <div className="invitation-side"><ScenePlate id="banquet" className="banquet-art-plate" /><div className="invitation-side-shade" />{isNight && <div className="sang-lamp-glow" aria-hidden="true" />}<span>第一日 · 夜</span><h2 id="banquet-title">接风宴</h2><p>桑鹤龄 谨订</p><div className="invitation-seal">桑</div></div>
-        <div className="banquet-content"><span className="eyebrow">世俗事件 / 不止花一笔钱</span><h3>灯已点上，帖子就压在案角。</h3><p className="banquet-lead">桑士绅做东，县丞与粮商都会到。他们去的不只是饭局——旧欠、坟地和谁肯替你说句话，都可能在一盏茶里露出边角。</p>{!isNight && <WhyNot title="此刻不能定宴" reason={`现在是「${period}」。桑宅接风宴入夜才能作决定；眼下可先看三择与各自牵动的账。`} alternative="先读三择，入夜后再点选" clause="time-one-action" />}
+        <div className="banquet-content">{returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="banquet-return-slip" />}<span className="eyebrow">世俗事件 / 不止花一笔钱</span><h3>灯已点上，帖子就压在案角。</h3><p className="banquet-lead">桑士绅做东，县丞与粮商都会到。他们去的不只是饭局——旧欠、坟地和谁肯替你说句话，都可能在一盏茶里露出边角。</p>{!isNight && <WhyNot title="此刻不能定宴" reason={`现在是「${period}」。桑宅接风宴入夜才能作决定；眼下可先看三择与各自牵动的账。`} alternative="先读三择，入夜后再点选" clause="time-one-action" />}
           <div className="banquet-options-heading"><span>灯下三择</span><small>点选即定 随后进入夜结算</small></div>
           <div className="banquet-options">
             <motion.button disabled={!isNight} onClick={() => onChoose('attend')} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ delay: .08 }} whileTap={isNight ? { scale: .99 } : undefined}><span className="option-index">甲</span><div><h4>亲自赴宴</h4><p>听旧欠与坟地两件事，给足主人体面。</p><footer><span>私囊 −20 两</span><span>人情 +1</span><span>身体：困倦</span></footer></div><ArrowRight size={18} /></motion.button>
