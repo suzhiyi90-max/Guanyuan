@@ -89,6 +89,7 @@ const overlayLabels: Partial<Record<NonNullable<OverlayId>, string>> = {
   location: '地点纸', power: '权界纸', rule: '则例册', causality: '因果纸', debt: '人情簿', brief: '拟稿', goal: '志向纸', profile: '自我履历',
 }
 const sectionLabels: Record<SectionId, string> = { today: '今日案头', cases: '案卷', affairs: '事务盘', people: '人情', ledger: '账房', life: '生活' }
+type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; parent?: ReturnSpot | null }
 
 export default function App() {
   const game = useGuanyuanGame()
@@ -103,7 +104,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
   // FE-080 跨屏跳转后留一枚「回 · 上一处」，只记表面与焦点，不改业务、不写存档。
   // FE-082 再补来处小节与滚轴位置：回来时不再落在纸页顶端。
-  const [returnSpot, setReturnSpot] = useState<{ label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter } | null>(null)
+  const [returnSpot, setReturnSpot] = useState<ReturnSpot | null>(null)
   const [evidenceFocus, setEvidenceFocus] = useState<string | null>(null)
   // FE-177：证据板展开态 lifted 到 App，跨来源回跳保留原查验面板（与来源焦点 evidenceFocus 分离）。
   const [evidenceExpanded, setEvidenceExpanded] = useState<string | null>(null)
@@ -491,6 +492,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
   const openRule = (clauseId?: string) => {
     setRuleFocus(clauseId)
+    setReturnSpot(overlay ? { ...captureSpot(overlayLabels[overlay] ?? sectionLabels[activeSection], `则例 · ${clauseId ?? '查阅'}`), parent: returnSpot } : null)
     setOverlay('rule')
   }
 
@@ -500,7 +502,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     setOverlay('causality')
   }
   const openDebt = () => { setDebtFocusId(null); setOverlay('debt') }
-  const openBrief = () => setOverlay('brief')
+  const openBrief = () => {
+    setReturnSpot(overlay ? { ...captureSpot(overlayLabels[overlay] ?? sectionLabels[activeSection], '文书三体 · 拟稿'), parent: returnSpot } : null)
+    setOverlay('brief')
+  }
   // FE-064：从人情谱点开同一人的名目，只定位纸片，不改债务与接触。
   const openDebtFor = (id: string) => { setDebtFocusId(id); setOverlay('debt') }
   const locatePeopleNetwork = (id?: string) => {
@@ -599,9 +604,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     }
     requestAnimationFrame(step)
   }
-  const returnToSpot = (spot: { detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter } | null) => {
+  const returnToSpot = (spot: ReturnSpot | null) => {
     if (!spot) return
-    setReturnSpot(null)
+    setReturnSpot(spot.parent ?? null)
     // FE-177：evidenceFocus 不被异源返回清除，后续证据回跳仍保原来源展开态。
     if (spot.overlay === 'intelligence' && spot.filter) setIntelFilter(spot.filter)
     setOverlay(spot.overlay)
@@ -618,6 +623,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'plan') {
       holdReturnFocus(['.plan-drawer .choice-list button[aria-pressed="true"]', '.plan-drawer .drawer-header .icon-button'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'document') {
+      holdReturnFocus(['.document-sheet .document-tabs button[aria-selected="true"]', '.document-sheet .document-head-actions .document-close'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'brief') {
+      holdReturnFocus(['.brief-folio .brief-tabs button[aria-selected="true"]', '.brief-folio .brief-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'epilogue') {
       holdReturnFocus(['.career-record .career-tabs button[aria-selected="true"]'])
@@ -945,8 +956,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}
         {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onOpenCausality={openEpilogueCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} />}
         {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerHandlers} />}
-        {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} />}
-        {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={openPlan} onOpenReview={() => setOverlay('review')} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} />}
+        {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={() => { setReturnSpot({ ...captureSpot('拟稿', '抢护委牌'), parent: returnSpot }); openPlan() }} onOpenReview={() => { setReturnSpot({ ...captureSpot('拟稿', '上宪来文'), parent: returnSpot }); setOverlay('review') }} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'debt' && <DebtLedger key="debt" state={state} onClose={() => setOverlay(null)} onOpenPerson={id => openPerson(id)} focusPersonId={debtFocusId ?? undefined} onBackToNetwork={id => locatePeopleNetwork(id)} />}
         {overlay === 'profile' && <ProfileFolio key="profile" state={state} onClose={() => setOverlay(null)} onOpenPower={() => { setOverlay('power'); focusOn('power-folio') }} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }} onOpenGift={() => { openLifeDestination('gift'); focusOn('gift-sheet') }} onOpenCitation={() => setOverlay('epilogue')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenIntel={() => { setOverlay('intelligence'); focusOn('intel-drawer') }} onOpenPeople={() => { setOverlay(null); setActiveSection('people') }} onOpenAffairs={() => { setOverlay(null); setActiveSection('affairs'); focusOn('world-clock') }} />}
         {overlay === 'causality' && <CausalitySheet key="causality" state={state} onClose={() => setOverlay(null)} onOpen={handler => powerHandlers[handler]?.()} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
@@ -961,7 +972,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
           <motion.button
             type="button"
             className="return-chip"
-            key={`return-${returnSpot.label}`}
+            key="return-chip"
             onClick={() => returnToSpot(returnSpot)}
             data-overlay={overlay ? 'true' : 'false'}
             data-return-scroll={returnSpot.scrollTop}
