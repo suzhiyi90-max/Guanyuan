@@ -20,6 +20,7 @@ import { RumorTrail } from './RumorTrail'
 import { PlaceTrail } from './PlaceTrail'
 import { FolioProgress, FolioSlip } from './FolioSlip'
 import { FolioIndex } from './FolioIndex'
+import { FolioFold } from './FolioFold'
 import { FolioHead } from './FolioHead'
 import { recordFolioVisit, type FolioKey } from '../folioIndex'
 import { originLabels, type ReviewOrigin } from '../reviewTrail'
@@ -523,6 +524,7 @@ export function LedgerSection({ unlocked, selected, onToggle, onRemember, rememb
         <FolioIndex variant="inline" active="ledger" onOpen={onOpenFolio} />
         <small>只读账页 · 切换焦点不改账</small>
       </nav>
+      <FolioFold active="ledger" onOpen={onOpenFolio} />
       <div className="ledger-workspace">
         <section className="account-books">
           <header><h2>四本账</h2><span>按点选顺序并置 最多三项</span></header>
