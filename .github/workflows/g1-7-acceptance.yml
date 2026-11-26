@@ -55,6 +55,7 @@ on:
       - work/w6-local-owner-identity
       - work/w6-i3a-shared-command-processor
       - work/w6-i3b-indexeddb-durable-runtime
+      - work/w6-i3c-genesis-binding-recovery
   pull_request:
     branches:
       - work/w6-player-boundary-composition
@@ -123,6 +124,7 @@ on:
       - work/w6-local-owner-identity
       - work/w6-i3a-shared-command-processor
       - work/w6-i3b-indexeddb-durable-runtime
+      - work/w6-i3c-genesis-binding-recovery
   workflow_dispatch:
 
 permissions:
