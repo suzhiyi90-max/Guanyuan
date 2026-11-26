@@ -52,7 +52,7 @@ import type { GeneratedEvent, NarrationIntent } from './narrative/types'
 import { NarrationCard } from './components/NarrationCard'
 import { NarratorConfig } from './components/NarratorConfig'
 import { ambientPeopleOf, presentPeopleOf } from './game/presence'
-import type { PowerHandlers } from './power'
+import type { EchoFocus, PowerContext, PowerHandler, PowerHandlers } from './power'
 import type { ClueSource, DocMode, OfficialActionId, OverlayId, SceneId, SectionId } from './types'
 
 const navItems = [
@@ -89,6 +89,13 @@ const overlayLabels: Partial<Record<NonNullable<OverlayId>, string>> = {
   location: '地点纸', power: '权界纸', rule: '则例册', causality: '因果纸', debt: '人情簿', brief: '拟稿', goal: '志向纸', profile: '自我履历',
 }
 const sectionLabels: Record<SectionId, string> = { today: '今日案头', cases: '案卷', affairs: '事务盘', people: '人情', ledger: '账房', life: '生活' }
+const powerHandlerLabels: Record<PowerHandler, string> = {
+  document: '案卷 · 原件', plan: '抢护委牌', ledger: '账房 · 三数', review: '上宪批答', evidence: '证据链', intel: '情报台账',
+  banquet: '接风宴', epilogue: '章末四页', atlas: '一县舆图', life: '生活 · 礼簿',
+  'scene:county': '县衙 · 签押房', 'scene:river': '东堤 · 旧闸险工', 'scene:study': '县衙 · 夜书房',
+  'person:expert': '顾逢源 · 人物卷', 'person:xiancheng': '林绍棠 · 人物卷', 'person:zhubu': '王慎之 · 人物卷',
+  'person:liangshang': '阮裕丰 · 人物卷', 'person:gentry': '桑鹤龄 · 人物卷', 'person:foreman': '赵九河 · 人物卷',
+}
 type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; debtFocusId?: string; focusSelector?: string; parent?: ReturnSpot | null }
 
 export default function App() {
@@ -137,6 +144,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   // FE-164/165：全貌档案页状态 lifted 到 App，回跳（captureSpot/returnToSpot）回来时不丢子页上下文。
   const [personArchive, setPersonArchive] = useState<ArchivePage | null>(null)
   const [profileAnchor, setProfileAnchor] = useState('identity')
+  const [powerContext, setPowerContext] = useState<PowerContext>('seat')
+  const [powerEchoFocus, setPowerEchoFocus] = useState<EchoFocus>('clue')
   const [atlasEntry, setAtlasEntry] = useState<{ view: AtlasView, location: CityLocationId, node?: string, streetId?: StreetStationId }>({ view: 'map', location: 'county' })
   const [locationScene, setLocationScene] = useState<LocationSceneId>('ferry')
   const [locationAnchor, setLocationAnchor] = useState<LocationAnchorId>('boat')
@@ -274,6 +283,15 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     setDocFocusHint(focus)
     setDocMode(nextMode)
     setOverlay('document')
+  }
+  const openDocumentRoute = (target: 'review' | 'evidence' | 'epilogue', detail: string) => {
+    setReturnSpot({ ...captureSpot('案卷', `${docModeLabel[docMode]} · ${detail}`), parent: returnSpot })
+    if (target === 'review') { setOverlay('review'); focusOn('review-actions') }
+    else setOverlay(target)
+  }
+  const openEvidenceFromIntelligence = () => {
+    setReturnSpot({ ...captureSpot('情报台账', '证据链 · 矛盾并置'), parent: returnSpot })
+    setOverlay('evidence')
   }
 
   const navigate = (id: SectionId) => {
@@ -662,6 +680,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     } else if (spot.overlay === 'brief') {
       holdReturnFocus(['.brief-folio .brief-tabs button[aria-selected="true"]', '.brief-folio .brief-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'power') {
+      holdReturnFocus(['.pw-folio .pw-seat-tabs button[aria-selected="true"]'], true)
+      restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'profile') {
       holdReturnFocus(['.profile-folio .profile-anchors button[aria-current="true"]', '.profile-folio .profile-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop)
@@ -743,7 +764,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
 
   // 权界纸只作原入口索引：耗时动作一律回原场景/原工作面，不在这里代执行。
-  const powerHandlers: PowerHandlers = {
+  const powerHandlers = {
     document: () => { openDocument('original'); focusOn('document-original') },
     plan: () => openPlan(),
     ledger: () => { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') },
@@ -763,7 +784,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     'person:liangshang': () => openPerson('liangshang'),
     'person:gentry': () => openPerson('gentry'),
     'person:foreman': () => openPerson('foreman'),
-  }
+  } satisfies PowerHandlers
+  const powerOverlayHandlers = Object.fromEntries(
+    Object.entries(powerHandlers).map(([key, run]) => [key, () => {
+      setReturnSpot({ ...captureSpot('权界纸', powerHandlerLabels[key as PowerHandler]), parent: returnSpot })
+      run()
+    }]),
+  ) as PowerHandlers
 
   // FE-157：候墨运行时。生成事件不入存档结构，只借既有 handledEvents 记「已决」。
   const officialAvailable = officialAvailableOf(state)
@@ -983,9 +1010,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       <AnimatePresence>
         {overlay === 'atlas' && <AtlasDrawer key="atlas" state={state} period={period} scene={scene} initialView={atlasEntry.view} initialNode={atlasEntry.node} initialCityLocation={atlasEntry.location} initialStreetId={atlasEntry.streetId} onClose={() => setOverlay(null)} onGoRiver={() => { setOverlay(null); setActiveSection('today'); changeScene('river') }} onGoCounty={() => { setOverlay(null); setActiveSection('today'); changeScene('county') }} onGoStudy={() => { setOverlay(null); setActiveSection('today'); changeScene('study') }} onReturnStreet={stationId => openLifeDestination('street', stationId)} onReturnHome={() => openLifeDestination('home')} onOpenLedger={() => { setReturnSpot(captureSpot('一县舆图', atlasEntry.view === 'city' ? '城郭 · 旧账与三数' : '抵达样张 · 料账')); setOverlay(null); setActiveSection('ledger') }} onOpenForeman={() => { setReturnSpot(captureSpot('一县舆图', '抵达样张 · 堡夫头')); openPerson('foreman') }} onOpenBanquet={() => { setReturnSpot(captureSpot('一县舆图', '城郭 · 接风请帖')); setOverlay('banquet') }} onOpenPerson={id => { setReturnSpot(captureSpot('一县舆图', '城郭 · 桑鹤龄名帖')); openPerson(id) }} onOpenPlace={openPlace} onOpenLocation={id => { recordPlace(id); setLocationScene(id); if (id === 'ferry') setLocationAnchor('boat'); else if (id === 'station') setLocationAnchor('register'); else if (id === 'town') setSettlementAnchor('market'); else setSettlementAnchor('ancestral'); setAtlasEntry({ view: 'map', location: 'county', node: id }); setOverlay('location') }} onContextChange={context => setAtlasEntry(current => ({ ...current, ...context }))} onCityLocationChange={(location, streetId) => setAtlasEntry(current => ({ ...current, location, streetId }))} />}
         {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} initialAnchor={settlementAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 旧欠证据')); setOverlay('evidence') }} onOpenPerson={id => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 人物卷')); openPerson(id) }} onOpenPlan={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 抢护委牌')); openPlan() }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setSettlementAnchor} /> : <LocationScene key="location" initialLocation={locationScene} initialAnchor={locationAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 料账核对')); setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 情报来源')); setOverlay('intelligence') }} onOpenReview={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 上宪来文')); setOverlay('review') }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setLocationAnchor} />)}
-        {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => setOverlay('review')} onOpenEvidence={() => setOverlay('evidence')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => openDocumentRoute('review', '上宪来文')} onOpenEvidence={() => openDocumentRoute('evidence', '证据并置')} onOpenEpilogue={() => openDocumentRoute('epilogue', '考语与行状')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={() => setOverlay('evidence')} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={openEvidenceFromIntelligence} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} initialExpanded={evidenceExpanded} onExpandedChange={setEvidenceExpanded} onClose={() => { setOverlay(null); setEvidenceFocus(null); setEvidenceExpanded(null) }} onOpenSource={openSource} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'banquet' && <BanquetModal key="banquet" period={period} onClose={() => setOverlay(null)} onChoose={handleBanquet} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
@@ -993,7 +1020,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'world' && currentEvent && <WorldEventCard key={`world-${currentEvent.id}`} event={currentEvent} onChoose={chooseEventOption} onLater={() => { narrator.dismiss(); setOverlay(null) }} currentDay={state.day} onLocateDay={locateWorldDay} generated={Boolean(generatedEvent && currentEvent.id === generatedEvent.id)} optionNotes={generatedNotes} />}
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}
         {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onOpenCausality={openEpilogueCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerHandlers} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerOverlayHandlers} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} initialContext={powerContext} onContextChange={setPowerContext} initialEchoFocus={powerEchoFocus} onEchoFocusChange={setPowerEchoFocus} />}
         {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={() => { setReturnSpot({ ...captureSpot('拟稿', '抢护委牌'), parent: returnSpot }); openPlan() }} onOpenReview={() => { setReturnSpot({ ...captureSpot('拟稿', '上宪来文'), parent: returnSpot }); setOverlay('review') }} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'debt' && <DebtLedger key="debt" state={state} onClose={() => { setOverlay(null); setReturnSpot(null) }} onOpenPerson={id => { const person = people.find(item => item.id === id); setDebtFocusId(id); setReturnSpot({ ...captureSpot('人情簿', `${person?.name ?? '人物'} · 名目`), debtFocusId: id, parent: returnSpot }); openPerson(id) }} focusPersonId={debtFocusId ?? undefined} onBackToNetwork={id => { locatePeopleNetwork(id); setReturnSpot(null) }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}

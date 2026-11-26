@@ -357,12 +357,16 @@ export function ImpressionSlips({ state, variant = 'full' }: { state: GameState;
   )
 }
 
-export function PowerFolio({ state, onClose, handlers, returnContext, onReturnContext }: { state: GameState; onClose: () => void; handlers?: PowerHandlers; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void }) {
-  const [context, setContext] = useState<PowerContext>('seat')
-  const [focus, setFocus] = useState<EchoFocus>('clue')
+export function PowerFolio({ state, onClose, handlers, returnContext, onReturnContext, initialContext = 'seat', onContextChange, initialEchoFocus = 'clue', onEchoFocusChange }: { state: GameState; onClose: () => void; handlers?: PowerHandlers; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void; initialContext?: PowerContext; onContextChange?: (context: PowerContext) => void; initialEchoFocus?: EchoFocus; onEchoFocusChange?: (focus: EchoFocus) => void }) {
+  const context = initialContext
+  const focus = initialEchoFocus
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const bundle = entitlementsOf(state, context)
+  const changeContext = (nextContext: PowerContext) => {
+    onContextChange?.(nextContext)
+    document.getElementById(`pw-seat-${nextContext}`)?.focus()
+  }
 
   const handleContextKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = powerContexts.findIndex(item => item.id === context)
@@ -374,8 +378,7 @@ export function PowerFolio({ state, onClose, handlers, returnContext, onReturnCo
     else return
     event.preventDefault()
     const nextContext = powerContexts[next].id
-    setContext(nextContext)
-    document.getElementById(`pw-seat-${nextContext}`)?.focus()
+    changeContext(nextContext)
   }
 
   return (
@@ -402,7 +405,7 @@ export function PowerFolio({ state, onClose, handlers, returnContext, onReturnCo
               <small>{bundle.place} · {bundle.seat}</small>
             </div>
             <div className="pw-seat-tabs" role="tablist" aria-label="切换场合" onKeyDown={handleContextKeys}>
-              {powerContexts.map(item => <button key={item.id} id={`pw-seat-${item.id}`} role="tab" aria-selected={context === item.id} aria-controls="pw-entitle-panel" tabIndex={context === item.id ? 0 : -1} onClick={() => setContext(item.id)}>
+              {powerContexts.map(item => <button key={item.id} id={`pw-seat-${item.id}`} role="tab" aria-selected={context === item.id} aria-controls="pw-entitle-panel" tabIndex={context === item.id ? 0 : -1} onClick={() => changeContext(item.id)}>
                 {context === item.id && <motion.span className="pw-seat-ink" layoutId="pw-seat-ink" transition={reduceMotion ? { duration: 0 } : spring} aria-hidden="true" />}
                 <span>{item.label}</span><small>{item.place}</small>
               </button>)}
@@ -421,7 +424,7 @@ export function PowerFolio({ state, onClose, handlers, returnContext, onReturnCo
 
           <OverreachList state={state} handlers={handlers} />
 
-          <AudienceEchoPanel state={state} focus={focus} onFocusChange={setFocus} />
+          <AudienceEchoPanel state={state} focus={focus} onFocusChange={onEchoFocusChange} />
 
           <ImpressionSlips state={state} />
         </div>
