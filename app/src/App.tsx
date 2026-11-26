@@ -562,7 +562,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
   // FE-176/177：回跳焦点持位——快速回跳时 AnimatePresence 可能复用未卸完旧实例（不重挂），
   // 挂载持位不重跑；故回跳本身驱动焦点归位（取进入实例），落点收敛即停，不拽后续巡览。
-  const holdReturnFocus = (selectors: string[]) => {
+  const holdReturnFocus = (selectors: string[], force = false) => {
     const start = performance.now()
     let settled: number | null = null
     const step = () => {
@@ -576,7 +576,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         if (document.activeElement === target) {
           if (settled === null) settled = performance.now()
           if (performance.now() - settled > 150) return
-        } else if (dialog && dialog.contains(document.activeElement)) {
+        } else if (dialog && dialog.contains(document.activeElement) && !force) {
           return // 用户已在板内巡览，不拽回
         } else {
           target.focus({ preventScroll: true })
@@ -606,6 +606,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'epilogue') {
       holdReturnFocus(['.career-record .career-tabs button[aria-selected="true"]'])
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'location') {
+      holdReturnFocus(['.location-scene [data-location-anchor][aria-pressed="true"]', '.settlement-scene [data-settlement-anchor][aria-pressed="true"]', '.location-scene .location-head .icon-button', '.settlement-scene .location-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop)
     } else {
       restoreScrollTo(spot.scrollTop)
@@ -912,7 +915,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
       <AnimatePresence>
         {overlay === 'atlas' && <AtlasDrawer key="atlas" state={state} period={period} scene={scene} initialView={atlasEntry.view} initialNode={atlasEntry.node} initialCityLocation={atlasEntry.location} initialStreetId={atlasEntry.streetId} onClose={() => setOverlay(null)} onGoRiver={() => { setOverlay(null); setActiveSection('today'); changeScene('river') }} onGoCounty={() => { setOverlay(null); setActiveSection('today'); changeScene('county') }} onGoStudy={() => { setOverlay(null); setActiveSection('today'); changeScene('study') }} onReturnStreet={stationId => openLifeDestination('street', stationId)} onReturnHome={() => openLifeDestination('home')} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger') }} onOpenForeman={() => openPerson('foreman')} onOpenBanquet={() => setOverlay('banquet')} onOpenPerson={openPerson} onOpenPlace={openPlace} onOpenLocation={id => { recordPlace(id); setLocationScene(id); setAtlasEntry({ view: 'map', location: 'county', node: id }); setOverlay('location') }} />}
-        {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => setOverlay('evidence')} onOpenPerson={openPerson} onOpenPlan={openPlan} onOpenPlace={openPlace} /> : <LocationScene key="location" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => setOverlay('intelligence')} onOpenReview={() => setOverlay('review')} onOpenPlace={openPlace} />)}
+        {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 旧欠证据')); setOverlay('evidence') }} onOpenPerson={openPerson} onOpenPlan={openPlan} onOpenPlace={openPlace} onLocationChange={setLocationScene} /> : <LocationScene key="location" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 料账核对')); setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 情报来源')); setOverlay('intelligence') }} onOpenReview={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 上宪来文')); setOverlay('review') }} onOpenPlace={openPlace} onLocationChange={setLocationScene} />)}
         {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => setOverlay('review')} onOpenEvidence={() => setOverlay('evidence')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} />}
         {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={() => setOverlay('evidence')} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}

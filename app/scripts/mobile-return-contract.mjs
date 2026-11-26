@@ -75,6 +75,33 @@ async function enterEpilogue(tab = 'citation') {
   }
 }
 
+async function enterLocation(location) {
+  await page.goto(fixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await visible(page.locator('.world-card'))) {
+    await page.locator('.world-later').click()
+    await page.locator('.world-card').waitFor({ state: 'hidden' })
+  }
+  await page.locator('.scene-atlas-button').click()
+  await page.locator('.atlas-drawer').waitFor({ state: 'visible' })
+  await page.locator('[data-node-id="ferry"]').click()
+  await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入河湾渡口场景样张' }).waitFor({ state: 'visible' })
+  await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入河湾渡口场景样张' }).click()
+  await page.locator('.location-scene[data-location="ferry"]').waitFor({ state: 'visible' })
+  if (location === 'station') {
+    await page.locator('.location-switch button:has-text("驿铺")').click()
+    await page.locator('.location-scene[data-location="station"]').waitFor({ state: 'visible' })
+  }
+  if (location === 'town') {
+    await page.locator('.location-foot .outline-button').click()
+    await page.locator('.scene-atlas-button').click()
+    await page.locator('[data-node-id="town"]').click()
+    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入青石镇场景样张' }).waitFor({ state: 'visible' })
+    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入青石镇场景样张' }).click()
+    await page.locator('.location-scene[data-location="town"]').waitFor({ state: 'visible' })
+  }
+}
+
 async function inspectOverlayReturn(slipSelector, dialogSelector) {
   return page.evaluate(({ slipSelector, dialogSelector }) => {
     const slips = document.querySelectorAll(slipSelector)
@@ -246,11 +273,61 @@ try {
       check(`FE-197 ${target} ${width}px 回跳恢复原章末页与焦点`, await page.locator(`#career-tab-${tab}`).getAttribute('aria-selected') === 'true')
     }
   }
-  check('FE-195/FE-196/FE-197 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const target of ['ledger', 'review', 'evidence']) {
+      const location = target === 'ledger' ? 'ferry' : target === 'review' ? 'station' : 'town'
+      const label = location === 'ferry' ? '河湾渡口' : location === 'station' ? '北驿铺' : '青石镇'
+      await enterLocation(location)
+      if (target === 'ledger') {
+        await page.locator('.location-inspector .primary-button').filter({ hasText: '回账房核对料船' }).click()
+        await page.locator('.ledger-section').waitFor({ state: 'visible' })
+        const chip = page.locator('.return-chip')
+        check(`FE-198 ledger ${width}px 保留地点来源纸签`, await chip.isVisible() && await chip.getAttribute('data-overlay') === 'false' && (await chip.getAttribute('aria-label'))?.includes(label))
+        check(`FE-198 ledger ${width}px 页面无横向溢出`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)))
+        await page.screenshot({ path: `${out}/FE198-${target}-${width}.png` })
+        await chip.click()
+      } else {
+        const actionText = target === 'review' ? '回上宪来文' : '回证据并置'
+        await page.locator('.location-inspector .primary-button').filter({ hasText: actionText }).click()
+        const dialogSelector = target === 'review' ? '.review-paper' : '.evidence-board'
+        const slipSelector = target === 'review' ? '.review-return-slip' : '.evidence-return-slip'
+        await page.locator(dialogSelector).waitFor({ state: 'visible' })
+        await waitForStable(dialogSelector)
+        const state = await inspectOverlayReturn(slipSelector, dialogSelector)
+        check(`FE-198 ${target} ${width}px 回跳入口按断点分工`, state.mobile
+          ? state.display !== 'none' && state.globalDisplay === 'none'
+          : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+        check(`FE-198 ${target} ${width}px 保留地点来源语义`, Boolean(state.label?.includes(label)), state.label ?? '')
+        check(`FE-198 ${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+        await page.screenshot({ path: `${out}/FE198-${target}-${width}.png` })
+        if (state.mobile) {
+          check(`FE-198 ${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+          check(`FE-198 ${target} 390px 来源纸签文字不被裁切`, state.textFits)
+          await last(slipSelector).focus()
+          check(`FE-198 ${target} 390px 来源纸签位于模态焦点圈内`, await page.evaluate(selector => {
+            const dialogs = document.querySelectorAll(selector)
+            return Boolean(dialogs[dialogs.length - 1]?.contains(document.activeElement))
+          }, dialogSelector))
+          await page.keyboard.press('Enter')
+        } else {
+          await page.locator('.return-chip').click()
+        }
+      }
+      await page.locator(`.location-scene[data-location="${location}"]`).waitFor({ state: 'visible' })
+      await page.waitForFunction(expected => {
+        const scene = document.querySelector('.location-scene')
+        const active = document.activeElement
+        return Boolean(scene?.getAttribute('data-location') === expected && scene.contains(active) && active?.matches('[data-location-anchor][aria-pressed="true"], [data-settlement-anchor][aria-pressed="true"]'))
+      }, location)
+      check(`FE-198 ${target} ${width}px 回跳恢复原地点尺度与锚点焦点`, await page.locator(`.location-scene[data-location="${location}"]`).getAttribute('data-location') === location)
+    }
+  }
+  check('FE-195/FE-196/FE-197/FE-198 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1
