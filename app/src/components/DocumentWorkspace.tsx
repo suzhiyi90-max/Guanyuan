@@ -35,6 +35,8 @@ interface Props {
   reviewOrigin?: ReviewOrigin
   onBackToOrigin?: () => void
   onOpenFolio?: (key: FolioKey) => void
+  returnContext?: { label: string; detail: string } | null
+  onReturnContext?: () => void
 }
 
 const compareRows = [
@@ -53,7 +55,7 @@ const docTabs = [
 
 const groupOf = (id: string) => id.replace(/-(initial|final)$/, '')
 
-export function DocumentWorkspace({ mode, onModeChange, selected, onToggle, onRemember, remembered, onClose, state, onOpenReview, onOpenEvidence, onOpenEpilogue, onOpenBrief, focusHint, reviewOrigin, onBackToOrigin, onOpenFolio }: Props) {
+export function DocumentWorkspace({ mode, onModeChange, selected, onToggle, onRemember, remembered, onClose, state, onOpenReview, onOpenEvidence, onOpenEpilogue, onOpenBrief, focusHint, reviewOrigin, onBackToOrigin, onOpenFolio, returnContext, onReturnContext }: Props) {
   const { initial, final } = documentVersions
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
@@ -182,7 +184,7 @@ export function DocumentWorkspace({ mode, onModeChange, selected, onToggle, onRe
           </div>
         </header>
 
-        <div className="document-meta">
+        <div className={`document-meta${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <span>第一日 · 辰时收件</span><span>河工书办呈</span><span>知县亲览</span>
           {mode !== 'dossier' && <div className="document-review-stepper" aria-label="批阅焦点，Alt 加左右方向键移证">
             <button onClick={() => stepReview(-1)} aria-label="上一处批阅" title="上一处（Alt+←）"><ChevronLeft size={13} /></button>
@@ -195,6 +197,7 @@ export function DocumentWorkspace({ mode, onModeChange, selected, onToggle, onRe
           <FolioProgress index={modeIndex + 1} total={docTabs.length} label={docTabs[modeIndex].label} visited={visitedPages} active />
           {reviewOrigin && <span className="doc-review-origin">来自 · {originLabels[reviewOrigin]}</span>}
           {onBackToOrigin && <FolioSlip compact mark="来" label="回那处" detail={reviewOrigin ? originLabels[reviewOrigin] : undefined} onClick={onBackToOrigin} />}
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="document-return-slip" />}
         </div>
 
         <div className="document-folio-strip" data-folio-band="true">

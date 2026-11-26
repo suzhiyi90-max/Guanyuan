@@ -17,21 +17,21 @@ import type { ReviewOrigin } from '../reviewTrail'
 
 export { useOverlayDialog } from './useOverlayDialog'
 
-export function DrawerFrame({ children, title, eyebrow, onClose, className = '', initialFocusSelector }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string, initialFocusSelector?: string }) {
+export function DrawerFrame({ children, title, eyebrow, onClose, className = '', initialFocusSelector, headerAction }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string, initialFocusSelector?: string, headerAction?: React.ReactNode }) {
   const reduceMotion = useReducedMotion()
   const titleId = useId()
   const dialogRef = useOverlayDialog<HTMLDivElement>(initialFocusSelector)
   return (
     <motion.section className="overlay-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className={`side-drawer ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} layoutId="overlay-paper" initial={{ opacity: 0, x: reduceMotion ? 0 : 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : 40 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 250, damping: 28 }}>
-        <header className="drawer-header"><div><span className="eyebrow">{eyebrow}</span><h2 id={titleId}>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label={`关闭${title}`}><X size={20} /></button></header>
+        <header className="drawer-header"><div><span className="eyebrow">{eyebrow}</span><h2 id={titleId}>{title}</h2></div>{headerAction}<button className="icon-button" onClick={onClose} aria-label={`关闭${title}`}><X size={20} /></button></header>
         {children}
       </motion.div>
     </motion.section>
   )
 }
 
-export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: () => void, onConfirm: (plan: { leader: string, leaderName: string, material: number, labor: number, supervisor: string, detail: string }) => void, canPlan: boolean, state: GameState }) {
+export function PlanDrawer({ onClose, onConfirm, canPlan, state, returnContext, onReturnContext }: { onClose: () => void, onConfirm: (plan: { leader: string, leaderName: string, material: number, labor: number, supervisor: string, detail: string, guarantee: boolean }) => void, canPlan: boolean, state: GameState, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [leader, setLeader] = useState('foreman')
   const [material, setMaterial] = useState(8)
   const [labor, setLabor] = useState(30)
@@ -41,7 +41,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
   const valid = guarantee && material >= 8 && labor >= 30 && leader === 'foreman'
   const leaderName = leader === 'foreman' ? '赵九河' : leader === 'xiancheng' ? '林绍棠' : '顾逢源'
   return (
-    <DrawerFrame title="东堤抢护 · 委托预览" eyebrow="先抢后报 / 三日内补详" onClose={onClose} className="plan-drawer">
+    <DrawerFrame title="东堤抢护 · 委托预览" eyebrow="先抢后报 / 三日内补详" onClose={onClose} className="plan-drawer" headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <div className="drawer-scroll">
         <div className="plan-premise"><span className="seal-mini">抢</span><p>旧闸下游四十步。先稳住渗点，不承诺十日拆修。</p><span className="status-tag">可领办</span></div>
         <div className="rb-inline-row"><span>界面 · 投影 / 三层查验只映既有表单</span><RuleChip clause="power-tier" compact label="依 6.7.1" /></div>
@@ -109,7 +109,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
       </div>
       <footer className="drawer-footer plan-summary">
         <div><span><Clock3 size={14} />执行 3–4 日</span><span><Coins size={14} />夫食 25 两</span></div>
-        <button className="primary-button" disabled={!valid || !canPlan} onClick={() => onConfirm({ leader, leaderName, material, labor, supervisor, detail: `${leaderName}主办 · 料${material}垛 · 夫${labor}人 · ${supervisor}` })}>{canPlan ? '签押，发起抢护' : '抢护已在执行'}<ArrowRight size={17} /></button>
+        <button className="primary-button" disabled={!valid || !canPlan} onClick={() => onConfirm({ leader, leaderName, material, labor, supervisor, detail: `${leaderName}主办 · 料${material}垛 · 夫${labor}人 · ${supervisor}`, guarantee })}>{canPlan ? '签押，发起抢护' : '抢护已在执行'}<ArrowRight size={17} /></button>
         <small>发起占本时段；任务异步执行，不会立即显示“已完成”。</small>
       </footer>
     </DrawerFrame>
@@ -118,7 +118,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
 
 export type IntelligenceFilter = '已核实' | '听说' | '推测' | '存疑'
 
-export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void }) {
+export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange, returnContext, onReturnContext, initialFocusSelector, onInitialFocusHandled }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void, initialFocusSelector?: string, onInitialFocusHandled?: () => void }) {
   // FE-176：筛选由 App 经 returnSpot 捕获/恢复，重挂不再重置默认档；首焦点落当前筛选项。
   const [filter, setFilter] = useState<IntelligenceFilter>(initialFilter ?? '存疑')
   const claims = people.filter(p => asked.includes(p.id))
@@ -139,6 +139,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins.forEach((pin, index) => { pin.tabIndex = index === 0 ? 0 : -1 })
   }
   useEffect(() => { dockPins(recordsRef.current) }, [filter, clues.length, asked.length])
+  useEffect(() => { if (initialFocusSelector) onInitialFocusHandled?.() }, [])
   const handlePinKeys = (event: ReactKeyboardEvent) => {
     const pins = Array.from(recordsRef.current?.querySelectorAll<HTMLButtonElement>('.clue-source') ?? [])
     if (pins.length < 2) return
@@ -152,7 +153,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins[next].focus()
   }
   return (
-    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector='.knowledge-legend button[aria-pressed="true"]'>
+    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector={initialFocusSelector ?? '.knowledge-legend button[aria-pressed="true"]'} headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <span className="focus-anchor" data-focus-id="intel-drawer" aria-hidden="true" />
       <span className="intel-base-note">台账底纸 · 待补专图（暂借素纸）</span>
       <div className="drawer-scroll">
@@ -183,7 +184,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
   )
 }
 
-export function BanquetModal({ period, onClose, onChoose }: { period: Period, onClose: () => void, onChoose: (choice: 'attend' | 'delegate' | 'audit') => void }) {
+export function BanquetModal({ period, onClose, onChoose, returnContext, onReturnContext }: { period: Period, onClose: () => void, onChoose: (choice: 'attend' | 'delegate' | 'audit') => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const isNight = period === '夜'
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
@@ -192,7 +193,7 @@ export function BanquetModal({ period, onClose, onChoose }: { period: Period, on
       <motion.div ref={dialogRef} className="banquet-modal" role="dialog" aria-modal="true" aria-labelledby="banquet-title" tabIndex={-1} layoutId="overlay-paper" initial={{ y: reduceMotion ? 0 : 28, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: reduceMotion ? 0 : 20, opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .24, ease: 'easeOut' }}>
         <button className="icon-button banquet-close" onClick={onClose} aria-label="收起请帖"><X size={20} /></button>
         <div className="invitation-side"><ScenePlate id="banquet" className="banquet-art-plate" /><div className="invitation-side-shade" />{isNight && <div className="sang-lamp-glow" aria-hidden="true" />}<span>第一日 · 夜</span><h2 id="banquet-title">接风宴</h2><p>桑鹤龄 谨订</p><div className="invitation-seal">桑</div></div>
-        <div className="banquet-content"><span className="eyebrow">世俗事件 / 不止花一笔钱</span><h3>灯已点上，帖子就压在案角。</h3><p className="banquet-lead">桑士绅做东，县丞与粮商都会到。他们去的不只是饭局——旧欠、坟地和谁肯替你说句话，都可能在一盏茶里露出边角。</p>{!isNight && <WhyNot title="此刻不能定宴" reason={`现在是「${period}」。桑宅接风宴入夜才能作决定；眼下可先看三择与各自牵动的账。`} alternative="先读三择，入夜后再点选" clause="time-one-action" />}
+        <div className="banquet-content">{returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="banquet-return-slip" />}<span className="eyebrow">世俗事件 / 不止花一笔钱</span><h3>灯已点上，帖子就压在案角。</h3><p className="banquet-lead">桑士绅做东，县丞与粮商都会到。他们去的不只是饭局——旧欠、坟地和谁肯替你说句话，都可能在一盏茶里露出边角。</p>{!isNight && <WhyNot title="此刻不能定宴" reason={`现在是「${period}」。桑宅接风宴入夜才能作决定；眼下可先看三择与各自牵动的账。`} alternative="先读三择，入夜后再点选" clause="time-one-action" />}
           <div className="banquet-options-heading"><span>灯下三择</span><small>点选即定 随后进入夜结算</small></div>
           <div className="banquet-options">
             <motion.button disabled={!isNight} onClick={() => onChoose('attend')} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ delay: .08 }} whileTap={isNight ? { scale: .99 } : undefined}><span className="option-index">甲</span><div><h4>亲自赴宴</h4><p>听旧欠与坟地两件事，给足主人体面。</p><footer><span>私囊 −20 两</span><span>人情 +1</span><span>身体：困倦</span></footer></div><ArrowRight size={18} /></motion.button>
@@ -212,12 +213,12 @@ const goalForesee: Record<string, string[]> = {
   survival: ['两版呈文有没有对勘', '会勘与具结有没有留痕', '题销能不能分说'],
 }
 
-export function GoalPrologue({ selected, onSelect, onStart, onReset, saveSummary, onExport, onPrepareImport, onCommitImport, onListSavedWorlds, onChooseSavedWorld, onDeleteSavedWorld, activeWorldId, narrativeSlot }: { selected: string | null, onSelect: (id: string) => void, onStart: () => void, onReset?: () => void, saveSummary?: SaveSummary, onExport?: () => void, onPrepareImport?: (file: File) => Promise<import('../persistence/portable-save-import').PortableSavePrepareResult>, onCommitImport?: (file: File) => Promise<import('../persistence/portable-save-import').PortableSaveImportResult>, onListSavedWorlds?: () => Promise<import('../persistence/save-repository').SaveRepositoryResult<readonly import('../persistence/save-repository').SaveWorldSummary[]>>, onChooseSavedWorld?: (worldId: string) => Promise<void>, onDeleteSavedWorld?: (worldId: string) => Promise<{ readonly status: 'success'; readonly deleted: boolean } | { readonly status: 'rejected'; readonly issue: string }>, activeWorldId?: string | null, narrativeSlot?: React.ReactNode }) {
+export function GoalPrologue({ selected, onSelect, onStart, onReset, saveSummary, onExport, onPrepareImport, onCommitImport, onListSavedWorlds, onChooseSavedWorld, onDeleteSavedWorld, activeWorldId, narrativeSlot, returnContext, onReturnContext }: { selected: string | null, onSelect: (id: string) => void, onStart: () => void, onReset?: () => void, saveSummary?: SaveSummary, onExport?: () => void, onPrepareImport?: (file: File) => Promise<import('../persistence/portable-save-import').PortableSavePrepareResult>, onCommitImport?: (file: File) => Promise<import('../persistence/portable-save-import').PortableSaveImportResult>, onListSavedWorlds?: () => Promise<import('../persistence/save-repository').SaveRepositoryResult<readonly import('../persistence/save-repository').SaveWorldSummary[]>>, onChooseSavedWorld?: (worldId: string) => Promise<void>, onDeleteSavedWorld?: (worldId: string) => Promise<{ readonly status: 'success'; readonly deleted: boolean } | { readonly status: 'rejected'; readonly issue: string }>, activeWorldId?: string | null, narrativeSlot?: React.ReactNode, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const icons = [<Landmark size={19} />, <Scale size={19} />, <Network size={19} />, <Shield size={19} />]
   return (
     <motion.div className="prologue" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="prologue-scene"><ScenePlate id="prologue-night" className="prologue-art" /><div className="prologue-scene-shade" /><div className="prologue-title"><span className="prologue-kicker">一县 · 七人 · 十日 · 一汛</span><h1>观远</h1><div className="title-seal">知县<br />亲览</div><p>你不是直接操纵世界。<br />你只是坐在案前，决定听谁、信谁、托谁。</p></div><div className="prologue-scene-footer"><span>互动视觉原型 · 第一章</span><span>河工案卷 / 东堤渗水</span></div></div>
-      <div className="prologue-paper"><div className="prologue-paper-inner"><span className="eyebrow">书斋夜坐 · 立志</span><h2>你这一任，<br />最想留下什么？</h2><p className="goal-intro">志向不是加成，也没有标准答案。它只在章末替你照一照：当初想要的，后来还剩下多少。</p><ol className="goal-horizon" aria-label="十日内的公开日程">{fixedEvents.map(event => <li key={event.day}><span>{String(event.day).padStart(2, '0')}</span><b>{event.label}</b><small>{event.detail}</small></li>)}</ol>
+      <div className="prologue-paper"><div className="prologue-paper-inner"><span className="eyebrow">书斋夜坐 · 立志</span><h2>你这一任，<br />最想留下什么？</h2>{returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="prologue-return-slip" />}<p className="goal-intro">志向不是加成，也没有标准答案。它只在章末替你照一照：当初想要的，后来还剩下多少。</p><ol className="goal-horizon" aria-label="十日内的公开日程">{fixedEvents.map(event => <li key={event.day}><span>{String(event.day).padStart(2, '0')}</span><b>{event.label}</b><small>{event.detail}</small></li>)}</ol>
           <div className="goal-grid">{goals.map((goal: Goal, i) => <button key={goal.id} className={`goal-card ${selected === goal.id ? 'selected' : ''}`} onClick={() => onSelect(goal.id)}><span className="goal-icon">{icons[i]}</span><div><h3>{goal.title}<small>{goal.seal}</small></h3><p>{goal.statement}</p><footer>{goal.hint}</footer></div><span className="goal-check">{selected === goal.id && <Check size={14} />}</span></button>)}</div>{selected && <p className="goal-foresee"><span>章末照见</span>{(goalForesee[selected] ?? []).map(item => <i key={item}>{item}</i>)}<small>不是结果预告</small></p>}
           <button className="primary-button start-button" disabled={!selected} onClick={onStart}><span>{selected ? '以此立志，进入第一日' : '先选一个志向'}</span><ArrowRight size={18} /></button><div className="prologue-note"><Sparkles size={13} /><span>志向默认私有。你可以在任何重大事件后改写它。</span></div>{onReset && (saveSummary
             ? <SaveFolio summary={saveSummary} onExport={onExport} onReset={onReset} onPrepareImport={onPrepareImport} onCommitImport={onCommitImport} onListSavedWorlds={onListSavedWorlds} onChooseSavedWorld={onChooseSavedWorld} onDeleteSavedWorld={onDeleteSavedWorld} activeWorldId={activeWorldId} extra={narrativeSlot} />

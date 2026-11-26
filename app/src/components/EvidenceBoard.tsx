@@ -6,6 +6,7 @@ import { ledgerRows } from '../data'
 import type { GameState } from '../game/useGame'
 import type { ClueSource } from '../types'
 import { printSurface } from '../printSurface'
+import { FolioSlip } from './FolioSlip'
 
 interface Props {
   state: GameState
@@ -14,6 +15,8 @@ interface Props {
   initialRef?: string | null
   initialExpanded?: string | null
   onExpandedChange?: (id: string | null) => void
+  returnContext?: { label: string; detail: string } | null
+  onReturnContext?: () => void
 }
 
 const chain = [
@@ -30,7 +33,7 @@ const chainQuestions = [
   { needs: ['E-004', 'E-008'], text: '修造册与委员勘报相合 则书办「毋庸拆验」不只是判断 是失察 谁担这个失察？' },
 ]
 
-export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null, initialExpanded = null, onExpandedChange }: Props) {
+export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null, initialExpanded = null, onExpandedChange, returnContext, onReturnContext }: Props) {
   // FE-177：展开态与来源焦点分离——跨来源回跳保留原查验面板，容量不缩水，滚动才可落位。
   const [expanded, setExpanded] = useState<string | null>(initialExpanded ?? (initialRef && chain.some(item => item.id === initialRef) ? initialRef : null))
   const updateExpanded = (id: string | null) => { setExpanded(id); onExpandedChange?.(id) }
@@ -68,8 +71,9 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null,
   return (
     <motion.section className="overlay-backdrop evidence-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="evidence-board" role="dialog" aria-modal="true" aria-labelledby="evidence-title" tabIndex={-1} layoutId="overlay-paper" initial={{ y: reduceMotion ? 0 : 26, opacity: 0, rotate: reduceMotion ? 0 : .3 }} animate={{ y: 0, opacity: 1, rotate: 0 }} exit={{ y: reduceMotion ? 0 : 16, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 230, damping: 27 }} data-source-focus={activeSource ?? 'none'}>
-        <header className="evidence-head">
+        <header className={`evidence-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div><span className="eyebrow">并置 / 只呈现矛盾 不公布真相</span><h2 id="evidence-title">同一笔三百两</h2></div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="evidence-return-slip" />}
           <div className="evidence-head-actions">
             <button className="icon-button" onClick={() => printSurface('evidence')} aria-label="印此证据链" title="印此页"><Printer size={18} /></button>
             <button className="icon-button" onClick={onClose} aria-label="收起并置"><X size={20} /></button>

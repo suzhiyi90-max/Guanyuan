@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { KnowledgeLegend } from './KnowledgeLegend'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpen, Clock3, Coins, Compass, FileText, Footprints, Home, Landmark, Map as MapIcon, MapPin, Mountain, PackageOpen, PenLine, Route as RouteIcon, ScrollText, Ship, Store, UserRound, Waves, X } from 'lucide-react'
@@ -90,15 +90,18 @@ interface AtlasDrawerProps {
   onOpenPerson: (id: string) => void
   onOpenLocation: (id: LocationSceneId) => void
   onOpenPlace?: (id: PlaceId) => void
+  onContextChange?: (context: { view: AtlasView; node: string }) => void
+  onCityLocationChange?: (location: CityLocationId, streetId?: StreetStationId) => void
 }
 
-export function AtlasDrawer({ state, period, scene, initialView = 'map', initialNode = 'river', initialCityLocation = 'county', initialStreetId, onClose, onGoRiver, onGoCounty, onGoStudy, onReturnStreet, onReturnHome, onOpenLedger, onOpenForeman, onOpenBanquet, onOpenPerson, onOpenLocation, onOpenPlace }: AtlasDrawerProps) {
+export function AtlasDrawer({ state, period, scene, initialView = 'map', initialNode = 'river', initialCityLocation = 'county', initialStreetId, onClose, onGoRiver, onGoCounty, onGoStudy, onReturnStreet, onReturnHome, onOpenLedger, onOpenForeman, onOpenBanquet, onOpenPerson, onOpenLocation, onOpenPlace, onContextChange, onCityLocationChange }: AtlasDrawerProps) {
   const [view, setView] = useState<AtlasView>(initialView)
   const [selectedNode, setSelectedNode] = useState(initialNode)
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null)
   const [journeyRoute, setJourneyRoute] = useState<'dike' | 'ferry'>('dike')
   const [unfolding, setUnfolding] = useState(false)
   const [folded, setFolded] = useState(false)
+  useEffect(() => { onContextChange?.({ view, node: selectedNode }) }, [view, selectedNode])
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const activeNode = nodes.find(node => node.id === selectedNode) ?? nodes[1]
@@ -224,7 +227,7 @@ export function AtlasDrawer({ state, period, scene, initialView = 'map', initial
             </motion.div>}
 
             {view === 'city' && <motion.section key="city" id="atlas-panel-city" role="tabpanel" aria-labelledby="atlas-tab-city" className="city-panel" {...pageMotion}>
-              <CityAtlas state={state} period={period} scene={scene} initialLocation={initialCityLocation} initialStreetId={initialStreetId} onGoScene={next => { if (next === 'county') onGoCounty(); else if (next === 'study') onGoStudy() }} onReturnStreet={onReturnStreet} onReturnHome={onReturnHome} onOpenLedger={onOpenLedger} onOpenBanquet={onOpenBanquet} onOpenPerson={onOpenPerson} />
+              <CityAtlas state={state} period={period} scene={scene} initialLocation={initialCityLocation} initialStreetId={initialStreetId} onGoScene={next => { if (next === 'county') onGoCounty(); else if (next === 'study') onGoStudy() }} onReturnStreet={onReturnStreet} onReturnHome={onReturnHome} onOpenLedger={onOpenLedger} onOpenBanquet={onOpenBanquet} onOpenPerson={onOpenPerson} onLocationChange={onCityLocationChange} />
             </motion.section>}
 
             {view === 'journey' && <motion.section key="journey" id="atlas-panel-journey" role="tabpanel" aria-labelledby="atlas-tab-journey" className="journey-preview" {...pageMotion}>

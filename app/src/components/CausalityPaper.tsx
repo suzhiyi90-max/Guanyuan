@@ -4,6 +4,7 @@ import type { GameState } from '../game/useGame'
 import type { PowerHandler } from '../power'
 import { useOverlayDialog } from './useOverlayDialog'
 import { RuleChip } from './RuleBook'
+import { FolioSlip } from './FolioSlip'
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 const actionNames: Record<string, string> = {
@@ -73,7 +74,7 @@ export function causalEvidenceOf(state: GameState): EvidenceRow[] {
 }
 
 /** C-49 因果纸：五因归组、据与回查；只读既有结算，不预告另一条路。 */
-export function CausalitySheet({ state, onClose, onOpen }: { state: GameState; onClose: () => void; onOpen?: (handler: PowerHandler) => void }) {
+export function CausalitySheet({ state, onClose, onOpen, returnContext, onReturnContext }: { state: GameState; onClose: () => void; onOpen?: (handler: PowerHandler) => void; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const outcome = state.outcome
@@ -84,12 +85,13 @@ export function CausalitySheet({ state, onClose, onOpen }: { state: GameState; o
   return (
     <motion.section className="overlay-backdrop causal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="causal-folio" role="dialog" aria-modal="true" aria-labelledby="causal-title" tabIndex={-1} initial={{ y: reduceMotion ? 0 : 20, opacity: 0, scale: reduceMotion ? 1 : .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: reduceMotion ? 0 : 12, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 235, damping: 28 }}>
-        <header className="causal-head">
+        <header className={`causal-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="causal-title">S-22 / 因果纸 · 只读已发生的结算</span>
             <h2>结果不是一句话。</h2>
             <p>得与失各自有据；只呈现已经发生的因素，不预告另一条路。</p>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="causal-return-slip" />}
           <div className="causal-head-right">
             <RuleChip clause="ledger-cause" label="依 10.5" />
             <button className="icon-button" onClick={onClose} aria-label="收起因果纸"><X size={20} /></button>

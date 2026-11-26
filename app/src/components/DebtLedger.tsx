@@ -6,6 +6,7 @@ import type { GameState } from '../game/useGame'
 import { useOverlayDialog } from './useOverlayDialog'
 import { RuleChip } from './RuleBook'
 import { GrowthPreview } from './GrowthPreview'
+import { FolioSlip } from './FolioSlip'
 
 type DebtKind = 'owed' | 'owe' | 'hook'
 
@@ -25,7 +26,7 @@ export function debtRowsOf(kind: DebtKind) {
 }
 
 /** S-23 人情簿：只把既有 tokens / hookNote 与礼簿记录并到一处，不新增债务或好感。 */
-export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBackToNetwork }: { state: GameState; onClose: () => void; onOpenPerson: (id: string) => void; focusPersonId?: string; onBackToNetwork?: (id: string) => void }) {
+export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBackToNetwork, returnContext, onReturnContext }: { state: GameState; onClose: () => void; onOpenPerson: (id: string) => void; focusPersonId?: string; onBackToNetwork?: (id: string) => void; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const rows: Record<DebtKind, ReturnType<typeof debtRowsOf>> = { owed: debtRowsOf('owed'), owe: debtRowsOf('owe'), hook: debtRowsOf('hook') }
@@ -64,12 +65,13 @@ export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBack
     <motion.section className="overlay-backdrop debt-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="debt-folio" role="dialog" aria-modal="true" aria-labelledby="debt-title" tabIndex={-1} initial={{ y: reduceMotion ? 0 : 20, opacity: 0, scale: reduceMotion ? 1 : .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: reduceMotion ? 0 : 12, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 235, damping: 28 }}>
         <span className="debt-base-note">人情簿底纸 · 待补专图（暂借素纸）</span>
-        <header className="debt-head">
+        <header className={`debt-head ${returnContext ? 'has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="debt-title">S-23 / 人情簿 · 只记名目与来源</span>
             <h2>欠与不欠，都要有个名字。</h2>
             <p>人欠我、我欠人、把柄分三栏；债不是好感条，也不会自动变成可用的筹码。</p>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="debt-return-slip" />}
           <div className="debt-head-right">
             <RuleChip clause="trace-verbs" label="依 4.3" />
             {onBackToNetwork && <button className="outline-button debt-back-network" onClick={() => onBackToNetwork(focusPersonId ?? '')}><ArrowLeft size={14} />回人情谱</button>}
@@ -90,7 +92,7 @@ export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBack
                   <em>{list.length}</em>
                 </header>
                 {list.length ? list.map(({ person, count }) => (
-                  <motion.article key={person.id} className={`debt-entry ${person.id === focusPersonId ? 'is-from-network' : ''}`} data-debt-focus={person.id === focusPersonId ? 'true' : undefined} data-name-card="seam" initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
+                  <motion.article key={person.id} data-person-id={person.id} className={`debt-entry ${person.id === focusPersonId ? 'is-from-network' : ''}`} data-debt-focus={person.id === focusPersonId ? 'true' : undefined} data-name-card="seam" initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
                     <span className="debt-monogram">{person.monogram}</span>
                     <div>
                       <header><b>{person.name}</b><small>{person.role}</small><i aria-label={`${count} 笔`}>{Array.from({ length: count }, (_, index) => <u key={index} />)}</i>{person.id === focusPersonId && <span className="debt-from-network">从人情谱来</span>}</header>

@@ -5,6 +5,7 @@ import type { GameState } from '../game/useGame'
 import { clauseById, clausesOf, ruleBasisSummary, ruleClauses, ruleVolumes, type VolumeId } from '../rules'
 import { useRuleBook } from '../ruleContext'
 import { useOverlayDialog } from './useOverlayDialog'
+import { FolioSlip } from './FolioSlip'
 
 const spring = { type: 'spring' as const, stiffness: 390, damping: 34 }
 
@@ -41,9 +42,11 @@ interface Props {
   state: GameState
   initialClause?: string
   onClose: () => void
+  returnContext?: { label: string; detail: string } | null
+  onReturnContext?: () => void
 }
 
-export function RuleBook({ state, initialClause, onClose }: Props) {
+export function RuleBook({ state, initialClause, onClose, returnContext, onReturnContext }: Props) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const initial = useMemo(() => clauseById(initialClause ?? '') ?? clausesOf('time')[0], [initialClause])
@@ -93,12 +96,13 @@ export function RuleBook({ state, initialClause, onClose }: Props) {
     <motion.section className="overlay-backdrop rb-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="rb-folio" role="dialog" aria-modal="true" aria-labelledby="rb-title" tabIndex={-1} data-volume={volume} initial={{ y: reduceMotion ? 0 : 20, opacity: 0, scale: reduceMotion ? 1 : .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: reduceMotion ? 0 : 12, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 235, damping: 28 }}>
         <span className="rule-base-note">则例底纸 · 待补专图（暂借素纸）</span>
-        <header className="rb-head">
+        <header className={`rb-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="rb-title">S-12 / 则例册 · 规则摘录</span>
             <h2>为什么不能，写在纸上。</h2>
             <p>这里只摘录既有总纲条款。界面各处的纸面查验是投影，不是规则本身。</p>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="rb-return-slip" />}
           <div className="rb-head-right">
             <span className="rb-rule-badge"><Fingerprint size={12} />规则 · 摘录</span>
             <button className="icon-button" onClick={onClose} aria-label="收起则例册"><X size={20} /></button>

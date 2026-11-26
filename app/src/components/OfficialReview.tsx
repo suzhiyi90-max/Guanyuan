@@ -4,6 +4,7 @@ import { ArrowRight, Check, FileSearch, FileWarning, Landmark, LockKeyhole, Scro
 import { useOverlayDialog } from './Overlays'
 import { EntitlementSheet } from './PowerLedger'
 import { RuleChip } from './RuleBook'
+import { FolioSlip } from './FolioSlip'
 import type { GameState } from '../game/useGame'
 import type { OfficialActionId } from '../types'
 
@@ -38,7 +39,7 @@ function citationOf(state: GameState): string {
   return '到任伊始 河工未固'
 }
 
-export function OfficialReview({ state, onClose, onAction }: { state: GameState, onClose: () => void, onAction: (id: OfficialActionId) => void }) {
+export function OfficialReview({ state, onClose, onAction, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onAction: (id: OfficialActionId) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [selected, setSelected] = useState<OfficialActionId>('commissioner')
   const [confirming, setConfirming] = useState<OfficialActionId | null>(null)
   const done = state.officialActions
@@ -76,11 +77,12 @@ export function OfficialReview({ state, onClose, onAction }: { state: GameState,
   return (
     <motion.section className="overlay-backdrop review-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="review-paper" role="dialog" aria-modal="true" aria-labelledby="review-title" tabIndex={-1} layoutId="overlay-paper" initial={{ y: reduceMotion ? 0 : 26, opacity: 0, rotate: reduceMotion ? 0 : -.3 }} animate={{ y: 0, opacity: 1, rotate: 0 }} exit={{ y: reduceMotion ? 0 : 16, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 230, damping: 27 }} data-reply-state={isDone ? 'archived' : 'review'}>
-        <header className="review-head">
+        <header className={`review-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="review-title">上宪来文 · 知府批</span>
             <div className="verdict-seals">{['准', '驳', '查', '饬', '存'].map(item => <span key={item} className={item === '查' ? 'active' : ''}>{item}</span>)}</div>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="review-return-slip" />}
           <button className="icon-button" onClick={onClose} aria-label="收起来文"><X size={20} /></button>
         </header>
 

@@ -45,6 +45,8 @@ export interface ProfileFolioProps {
   onOpenIntel?: () => void
   onOpenPeople?: () => void
   onOpenAffairs?: () => void
+  initialAnchor?: string
+  onAnchorChange?: (id: string) => void
 }
 
 function dockFirst(node: HTMLElement | null, selector: string) {
@@ -64,10 +66,10 @@ function roveFocus(container: HTMLElement | null, selector: string, event: Keybo
   items[next].focus()
 }
 
-export function ProfileFolio({ state, onClose, onOpenPower, onOpenLedger, onOpenGift, onOpenCitation, onOpenEpilogue, onOpenIntel, onOpenPeople, onOpenAffairs }: ProfileFolioProps) {
+export function ProfileFolio({ state, onClose, onOpenPower, onOpenLedger, onOpenGift, onOpenCitation, onOpenEpilogue, onOpenIntel, onOpenPeople, onOpenAffairs, initialAnchor, onAnchorChange }: ProfileFolioProps) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
-  const [activeAnchor, setActiveAnchor] = useState<string>('identity')
+  const [activeAnchor, setActiveAnchor] = useState<string>(initialAnchor ?? 'identity')
   // PS-29 官身小像：独立 img + 本地降级态（同 ScenePlate 纪律，不占 scenePlates）；缺图素框 + 小注，不代码画人像。
   const [portrait, setPortrait] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
@@ -87,6 +89,7 @@ export function ProfileFolio({ state, onClose, onOpenPower, onOpenLedger, onOpen
 
   const jumpTo = (id: string) => {
     setActiveAnchor(id)
+    onAnchorChange?.(id)
     document.getElementById(`profile-sec-${id}`)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
   }
 

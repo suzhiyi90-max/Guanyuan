@@ -10,7 +10,7 @@ import type { GameState } from '../game/useGame'
 import type { Period } from '../types'
 
 export type SettlementSceneId = 'town' | 'manor'
-type AnchorId = 'market' | 'broker' | 'street' | 'ancestral' | 'tombs' | 'soil'
+export type SettlementAnchorId = 'market' | 'broker' | 'street' | 'ancestral' | 'tombs' | 'soil'
 interface Props {
   initialLocation: SettlementSceneId
   state: GameState
@@ -21,27 +21,31 @@ interface Props {
   onOpenPerson: (id: string) => void
   onOpenPlan: () => void
   onOpenPlace?: (id: PlaceId) => void
+  onLocationChange?: (id: SettlementSceneId) => void
+  initialAnchor?: SettlementAnchorId
+  onAnchorChange?: (id: SettlementAnchorId) => void
 }
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
-export function SettlementScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenEvidence, onOpenPerson, onOpenPlan, onOpenPlace }: Props) {
+export function SettlementScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenEvidence, onOpenPerson, onOpenPlan, onOpenPlace, onLocationChange, initialAnchor, onAnchorChange }: Props) {
   const [location, setLocation] = useState(initialLocation)
   useEffect(() => { recordPlace(initialLocation) }, [initialLocation])
-  const [anchor, setAnchor] = useState<AnchorId>(initialLocation === 'town' ? 'market' : 'ancestral')
+  const [anchor, setAnchor] = useState<SettlementAnchorId>(initialAnchor ?? (initialLocation === 'town' ? 'market' : 'ancestral'))
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const town = location === 'town'
   const anchors = town ? [
-    { id: 'street' as AnchorId, name: '青石街市', note: '地点与行人', icon: Store, x: 48, y: 34 },
-    { id: 'market' as AnchorId, name: '裕丰粮行', note: '旧欠与料源', icon: PackageOpen, x: 23, y: 56 },
-    { id: 'broker' as AnchorId, name: '牙行', note: '中介与凭据', icon: Scale, x: 73, y: 58 },
+    { id: 'street' as SettlementAnchorId, name: '青石街市', note: '地点与行人', icon: Store, x: 48, y: 34 },
+    { id: 'market' as SettlementAnchorId, name: '裕丰粮行', note: '旧欠与料源', icon: PackageOpen, x: 23, y: 56 },
+    { id: 'broker' as SettlementAnchorId, name: '牙行', note: '中介与凭据', icon: Scale, x: 73, y: 58 },
   ] : [
-    { id: 'ancestral' as AnchorId, name: '桑氏宗祠', note: '士绅与礼数', icon: Home, x: 31, y: 45 },
-    { id: 'tombs' as AnchorId, name: '桑家坟图', note: '地界与旧帖', icon: MapPin, x: 71, y: 35 },
-    { id: 'soil' as AnchorId, name: '堤边土源', note: '取土与会勘', icon: Mountain, x: 64, y: 68 },
+    { id: 'ancestral' as SettlementAnchorId, name: '桑氏宗祠', note: '士绅与礼数', icon: Home, x: 31, y: 45 },
+    { id: 'tombs' as SettlementAnchorId, name: '桑家坟图', note: '地界与旧帖', icon: MapPin, x: 71, y: 35 },
+    { id: 'soil' as SettlementAnchorId, name: '堤边土源', note: '取土与会勘', icon: Mountain, x: 64, y: 68 },
   ]
   const active = anchors.find(item => item.id === anchor) ?? anchors[0]
-  const changeLocation = (next: SettlementSceneId) => { recordPlace(next); setLocation(next); setAnchor(next === 'town' ? 'market' : 'ancestral') }
+  const selectAnchor = (id: SettlementAnchorId) => { setAnchor(id); onAnchorChange?.(id) }
+  const changeLocation = (next: SettlementSceneId) => { recordPlace(next); setLocation(next); onLocationChange?.(next); selectAnchor(next === 'town' ? 'market' : 'ancestral') }
   const handleKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-settlement-anchor]')
@@ -50,7 +54,7 @@ export function SettlementScene({ initialLocation, state, period, onClose, onRet
     const current = anchors.findIndex(item => item.id === anchor)
     const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? anchors.length - 1 : (current + (backward ? -1 : 1) + anchors.length) % anchors.length
-    setAnchor(anchors[next].id)
+    selectAnchor(anchors[next].id)
     requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLButtonElement>(`[data-settlement-anchor="${anchors[next].id}"]`)?.focus())
   }
 
@@ -65,7 +69,7 @@ export function SettlementScene({ initialLocation, state, period, onClose, onRet
               <ScenePlate id={town ? 'town' : 'manor'} className="location-art-plate" />
               <div className="location-light" aria-hidden="true" />
               <div className="location-caption"><span>第{dayNames[state.day - 1]}日 · {period}</span><h3>{town ? '粮行招幌静着，旧欠仍须凭票。' : '祠外坟图有界，取土不可空言。'}</h3><p>{town ? '不生成粮价、牙行账或营业状态' : '不生成宗族秘密、地亩或取土结果'}</p></div>
-              {anchors.map(item => <button key={item.id} data-settlement-anchor={item.id} className={`location-anchor ${anchor === item.id ? 'selected' : ''}`} style={{ left: `${item.x}%`, top: `${item.y}%` }} aria-pressed={anchor === item.id} onClick={() => setAnchor(item.id)}><span><item.icon size={17} /></span><div><b>{item.name}</b><small>{item.note}</small></div><i /></button>)}
+              {anchors.map(item => <button key={item.id} data-settlement-anchor={item.id} className={`location-anchor ${anchor === item.id ? 'selected' : ''}`} style={{ left: `${item.x}%`, top: `${item.y}%` }} aria-pressed={anchor === item.id} onClick={() => selectAnchor(item.id)}><span><item.icon size={17} /></span><div><b>{item.name}</b><small>{item.note}</small></div><i /></button>)}
             </motion.div></AnimatePresence>
           </section>
           <aside className="location-paper"><AnimatePresence mode="wait" initial={false}><motion.section key={anchor} className="location-inspector" initial={{ opacity: 0, x: reduceMotion ? 0 : 9 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -6 }} transition={{ duration: reduceMotion ? 0 : .18 }}>

@@ -8,6 +8,7 @@ import {
 } from '../power'
 import { useOverlayDialog } from './useOverlayDialog'
 import { RuleChip } from './RuleBook'
+import { FolioSlip } from './FolioSlip'
 
 const tierMeta: Record<Tier, { question: string; hint: string }> = {
   能: { question: '做得到吗', hint: '人 · 物 · 程序' },
@@ -356,12 +357,16 @@ export function ImpressionSlips({ state, variant = 'full' }: { state: GameState;
   )
 }
 
-export function PowerFolio({ state, onClose, handlers }: { state: GameState; onClose: () => void; handlers?: PowerHandlers }) {
-  const [context, setContext] = useState<PowerContext>('seat')
-  const [focus, setFocus] = useState<EchoFocus>('clue')
+export function PowerFolio({ state, onClose, handlers, returnContext, onReturnContext, initialContext = 'seat', onContextChange, initialEchoFocus = 'clue', onEchoFocusChange }: { state: GameState; onClose: () => void; handlers?: PowerHandlers; returnContext?: { label: string; detail: string } | null; onReturnContext?: () => void; initialContext?: PowerContext; onContextChange?: (context: PowerContext) => void; initialEchoFocus?: EchoFocus; onEchoFocusChange?: (focus: EchoFocus) => void }) {
+  const context = initialContext
+  const focus = initialEchoFocus
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const bundle = entitlementsOf(state, context)
+  const changeContext = (nextContext: PowerContext) => {
+    onContextChange?.(nextContext)
+    document.getElementById(`pw-seat-${nextContext}`)?.focus()
+  }
 
   const handleContextKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = powerContexts.findIndex(item => item.id === context)
@@ -373,19 +378,19 @@ export function PowerFolio({ state, onClose, handlers }: { state: GameState; onC
     else return
     event.preventDefault()
     const nextContext = powerContexts[next].id
-    setContext(nextContext)
-    document.getElementById(`pw-seat-${nextContext}`)?.focus()
+    changeContext(nextContext)
   }
 
   return (
     <motion.section className="overlay-backdrop pw-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className="pw-folio" data-focus-id="power-folio" role="dialog" aria-modal="true" aria-labelledby="pw-folio-title" tabIndex={-1} data-seat={context} initial={{ y: reduceMotion ? 0 : 22, opacity: 0, scale: reduceMotion ? 1 : .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: reduceMotion ? 0 : 14, opacity: 0 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 240, damping: 28 }}>
-        <header className="pw-folio-head">
+        <header className={`pw-folio-head${returnContext && onReturnContext ? ' has-return-context' : ''}`}>
           <div>
             <span className="eyebrow" id="pw-folio-title">S-21 / 权界纸 · 只组织既有状态</span>
             <h2>权与名，都有边界。</h2>
             <p>能、可、该分开看；谁知道了什么，也分开记。</p>
           </div>
+          {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="pw-return-slip" />}
           <div className="pw-folio-head-right">
             <span className="pw-folio-seal">权</span>
             <button className="icon-button" onClick={onClose} aria-label="收起权界纸"><X size={20} /></button>
@@ -400,7 +405,7 @@ export function PowerFolio({ state, onClose, handlers }: { state: GameState; onC
               <small>{bundle.place} · {bundle.seat}</small>
             </div>
             <div className="pw-seat-tabs" role="tablist" aria-label="切换场合" onKeyDown={handleContextKeys}>
-              {powerContexts.map(item => <button key={item.id} id={`pw-seat-${item.id}`} role="tab" aria-selected={context === item.id} aria-controls="pw-entitle-panel" tabIndex={context === item.id ? 0 : -1} onClick={() => setContext(item.id)}>
+              {powerContexts.map(item => <button key={item.id} id={`pw-seat-${item.id}`} role="tab" aria-selected={context === item.id} aria-controls="pw-entitle-panel" tabIndex={context === item.id ? 0 : -1} onClick={() => changeContext(item.id)}>
                 {context === item.id && <motion.span className="pw-seat-ink" layoutId="pw-seat-ink" transition={reduceMotion ? { duration: 0 } : spring} aria-hidden="true" />}
                 <span>{item.label}</span><small>{item.place}</small>
               </button>)}
@@ -419,7 +424,7 @@ export function PowerFolio({ state, onClose, handlers }: { state: GameState; onC
 
           <OverreachList state={state} handlers={handlers} />
 
-          <AudienceEchoPanel state={state} focus={focus} onFocusChange={setFocus} />
+          <AudienceEchoPanel state={state} focus={focus} onFocusChange={onEchoFocusChange} />
 
           <ImpressionSlips state={state} />
         </div>
