@@ -4,8 +4,8 @@ import { ArrowLeft, BookMarked, BookOpen, Calculator, Check, ChevronRight, Clipb
 import { PeriodLight, RiverProjection, SceneArt } from './components/SceneArt'
 import { ScenePresence } from './components/ScenePlate'
 import { AtlasDrawer, type AtlasView } from './components/AtlasDrawer'
-import { LocationScene, type LocationSceneId } from './components/LocationScene'
-import { SettlementScene } from './components/SettlementScene'
+import { LocationScene, type LocationAnchorId, type LocationSceneId } from './components/LocationScene'
+import { SettlementScene, type SettlementAnchorId } from './components/SettlementScene'
 import { DocumentWorkspace } from './components/DocumentWorkspace'
 import { BanquetModal, DaySummary, DrawerFrame, GoalPrologue, IntelligenceDrawer, PlanDrawer, type IntelligenceFilter } from './components/Overlays'
 import { PersonPanel } from './components/PersonPanel'
@@ -137,6 +137,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const [personArchive, setPersonArchive] = useState<ArchivePage | null>(null)
   const [atlasEntry, setAtlasEntry] = useState<{ view: AtlasView, location: CityLocationId, node?: string, streetId?: StreetStationId }>({ view: 'map', location: 'county' })
   const [locationScene, setLocationScene] = useState<LocationSceneId>('ferry')
+  const [locationAnchor, setLocationAnchor] = useState<LocationAnchorId>('boat')
+  const [settlementAnchor, setSettlementAnchor] = useState<SettlementAnchorId>('market')
   const [ruleFocus, setRuleFocus] = useState<string | undefined>(undefined)
   const [lifeDestination, setLifeDestination] = useState<{ space: 'gift' | 'home' | 'street', streetId: StreetStationId, version: number }>({ space: 'gift', streetId: 'tea', version: 0 })
   // FE-064 / FE-065 跨屏回查：只带「看哪张纸、是谁」的界面请求，不携带业务状态、不写存档。
@@ -473,7 +475,17 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     if (spec.kind === 'scene') { setOverlay(null); setActiveSection('today'); changeScene(id as SceneId) }
     else if (spec.kind === 'street') openLifeDestination('street', 'tea')
     else if (spec.kind === 'home') openLifeDestination('home')
-    else { recordPlace(id); setLocationScene(id as LocationSceneId); setAtlasEntry({ view: 'map', location: 'county', node: id }); setOverlay('location') }
+    else {
+      const sceneId = id as LocationSceneId
+      recordPlace(id)
+      setLocationScene(sceneId)
+      if (sceneId === 'ferry') setLocationAnchor('boat')
+      else if (sceneId === 'station') setLocationAnchor('register')
+      else if (sceneId === 'town') setSettlementAnchor('market')
+      else setSettlementAnchor('ancestral')
+      setAtlasEntry({ view: 'map', location: 'county', node: id })
+      setOverlay('location')
+    }
   }
   useEffect(() => { if (!overlay && activeSection === 'today') recordPlace(scene) }, [overlay, activeSection, scene])
 
@@ -602,7 +614,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       holdReturnFocus(evidenceFocus ? [`.evidence-board [data-chain-id="${evidenceFocus}"] .chain-card`, '.evidence-board .evidence-head button[aria-label="收起并置"]'] : ['.evidence-board .evidence-head button[aria-label="收起并置"]'])
       restoreScrollTo(spot.scrollTop, '.evidence-board .evidence-scroll', 300)
     } else if (spot.overlay === 'person') {
-      holdReturnFocus(['.archive-title'])
+      holdReturnFocus(['.archive-title', '.person-drawer .archive-entry'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.overlay === 'plan') {
+      holdReturnFocus(['.plan-drawer .choice-list button[aria-pressed="true"]', '.plan-drawer .drawer-header .icon-button'], true)
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'epilogue') {
       holdReturnFocus(['.career-record .career-tabs button[aria-selected="true"]'])
@@ -914,14 +929,14 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {overlay === 'atlas' && <AtlasDrawer key="atlas" state={state} period={period} scene={scene} initialView={atlasEntry.view} initialNode={atlasEntry.node} initialCityLocation={atlasEntry.location} initialStreetId={atlasEntry.streetId} onClose={() => setOverlay(null)} onGoRiver={() => { setOverlay(null); setActiveSection('today'); changeScene('river') }} onGoCounty={() => { setOverlay(null); setActiveSection('today'); changeScene('county') }} onGoStudy={() => { setOverlay(null); setActiveSection('today'); changeScene('study') }} onReturnStreet={stationId => openLifeDestination('street', stationId)} onReturnHome={() => openLifeDestination('home')} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger') }} onOpenForeman={() => openPerson('foreman')} onOpenBanquet={() => setOverlay('banquet')} onOpenPerson={openPerson} onOpenPlace={openPlace} onOpenLocation={id => { recordPlace(id); setLocationScene(id); setAtlasEntry({ view: 'map', location: 'county', node: id }); setOverlay('location') }} />}
-        {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 旧欠证据')); setOverlay('evidence') }} onOpenPerson={openPerson} onOpenPlan={openPlan} onOpenPlace={openPlace} onLocationChange={setLocationScene} /> : <LocationScene key="location" initialLocation={locationScene} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 料账核对')); setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 情报来源')); setOverlay('intelligence') }} onOpenReview={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 上宪来文')); setOverlay('review') }} onOpenPlace={openPlace} onLocationChange={setLocationScene} />)}
+        {overlay === 'atlas' && <AtlasDrawer key="atlas" state={state} period={period} scene={scene} initialView={atlasEntry.view} initialNode={atlasEntry.node} initialCityLocation={atlasEntry.location} initialStreetId={atlasEntry.streetId} onClose={() => setOverlay(null)} onGoRiver={() => { setOverlay(null); setActiveSection('today'); changeScene('river') }} onGoCounty={() => { setOverlay(null); setActiveSection('today'); changeScene('county') }} onGoStudy={() => { setOverlay(null); setActiveSection('today'); changeScene('study') }} onReturnStreet={stationId => openLifeDestination('street', stationId)} onReturnHome={() => openLifeDestination('home')} onOpenLedger={() => { setOverlay(null); setActiveSection('ledger') }} onOpenForeman={() => openPerson('foreman')} onOpenBanquet={() => setOverlay('banquet')} onOpenPerson={openPerson} onOpenPlace={openPlace} onOpenLocation={id => { recordPlace(id); setLocationScene(id); if (id === 'ferry') setLocationAnchor('boat'); else if (id === 'station') setLocationAnchor('register'); else if (id === 'town') setSettlementAnchor('market'); else setSettlementAnchor('ancestral'); setAtlasEntry({ view: 'map', location: 'county', node: id }); setOverlay('location') }} />}
+        {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} initialAnchor={settlementAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 旧欠证据')); setOverlay('evidence') }} onOpenPerson={id => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 人物卷')); openPerson(id) }} onOpenPlan={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 抢护委牌')); openPlan() }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setSettlementAnchor} /> : <LocationScene key="location" initialLocation={locationScene} initialAnchor={locationAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 料账核对')); setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 情报来源')); setOverlay('intelligence') }} onOpenReview={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 上宪来文')); setOverlay('review') }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setLocationAnchor} />)}
         {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => setOverlay('review')} onOpenEvidence={() => setOverlay('evidence')} onOpenEpilogue={() => setOverlay('epilogue')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} />}
+        {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={() => setOverlay('evidence')} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} initialExpanded={evidenceExpanded} onExpandedChange={setEvidenceExpanded} onClose={() => { setOverlay(null); setEvidenceFocus(null); setEvidenceExpanded(null) }} onOpenSource={openSource} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'banquet' && <BanquetModal key="banquet" period={period} onClose={() => setOverlay(null)} onChoose={handleBanquet} />}
-        {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} />}
+        {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'review' && <OfficialReview key="review" state={state} onClose={() => setOverlay(null)} onAction={handleOfficial} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'world' && currentEvent && <WorldEventCard key={`world-${currentEvent.id}`} event={currentEvent} onChoose={chooseEventOption} onLater={() => { narrator.dismiss(); setOverlay(null) }} currentDay={state.day} onLocateDay={locateWorldDay} generated={Boolean(generatedEvent && currentEvent.id === generatedEvent.id)} optionNotes={generatedNotes} />}
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}

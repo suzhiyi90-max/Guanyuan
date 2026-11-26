@@ -92,13 +92,14 @@ async function enterLocation(location) {
     await page.locator('.location-switch button:has-text("驿铺")').click()
     await page.locator('.location-scene[data-location="station"]').waitFor({ state: 'visible' })
   }
-  if (location === 'town') {
+  if (location === 'town' || location === 'manor') {
     await page.locator('.location-foot .outline-button').click()
     await page.locator('.scene-atlas-button').click()
-    await page.locator('[data-node-id="town"]').click()
-    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入青石镇场景样张' }).waitFor({ state: 'visible' })
-    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: '进入青石镇场景样张' }).click()
-    await page.locator('.location-scene[data-location="town"]').waitFor({ state: 'visible' })
+    await page.locator(`[data-node-id="${location}"]`).click()
+    const action = location === 'town' ? '进入青石镇场景样张' : '进入桑家庄场景样张'
+    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: action }).waitFor({ state: 'visible' })
+    await page.locator('.atlas-node-inspector .primary-button').filter({ hasText: action }).click()
+    await page.locator(`.location-scene[data-location="${location}"]`).waitFor({ state: 'visible' })
   }
 }
 
@@ -323,11 +324,52 @@ try {
       check(`FE-198 ${target} ${width}px 回跳恢复原地点尺度与锚点焦点`, await page.locator(`.location-scene[data-location="${location}"]`).getAttribute('data-location') === location)
     }
   }
-  check('FE-195/FE-196/FE-197/FE-198 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const target of ['person', 'plan']) {
+      const anchor = target === 'person' ? 'ancestral' : 'soil'
+      await enterLocation('manor')
+      if (target === 'plan') {
+        await page.locator('[data-settlement-anchor="soil"]').click()
+        await page.locator('.location-inspector-title h3').filter({ hasText: '堤边土源' }).waitFor({ state: 'visible' })
+      }
+      const action = target === 'person' ? '回桑鹤龄人物卷' : '回抢护委牌'
+      await page.locator('.location-inspector .primary-button').filter({ hasText: action }).click()
+      const dialogSelector = target === 'person' ? '.person-drawer' : '.plan-drawer'
+      await page.locator(dialogSelector).waitFor({ state: 'visible' })
+      await waitForStable(dialogSelector)
+      const state = await inspectOverlayReturn('.drawer-return-slip', dialogSelector)
+      check(`FE-199 ${target} ${width}px 回跳入口按断点分工`, state.mobile
+        ? state.display !== 'none' && state.globalDisplay === 'none'
+        : state.display === 'none' && state.globalDisplay !== 'none', JSON.stringify(state))
+      check(`FE-199 ${target} ${width}px 保留地点来源语义`, Boolean(state.label?.includes('桑家庄')), state.label ?? '')
+      check(`FE-199 ${target} ${width}px 页面无横向溢出`, !state.horizontalOverflow)
+      await page.screenshot({ path: `${out}/FE199-${target}-${width}.png` })
+      if (state.mobile) {
+        check(`FE-199 ${target} 390px 来源纸签完整落在模态与视口内`, state.insideDialog && state.insideViewport)
+        check(`FE-199 ${target} 390px 来源纸签文字不被裁切`, state.textFits)
+        await last('.drawer-return-slip').focus()
+        check(`FE-199 ${target} 390px 来源纸签位于模态焦点圈内`, await page.evaluate(selector => {
+          const dialogs = document.querySelectorAll(selector)
+          return Boolean(dialogs[dialogs.length - 1]?.contains(document.activeElement))
+        }, dialogSelector))
+        await page.keyboard.press('Enter')
+      } else {
+        await page.locator('.return-chip').click()
+      }
+      await page.locator('.location-scene[data-location="manor"]').waitFor({ state: 'visible' })
+      await page.waitForFunction(expected => {
+        const active = document.activeElement
+        return Boolean(active?.matches(`[data-settlement-anchor="${expected}"][aria-pressed="true"]`))
+      }, anchor)
+      check(`FE-199 ${target} ${width}px 回跳恢复原地点与非默认锚点焦点`, await page.locator(`[data-settlement-anchor="${anchor}"]`).getAttribute('aria-pressed') === 'true')
+    }
+  }
+  check('FE-195/FE-196/FE-197/FE-198/FE-199 无运行时错误', runtimeErrors.length === 0, runtimeErrors.join(' | '))
 } finally {
   await browser.close()
 }
 
 const failed = results.filter(result => !result.ok)
-console.log(`FE-195/FE-196/FE-197/FE-198 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
+console.log(`FE-195/FE-196/FE-197/FE-198/FE-199 mobile return contract: ${results.length - failed.length}/${results.length} passed`)
 if (failed.length) process.exitCode = 1

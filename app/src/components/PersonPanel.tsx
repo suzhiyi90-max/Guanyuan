@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Archive, ArrowRight, BookOpen, Check, Coins, Link2, LockKeyhole, ScrollText } from 'lucide-react'
 import { DrawerFrame } from './Overlays'
+import { FolioSlip } from './FolioSlip'
 import { Portrait } from './Portrait'
 import { RadarChart } from './RadarChart'
 import { GrowthPreview } from './GrowthPreview'
@@ -19,7 +20,7 @@ const folios: Array<{ id: PersonFolio; label: string }> = [
   { id: 'history', label: '行状' },
 ]
 
-export function PersonPanel({ person, state, onClose, onAsk, archivePage, onArchivePage, onOpenPerson, onOpenEvidence, onOpenIntel, onGoScene }: {
+export function PersonPanel({ person, state, onClose, onAsk, archivePage, onArchivePage, onOpenPerson, onOpenEvidence, onOpenIntel, onGoScene, returnContext, onReturnContext }: {
   person: Person, state: GameState, onClose: () => void, onAsk: () => void,
   // FE-164/165 additive 可选参：全貌档案模式（C-162）。不传时行为与旧版完全一致。
   archivePage?: ArchivePage | null,
@@ -28,6 +29,8 @@ export function PersonPanel({ person, state, onClose, onAsk, archivePage, onArch
   onOpenEvidence?: (ref: string) => void,
   onOpenIntel?: () => void,
   onGoScene?: (scene: SceneId) => void,
+  returnContext?: { label: string; detail: string } | null,
+  onReturnContext?: () => void,
 }) {
   const [folio, setFolio] = useState<PersonFolio>('profile')
   const [innerArchive, setInnerArchive] = useState<ArchivePage | null>(null)
@@ -64,7 +67,7 @@ export function PersonPanel({ person, state, onClose, onAsk, archivePage, onArch
   }
 
   return (
-    <DrawerFrame title={`${person.name} · ${person.role}`} eyebrow={person.rank} onClose={onClose} className="person-drawer">
+    <DrawerFrame title={`${person.name} · ${person.role}`} eyebrow={person.rank} onClose={onClose} className="person-drawer" headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <div className="drawer-scroll">
         <NameCard person={person} state={state} />
         <div className="panel-hero">

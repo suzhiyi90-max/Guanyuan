@@ -31,7 +31,7 @@ export function DrawerFrame({ children, title, eyebrow, onClose, className = '',
   )
 }
 
-export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: () => void, onConfirm: (plan: { leader: string, leaderName: string, material: number, labor: number, supervisor: string, detail: string, guarantee: boolean }) => void, canPlan: boolean, state: GameState }) {
+export function PlanDrawer({ onClose, onConfirm, canPlan, state, returnContext, onReturnContext }: { onClose: () => void, onConfirm: (plan: { leader: string, leaderName: string, material: number, labor: number, supervisor: string, detail: string, guarantee: boolean }) => void, canPlan: boolean, state: GameState, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [leader, setLeader] = useState('foreman')
   const [material, setMaterial] = useState(8)
   const [labor, setLabor] = useState(30)
@@ -41,7 +41,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
   const valid = guarantee && material >= 8 && labor >= 30 && leader === 'foreman'
   const leaderName = leader === 'foreman' ? '赵九河' : leader === 'xiancheng' ? '林绍棠' : '顾逢源'
   return (
-    <DrawerFrame title="东堤抢护 · 委托预览" eyebrow="先抢后报 / 三日内补详" onClose={onClose} className="plan-drawer">
+    <DrawerFrame title="东堤抢护 · 委托预览" eyebrow="先抢后报 / 三日内补详" onClose={onClose} className="plan-drawer" headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <div className="drawer-scroll">
         <div className="plan-premise"><span className="seal-mini">抢</span><p>旧闸下游四十步。先稳住渗点，不承诺十日拆修。</p><span className="status-tag">可领办</span></div>
         <div className="rb-inline-row"><span>界面 · 投影 / 三层查验只映既有表单</span><RuleChip clause="power-tier" compact label="依 6.7.1" /></div>
