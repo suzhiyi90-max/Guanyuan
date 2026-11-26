@@ -49,6 +49,18 @@ on:
       - work/fe176-cross-source-return-audit
       - work/fe177-evidence-board-return-audit
       - work/fe177-return-race-fix
+      - work/fe207-official-action-states
+      - work/w5-runtime-semantic-invariants
+      - work/w6-world-aggregate-application-ports
+      - work/w6-player-boundary-composition
+      - work/w6-local-owner-identity
+      - work/w6-i3a-shared-command-processor
+      - work/w6-i3b-indexeddb-durable-runtime
+      - work/w6-i3c-genesis-binding-recovery
+      - work/w6-h-owner-person-principal
+      - work/w6-hc-owner-player-boundary-composition
+      - work/w6-hi-owner-player-runtime-startup
+      - work/w6-hj-test-fixture-isolation
   pull_request:
     branches:
       - work/w5-e2a-portable-import-core
@@ -62,6 +74,7 @@ on:
       - work/fe176-cross-source-return-audit
       - work/fe177-evidence-board-return-audit
       - work/fe177-return-race-fix
+      - work/fe207-official-action-states
       - feat/g1-engine
       - work/w1-a-person-core
       - work/w1-b-identity-office-auth
@@ -110,6 +123,17 @@ on:
       - work/w5-d2-runtime-save-package-orchestration
       - work/w5-d3-runtime-startup-restore
       - work/w5-d3b-app-startup-lifecycle
+      - work/w5-runtime-semantic-invariants
+      - work/w6-world-aggregate-application-ports
+      - work/w6-player-boundary-composition
+      - work/w6-local-owner-identity
+      - work/w6-i3a-shared-command-processor
+      - work/w6-i3b-indexeddb-durable-runtime
+      - work/w6-i3c-genesis-binding-recovery
+      - work/w6-h-owner-person-principal
+      - work/w6-hc-owner-player-boundary-composition
+      - work/w6-hi-owner-player-runtime-startup
+      - work/w6-hj-test-fixture-isolation
   workflow_dispatch:
 
 permissions:
@@ -142,6 +166,30 @@ jobs:
         run: npm run test:rank-card
       - name: Domain contract tests
         run: npm run test:domain
+      - name: World bootstrap and randomized population contracts
+        run: npm run test:world-bootstrap
+      - name: Replay-backed world command/query adapter contracts
+        run: npm run test:world-adapter
+      - name: World application initialization and resumable population contracts
+        run: npm run test:world-initialize
+      - name: Deterministic world simulation scheduler contracts
+        run: npm run test:world-scheduler
+      - name: Player command authorization gate contracts
+        run: npm run test:world-authorization-gate
+      - name: Authenticated player boundary isolation contracts
+        run: npm run test:world-player-boundary
+      - name: Local development owner identity contracts
+        run: npm run test:local-owner-identity --if-present
+      - name: Owner to player Person principal binding contracts
+        run: npm run test:owner-person-principal
+      - name: Owner player boundary composition contracts
+        run: npm run test:owner-player-boundary-composition
+      - name: Owner player runtime startup contracts
+        run: npm run test:owner-player-runtime-startup
+      - name: World event registry and aggregate reducer contracts
+        run: npm run test:world-event
+      - name: Replay-backed world projector contracts
+        run: npm run test:world-projector
       - name: Identity and authorization contract tests
         run: npm run test:domain:identity
       - name: Authorization principal death gate contracts
