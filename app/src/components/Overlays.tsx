@@ -118,7 +118,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state, returnContext, 
 
 export type IntelligenceFilter = '已核实' | '听说' | '推测' | '存疑'
 
-export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange, returnContext, onReturnContext }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange, returnContext, onReturnContext, initialFocusSelector, onInitialFocusHandled }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void, initialFocusSelector?: string, onInitialFocusHandled?: () => void }) {
   // FE-176：筛选由 App 经 returnSpot 捕获/恢复，重挂不再重置默认档；首焦点落当前筛选项。
   const [filter, setFilter] = useState<IntelligenceFilter>(initialFilter ?? '存疑')
   const claims = people.filter(p => asked.includes(p.id))
@@ -139,6 +139,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins.forEach((pin, index) => { pin.tabIndex = index === 0 ? 0 : -1 })
   }
   useEffect(() => { dockPins(recordsRef.current) }, [filter, clues.length, asked.length])
+  useEffect(() => { if (initialFocusSelector) onInitialFocusHandled?.() }, [])
   const handlePinKeys = (event: ReactKeyboardEvent) => {
     const pins = Array.from(recordsRef.current?.querySelectorAll<HTMLButtonElement>('.clue-source') ?? [])
     if (pins.length < 2) return
@@ -152,7 +153,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins[next].focus()
   }
   return (
-    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector='.knowledge-legend button[aria-pressed="true"]' headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
+    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector={initialFocusSelector ?? '.knowledge-legend button[aria-pressed="true"]'} headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <span className="focus-anchor" data-focus-id="intel-drawer" aria-hidden="true" />
       <span className="intel-base-note">台账底纸 · 待补专图（暂借素纸）</span>
       <div className="drawer-scroll">

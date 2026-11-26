@@ -117,6 +117,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const [evidenceExpanded, setEvidenceExpanded] = useState<string | null>(null)
   // FE-176：情报筛选 lifted 到 App，跨来源回查经 returnSpot 捕获/恢复，抽屉重挂不丢档。
   const [intelFilter, setIntelFilter] = useState<IntelligenceFilter>('存疑')
+  const [intelInitialFocus, setIntelInitialFocus] = useState<string | null>(null)
   // FE-090：回跳落位后短暂留一枚「已归位」纸角，只说明看见了，不改任何状态。
   const [arrivedSpot, setArrivedSpot] = useState<string | null>(null)
   const arrivedTimer = useRef<number | null>(null)
@@ -471,7 +472,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const backToReviewOrigin = () => {
     const origin = lastReviewOrigin()
     if (origin === 'ledger') { setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three'); holdReturnFocus(['.ledger-section .last-review-chip'], true) }
-    else if (origin === 'intel') { setOverlay('intelligence'); focusOn('intel-drawer'); holdReturnFocus(['.intelligence-drawer .last-review-chip'], true) }
+    else if (origin === 'intel') { setIntelInitialFocus('.intel-review-row .last-review-chip'); setOverlay('intelligence'); holdReturnFocus(['.intelligence-drawer .last-review-chip'], true) }
     else if (origin === 'epilogue') { setOverlay('epilogue'); holdReturnFocus(['.career-record .last-review-chip'], true) }
     else { setOverlay(null); setActiveSection('today') }
     if (origin) {
@@ -629,32 +630,36 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   // 挂载持位不重跑；故回跳本身驱动焦点归位（取进入实例），落点收敛即停，不拽后续巡览。
   const holdReturnFocus = (selectors: string[], force = false) => {
     const start = performance.now()
-    const dialogs = document.querySelectorAll<HTMLElement>('.overlay-backdrop [role="dialog"]')
-    const originDialog = document.activeElement?.closest<HTMLElement>('[role="dialog"]') ?? dialogs[dialogs.length - 1]
     let settled: number | null = null
+    let targetPriority = -1
     const step = () => {
-      if (originDialog?.isConnected) {
-        if (performance.now() - start < 2500) requestAnimationFrame(step)
-        return
-      }
       let target: HTMLElement | undefined
-      for (const sel of selectors) {
-        const all = document.querySelectorAll<HTMLElement>(sel)
-        if (all.length) { target = all[all.length - 1]; break }
+      for (let selectorIndex = 0; selectorIndex < selectors.length; selectorIndex += 1) {
+        const all = document.querySelectorAll<HTMLElement>(selectors[selectorIndex])
+        for (let index = all.length - 1; index >= 0; index -= 1) {
+          const candidate = all[index]
+          if (candidate.getClientRects().length > 0 && !candidate.hasAttribute('disabled')) { target = candidate; break }
+        }
+        if (target) { targetPriority = selectorIndex; break }
       }
       if (target) {
         const dialog = target.closest('[role="dialog"]')
+        const overlayVisible = !dialog && Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')).some(item => item.getClientRects().length > 0 && getComputedStyle(item).visibility !== 'hidden' && getComputedStyle(item).display !== 'none')
+        if (overlayVisible) {
+          if (performance.now() - start < 8000) requestAnimationFrame(step)
+          return
+        }
         if (document.activeElement === target) {
           if (settled === null) settled = performance.now()
-          if (!originDialog?.isConnected && performance.now() - settled > 150) return
+          if (targetPriority === 0 && performance.now() - settled > 150) return
         } else if (dialog && dialog.contains(document.activeElement) && !force) {
-          return // 用户已在板内巡览，不拽回
+          return
         } else {
           target.focus({ preventScroll: true })
           settled = null
         }
       }
-      if (performance.now() - start < 2500) requestAnimationFrame(step)
+      if (performance.now() - start < 8000) requestAnimationFrame(step)
     }
     requestAnimationFrame(step)
   }
@@ -1035,7 +1040,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'location' && (locationScene === 'town' || locationScene === 'manor' ? <SettlementScene key="settlement" initialLocation={locationScene} initialAnchor={settlementAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenEvidence={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 旧欠证据')); setOverlay('evidence') }} onOpenPerson={id => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 人物卷')); openPerson(id) }} onOpenPlan={() => { setReturnSpot(captureSpot(locationScene === 'town' ? '青石镇' : '桑家庄', '地点查验 · 抢护委牌')); openPlan() }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setSettlementAnchor} /> : <LocationScene key="location" initialLocation={locationScene} initialAnchor={locationAnchor} state={state} period={period} onClose={() => setOverlay(null)} onReturnAtlas={node => { setAtlasEntry({ view: 'map', location: 'county', node }); setOverlay('atlas') }} onOpenLedger={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 料账核对')); setOverlay(null); setActiveSection('ledger') }} onOpenIntelligence={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 情报来源')); setOverlay('intelligence') }} onOpenReview={() => { setReturnSpot(captureSpot(locationScene === 'ferry' ? '河湾渡口' : '北驿铺', '地点查验 · 上宪来文')); setOverlay('review') }} onOpenPlace={openPlace} onLocationChange={setLocationScene} onAnchorChange={setLocationAnchor} />)}
         {overlay === 'document' && <DocumentWorkspace key="document" mode={docMode} onModeChange={setDocMode} selected={selectedCompare} onToggle={id => toggleSelection(id, 'document')} onRemember={handleRememberDoc} remembered={docRemembered} onClose={() => { setDocFocusHint(null); setOverlay(null) }} state={state} onOpenReview={() => openDocumentRoute('review', '上宪来文')} onOpenEvidence={() => openDocumentRoute('evidence', '证据并置')} onOpenEpilogue={() => openDocumentRoute('epilogue', '考语与行状')} onOpenBrief={openBrief} focusHint={docFocusHint} reviewOrigin={currentOrigin ?? undefined} onBackToOrigin={backToReviewOrigin} onOpenFolio={openFolio} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'plan' && <PlanDrawer key="plan" onClose={() => setOverlay(null)} onConfirm={handleConfirmPlan} canPlan={!taskStarted} state={state} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={openEvidenceFromIntelligence} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'intelligence' && <IntelligenceDrawer key="intel" clues={state.clues} asked={state.asked} onClose={() => setOverlay(null)} onOpenSource={openSource} onOpenEvidence={openEvidenceFromIntelligence} state={state} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'intel')} onOpenRumor={openRumorTarget} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} initialFilter={intelFilter} initialFocusSelector={intelInitialFocus ?? undefined} onInitialFocusHandled={() => setIntelInitialFocus(null)} onFilterChange={setIntelFilter} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'evidence' && <EvidenceBoard key="evidence" state={state} initialRef={evidenceFocus} initialExpanded={evidenceExpanded} onExpandedChange={setEvidenceExpanded} onClose={() => { setOverlay(null); setEvidenceFocus(null); setEvidenceExpanded(null) }} onOpenSource={openSource} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'banquet' && <BanquetModal key="banquet" period={period} onClose={() => setOverlay(null)} onChoose={handleBanquet} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'person' && <PersonPanel key="person" person={selectedPerson} state={state} onClose={() => setOverlay(null)} onAsk={handleAsk} archivePage={personArchive} onArchivePage={setPersonArchive} onOpenPerson={id => { setSelectedPersonId(id); setPersonArchive('home') }} onOpenEvidence={ref => { setEvidenceFocus(ref); setEvidenceExpanded(ref); setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 历史与公文 · ${ref}`)); setOverlay('evidence'); focusOn('evidence-chain') }} onOpenIntel={() => { setReturnSpot(captureSpot('人物档案', `${selectedPerson.name} · 全貌档案`)); setOverlay('intelligence'); focusOn('intel-drawer') }} onGoScene={scene => { setOverlay(null); setActiveSection('today'); changeScene(scene) }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
