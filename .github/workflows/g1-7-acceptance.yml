@@ -49,6 +49,7 @@ on:
       - work/fe176-cross-source-return-audit
       - work/fe177-evidence-board-return-audit
       - work/fe177-return-race-fix
+      - work/w5-runtime-semantic-invariants
   pull_request:
     branches:
       - work/w5-e2a-portable-import-core
