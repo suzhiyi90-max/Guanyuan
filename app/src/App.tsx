@@ -89,7 +89,7 @@ const overlayLabels: Partial<Record<NonNullable<OverlayId>, string>> = {
   location: '地点纸', power: '权界纸', rule: '则例册', causality: '因果纸', debt: '人情簿', brief: '拟稿', goal: '志向纸', profile: '自我履历',
 }
 const sectionLabels: Record<SectionId, string> = { today: '今日案头', cases: '案卷', affairs: '事务盘', people: '人情', ledger: '账房', life: '生活' }
-type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; parent?: ReturnSpot | null }
+type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; debtFocusId?: string; focusSelector?: string; parent?: ReturnSpot | null }
 
 export default function App() {
   const game = useGuanyuanGame()
@@ -502,13 +502,28 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     setReturnSpot(captureSpot('章末四页', '因果纸 · 得失与回查'))
     setOverlay('causality')
   }
-  const openDebt = () => { setDebtFocusId(null); setOverlay('debt') }
+  const openGoal = (focusSelector = '.goal-seal') => {
+    const label = activeSection === 'today' ? sceneName : sectionLabels[activeSection]
+    const spot = { ...captureSpot(label, '志向纸 · 改写'), focusSelector }
+    setReturnSpot(overlay ? { ...spot, parent: returnSpot } : spot)
+    setOverlay('goal')
+  }
+  const openDebt = () => {
+    setDebtFocusId(null)
+    setReturnSpot(captureSpot('人情', '名册 · 债与把柄'))
+    setOverlay('debt')
+  }
   const openBrief = () => {
     setReturnSpot(overlay ? { ...captureSpot(overlayLabels[overlay] ?? sectionLabels[activeSection], '文书三体 · 拟稿'), parent: returnSpot } : null)
     setOverlay('brief')
   }
   // FE-064：从人情谱点开同一人的名目，只定位纸片，不改债务与接触。
-  const openDebtFor = (id: string) => { setDebtFocusId(id); setOverlay('debt') }
+  const openDebtFor = (id: string) => {
+    const person = people.find(item => item.id === id)
+    setDebtFocusId(id)
+    setReturnSpot(captureSpot('人情谱', `${person?.name ?? '人物'} · 名目`))
+    setOverlay('debt')
+  }
   const locatePeopleNetwork = (id?: string) => {
     setOverlay(null)
     setActiveSection('people')
@@ -582,8 +597,14 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   // 挂载持位不重跑；故回跳本身驱动焦点归位（取进入实例），落点收敛即停，不拽后续巡览。
   const holdReturnFocus = (selectors: string[], force = false) => {
     const start = performance.now()
+    const dialogs = document.querySelectorAll<HTMLElement>('.overlay-backdrop [role="dialog"]')
+    const originDialog = document.activeElement?.closest<HTMLElement>('[role="dialog"]') ?? dialogs[dialogs.length - 1]
     let settled: number | null = null
     const step = () => {
+      if (originDialog?.isConnected) {
+        if (performance.now() - start < 2500) requestAnimationFrame(step)
+        return
+      }
       let target: HTMLElement | undefined
       for (const sel of selectors) {
         const all = document.querySelectorAll<HTMLElement>(sel)
@@ -593,7 +614,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         const dialog = target.closest('[role="dialog"]')
         if (document.activeElement === target) {
           if (settled === null) settled = performance.now()
-          if (performance.now() - settled > 150) return
+          if (!originDialog?.isConnected && performance.now() - settled > 150) return
         } else if (dialog && dialog.contains(document.activeElement) && !force) {
           return // 用户已在板内巡览，不拽回
         } else {
@@ -619,6 +640,16 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     } else if (spot.overlay === 'evidence') {
       holdReturnFocus(evidenceFocus ? [`.evidence-board [data-chain-id="${evidenceFocus}"] .chain-card`, '.evidence-board .evidence-head button[aria-label="收起并置"]'] : ['.evidence-board .evidence-head button[aria-label="收起并置"]'])
       restoreScrollTo(spot.scrollTop, '.evidence-board .evidence-scroll', 300)
+    } else if (spot.overlay === 'debt') {
+      if (spot.debtFocusId) setDebtFocusId(spot.debtFocusId)
+      holdReturnFocus(spot.debtFocusId ? [`.debt-entry[data-person-id="${spot.debtFocusId}"] footer button`] : ['.debt-head .icon-button'], true)
+      restoreScrollTo(spot.scrollTop, '.debt-body', 300)
+    } else if (spot.overlay === 'goal') {
+      holdReturnFocus(['.prologue-return-slip'], true)
+      restoreScrollTo(spot.scrollTop, '.prologue-paper', 300)
+    } else if (!spot.overlay && spot.section === 'people') {
+      holdReturnFocus(['.network-node[aria-pressed="true"]', '.people-view-tabs button[aria-selected="true"]', '.people-debt-button'], true)
+      restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'person') {
       holdReturnFocus(['.archive-title', '.person-drawer .archive-entry'], true)
       restoreScrollTo(spot.scrollTop)
@@ -642,6 +673,9 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'atlas') {
       holdReturnFocus(['.atlas-drawer .atlas-view-tabs button[aria-selected="true"]', '.atlas-drawer .atlas-head .icon-button'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.focusSelector) {
+      holdReturnFocus([spot.focusSelector], true)
       restoreScrollTo(spot.scrollTop)
     } else {
       restoreScrollTo(spot.scrollTop)
@@ -687,7 +721,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     else if (label.includes('请帖')) setOverlay('banquet')
     else if (label.includes('渗水')) handleProbe()
     else if (label.includes('堡夫棚')) openPerson('foreman')
-    else if (label.includes('志向印')) setOverlay('goal')
+    else if (label.includes('志向印')) openGoal('.scene-hotspot[data-sound="goal:open"]')
     else if (label.includes('灯下旧册')) handleAudit()
   }
 
@@ -874,7 +908,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       <ReadingRibbon watch={`${activeSection}|${overlay ?? ''}|${docMode}`} />
       <PeriodLight period={period} />
       <nav className="main-nav" aria-label="主要导航" data-focus-id="main-nav">
-        <button className="nav-brand" onClick={() => setOverlay('goal')} aria-label="查看志向"><span>观</span><small>远</small></button>
+        <button className="nav-brand" onClick={() => openGoal('.nav-brand')} aria-label="查看志向"><span>观</span><small>远</small></button>
         <div className="nav-items">{navItems.map(item => <button key={item.id} className={activeNav === item.id ? 'active' : ''} onClick={() => navigate(item.id)} aria-current={activeNav === item.id ? 'page' : undefined}>{activeNav === item.id && <motion.span className="nav-active-ink" layoutId="nav-active-ink" transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 36 }} aria-hidden="true" />}<item.icon size={20} strokeWidth={1.6} /><span>{item.label}</span>{item.id === 'cases' && <i className="nav-notice" />}{item.id === 'affairs' && taskStarted && <i className="nav-notice is-live" />}{item.id === 'people' && state.asked.length > 0 && <em>{state.asked.length}</em>}</button>)}</div>
         <button className="nav-intel" onClick={() => { setOverlay('intelligence'); focusOn('intel-drawer') }} aria-label="打开情报台账"><BookMarked size={20} /><span>情报</span>{state.clues.length > 0 && <em>{state.clues.length}</em>}</button>
         <button className="nav-profile" onClick={() => { setReturnSpot(null); setOverlay('profile') }} aria-label="打开自我履历"><UserRound size={20} strokeWidth={1.6} /><span>自</span></button>
@@ -885,7 +919,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
           <div className="date-block" aria-live="polite"><AnimatePresence mode="wait" initial={false}><motion.span key={state.day} initial={{ opacity: 0, y: reduceMotion ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }} transition={{ duration: reduceMotion ? 0 : .18 }}>第{dayNames[state.day - 1]}日</motion.span></AnimatePresence><small>永济县 · 架空</small></div>
           <div className="period-track" data-focus-id="period-track" aria-label={`当前时段：${period}`}>{periods.map((item, index) => <div key={item} className={`${index === state.periodIndex ? 'active' : ''} ${index < state.periodIndex ? 'passed' : ''}`}><span><b>{item}</b>{index === state.periodIndex && <motion.i className="period-active-ink" layoutId="period-active-ink" transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }} aria-hidden="true" />}</span><i />{index === state.periodIndex && <small>当前时段</small>}</div>)}</div>
           <div className="flood-deadline"><Waves size={17} /><div><span>汛期</span><small>洪峰第 9 日</small></div><b><AnimatedNumber value={Math.max(0, 9 - state.day)} /><small>日</small></b></div>
-          <div className="hud-actions"><button onClick={() => setActiveSection('life')}><span>私囊</span><b><AnimatedNumber value={state.privateFunds} /><small>两</small></b></button><button className="rule-seal" onClick={() => openRule()} title="则例册 · 为什么不能" aria-label="打开则例册"><span>例</span><small>则</small></button><button className="power-seal" onClick={() => { setOverlay('power'); focusOn('power-folio') }} title="权界纸 · 能 / 可 / 该" aria-label="打开权界纸"><span>权</span><small>界</small></button><button className="goal-seal" onClick={() => setOverlay('goal')} title={currentGoal?.statement ?? '尚未立志'}>{currentGoal?.seal ?? '志'}</button><ReadPrefs /><PaperTexture /></div>
+          <div className="hud-actions"><button onClick={() => setActiveSection('life')}><span>私囊</span><b><AnimatedNumber value={state.privateFunds} /><small>两</small></b></button><button className="rule-seal" onClick={() => openRule()} title="则例册 · 为什么不能" aria-label="打开则例册"><span>例</span><small>则</small></button><button className="power-seal" onClick={() => { setOverlay('power'); focusOn('power-folio') }} title="权界纸 · 能 / 可 / 该" aria-label="打开权界纸"><span>权</span><small>界</small></button><button className="goal-seal" onClick={() => openGoal('.goal-seal')} title={currentGoal?.statement ?? '尚未立志'}>{currentGoal?.seal ?? '志'}</button><ReadPrefs /><PaperTexture /></div>
         </header>
 
         <div className={`workspace ${activeSection !== 'today' ? 'paper-workspace' : ''}`}>
@@ -920,7 +954,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
               {scene === 'study' && <>
                 <button className="scene-hotspot hotspot-document" data-sound="audit" onClick={handleAudit}><span className="hotspot-icon"><FileSearch size={18} /></span><span className="hotspot-label"><b>灯下旧册</b><small>{audited ? '借领状已取得' : '细查三百两 · 1 时段'}</small></span><i /></button>
-                <button className="scene-hotspot hotspot-books" data-sound="goal:open" onClick={() => setOverlay('goal')}><span className="hotspot-icon"><BookMarked size={18} /></span><span className="hotspot-label"><b>志向印</b><small>{currentGoal ? `${currentGoal.title} · 可改写` : '尚未立志'}</small></span><i /></button>
+                <button className="scene-hotspot hotspot-books" data-sound="goal:open" onClick={() => openGoal('.scene-hotspot[data-sound="goal:open"]')}><span className="hotspot-icon"><BookMarked size={18} /></span><span className="hotspot-label"><b>志向印</b><small>{currentGoal ? `${currentGoal.title} · 可改写` : '尚未立志'}</small></span><i /></button>
                 <button className="scene-hotspot hotspot-invitation" data-sound="banquet:open" onClick={() => setOverlay('banquet')}><span className="hotspot-icon"><MoonStar size={18} /></span><span className="hotspot-label"><b>案角请帖</b><small>接风宴 · 今夜取舍</small></span><i /></button>
                 <button className="scene-exit exit-left" data-sound="step" onClick={() => changeScene('county')}><ArrowLeft size={17} /><span>回签押房</span></button>
               </>}
@@ -962,13 +996,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerHandlers} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={() => { setReturnSpot({ ...captureSpot('拟稿', '抢护委牌'), parent: returnSpot }); openPlan() }} onOpenReview={() => { setReturnSpot({ ...captureSpot('拟稿', '上宪来文'), parent: returnSpot }); setOverlay('review') }} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'debt' && <DebtLedger key="debt" state={state} onClose={() => setOverlay(null)} onOpenPerson={id => openPerson(id)} focusPersonId={debtFocusId ?? undefined} onBackToNetwork={id => locatePeopleNetwork(id)} />}
+        {overlay === 'debt' && <DebtLedger key="debt" state={state} onClose={() => { setOverlay(null); setReturnSpot(null) }} onOpenPerson={id => { const person = people.find(item => item.id === id); setDebtFocusId(id); setReturnSpot({ ...captureSpot('人情簿', `${person?.name ?? '人物'} · 名目`), debtFocusId: id, parent: returnSpot }); openPerson(id) }} focusPersonId={debtFocusId ?? undefined} onBackToNetwork={id => { locatePeopleNetwork(id); setReturnSpot(null) }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'profile' && <ProfileFolio key="profile" state={state} onClose={() => setOverlay(null)} onOpenPower={() => { setReturnSpot(captureSpot('自我履历', '权界纸')); setOverlay('power'); focusOn('power-folio') }} onOpenLedger={() => { setReturnSpot(captureSpot('自我履历', '账房 · 三数')); setOverlay(null); setActiveSection('ledger'); focusOn('ledger-three') }} onOpenGift={() => { setReturnSpot(captureSpot('自我履历', '生活 · 礼簿')); openLifeDestination('gift'); focusOn('gift-sheet') }} onOpenCitation={() => { setReturnSpot(captureSpot('自我履历', '章末 · 考语')); setOverlay('epilogue') }} onOpenEpilogue={() => { setReturnSpot(captureSpot('自我履历', '章末 · 实迹')); setOverlay('epilogue') }} onOpenIntel={() => { setReturnSpot(captureSpot('自我履历', '情报台账')); setOverlay('intelligence'); focusOn('intel-drawer') }} onOpenPeople={() => { setReturnSpot(captureSpot('自我履历', '人情 · 名册')); setOverlay(null); setActiveSection('people') }} onOpenAffairs={() => { setReturnSpot(captureSpot('自我履历', '事务盘 · 十日时钟')); setOverlay(null); setActiveSection('affairs'); focusOn('world-clock') }} initialAnchor={profileAnchor} onAnchorChange={setProfileAnchor} />}
         {overlay === 'causality' && <CausalitySheet key="causality" state={state} onClose={() => setOverlay(null)} onOpen={handler => powerHandlers[handler]?.()} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'desk' && <DrawerFrame key="desk" title="今日案头" eyebrow="掌上案头 / 与桌面同源" onClose={() => setOverlay(null)} className="desk-drawer"><div className="drawer-scroll desk-sheet"><TodayAside {...todayAsideProps} idPrefix="desk" withDeskIndex /></div></DrawerFrame>}
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
-        {(!prologueDone || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setPrologueDone(true); setOverlay(null) }} onReset={prologueDone || game.restored ? () => { game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} />}
+        {(!prologueDone || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
       </AnimatePresence>
 
       <AnimatePresence>

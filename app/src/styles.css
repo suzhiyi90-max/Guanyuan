@@ -1163,6 +1163,10 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .ledger-chain-link { margin-top: 12px; width: 100%; justify-content: center; }
 .prologue-reset { display: block; margin: 14px auto 0; border: 0; background: transparent; color: var(--ink-3); font-size: 9px; text-decoration: underline; text-underline-offset: 4px; }
 .prologue-reset:hover { color: var(--cinnabar); }
+@media (max-width: 700px) {
+  .prologue .prologue-paper .prologue-return-slip { display: inline-flex; margin: 0 0 14px; min-height: 32px; }
+  .prologue-return-slip > small { display: none; }
+}
 .invitation-side { overflow: hidden; }
 .invitation-scene-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% center; filter: saturate(.7) brightness(.84); }
 .invitation-side-shade { position: absolute; inset: 0; background: linear-gradient(180deg, #1d2a25b0, #1d2a2566 45%, #1d2a25e0); }
@@ -3948,6 +3952,7 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .debt-head h2 { margin-top: 6px; font: 600 clamp(23px, 2.2vw, 30px)/1.35 var(--serif); letter-spacing: .07em; }
 .debt-head p { margin-top: 5px; font: 11.5px/1.8 var(--serif); color: var(--ink-2); }
 .debt-head-right { display: flex; align-items: center; gap: 12px; }
+.debt-head .debt-return-slip, .prologue-paper .prologue-return-slip { display: none; }
 .debt-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
 .debt-column { min-width: 0; padding: 16px 18px 18px; border-right: 1px dashed #c9b99f; background: #f8f2e6; }
 .debt-column:last-child { border-right: 0; }
@@ -3995,6 +4000,11 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
   .debt-folio { width: 100vw; height: 100dvh; max-height: none; border: 0; box-shadow: none; }
   .debt-folio::after { display: none; }
   .debt-head { padding: 15px 15px 12px; gap: 10px; }
+  .debt-head.has-return-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .debt-head.has-return-context > div:first-child { grid-column: 1; grid-row: 1; }
+  .debt-head.has-return-context .debt-head-right { grid-column: 2; grid-row: 1; }
+  .debt-head.has-return-context > .debt-return-slip { display: inline-flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; min-height: 32px; }
+  .debt-head.has-return-context .debt-return-slip > small { display: none; }
   .debt-head h2 { font-size: 22px; letter-spacing: .04em; }
   .debt-head p { font-size: 10.5px; }
   .debt-head-right .rb-chip { display: none; }
@@ -4962,7 +4972,7 @@ html[data-read-ink='dense'] .app-shell {
 /* ============================================================
    FE-080 跨屏回跳纸签
    ============================================================ */
-.return-chip { position: fixed; z-index: 70; left: 104px; bottom: 20px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 9px; border: 1px solid #cbb99c; border-left: 2px solid var(--cinnabar); background: #fbf5e7f2; box-shadow: 0 12px 26px -18px #2b2317; font: 9.5px var(--serif); letter-spacing: .04em; color: var(--ink-1); cursor: pointer; backdrop-filter: blur(3px); }
+.return-chip { position: fixed; z-index: 105; left: 104px; bottom: 20px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 9px; border: 1px solid #cbb99c; border-left: 2px solid var(--cinnabar); background: #fbf5e7f2; box-shadow: 0 12px 26px -18px #2b2317; font: 9.5px var(--serif); letter-spacing: .04em; color: var(--ink-1); cursor: pointer; backdrop-filter: blur(3px); }
 .return-chip > span { white-space: nowrap; }
 .return-chip > i { font-style: normal; font-size: 11px; color: #b3a48c; margin-left: 2px; padding: 0 1px; }
 .return-chip > i:hover { color: var(--cinnabar); }
