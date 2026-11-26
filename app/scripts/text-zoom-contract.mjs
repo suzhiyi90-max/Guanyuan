@@ -64,6 +64,10 @@ const featureSurfaces = [
   ['compare', '呈文对勘', '.document-sheet', '#document-panel[data-doc-mode="compare"]'],
   ['dossier', '卷宗', '.document-sheet', '.dossier-folio'],
   ['profile', '自我履历', '.profile-folio', '.profile-body'],
+  ['intelFilterDoubt', '情报台账 · 存疑', '.intelligence-drawer', '.intelligence-records:has-text("你亲手记下的疑点")'],
+  ['intelFilterVerified', '情报台账 · 已核实', '.intelligence-drawer', '.intelligence-records .fact-row'],
+  ['intelFilterHearsay', '情报台账 · 听说', '.intelligence-drawer', '.intelligence-records:has-text("转述与传闻")'],
+  ['intelFilterSpeculation', '情报台账 · 推测空态', '.intelligence-drawer', '.intelligence-records .empty-paper'],
   ['planCoordinator', '抢护委牌 · 协办查验', '.plan-drawer', '.plan-drawer .inline-warning'],
   ['planReady', '抢护委牌 · 可签押', '.plan-drawer', '.plan-ticket-status.ready'],
   ['planRisk', '抢护委牌 · 无会勘风险', '.plan-drawer', '.plan-entitlement .pw-risk-strip'],
@@ -127,6 +131,7 @@ page.setDefaultTimeout(8000)
 
 async function ready(selector) {
   await page.locator(selector).first().waitFor({ state: 'visible' })
+  if (selector?.startsWith('.signing-')) return
   await page.evaluate(async () => {
     await document.fonts.ready
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -188,6 +193,26 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
   const dynamicState = await page.evaluate(id => {
+    const intelFilters = {
+      intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
+      intelFilterVerified: { label: '已核实', heading: '公开事实' },
+      intelFilterHearsay: { label: '听说', heading: '转述与传闻' },
+      intelFilterSpeculation: { label: '推测', heading: '单独记下的推测' },
+    }
+    if (intelFilters[id]) {
+      const { label, heading } = intelFilters[id]
+      const selected = document.querySelector('.intelligence-drawer .knowledge-legend button[aria-pressed="true"]')
+      const records = document.querySelectorAll('.intelligence-drawer .intelligence-records')
+      const current = records[records.length - 1]
+      const stateOk = id === 'intelFilterVerified'
+        ? current?.querySelectorAll('.fact-row').length === 2
+        : id === 'intelFilterHearsay'
+          ? Boolean(current?.querySelector('.hearsay-card'))
+          : id === 'intelFilterSpeculation'
+            ? current?.querySelector('.empty-paper')?.textContent.includes('尚无单列为推测')
+            : current?.textContent.includes(heading)
+      return { ok: Boolean(selected?.textContent.includes(label) && current?.textContent.includes(heading) && stateOk), filter: label }
+    }
     if (id === 'plan') {
       const button = document.querySelector('.plan-drawer .plan-summary .primary-button')
       const ticket = document.querySelector('.plan-drawer .plan-ticket-status')
@@ -428,6 +453,18 @@ async function openSavePanel() {
 }
 
 async function openFeatureSurface(id) {
+  if (id.startsWith('intelFilter')) {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-intel').click()
+    const filter = { intelFilterDoubt: '存疑', intelFilterVerified: '已核实', intelFilterHearsay: '听说', intelFilterSpeculation: '推测' }[id]
+    const heading = { intelFilterDoubt: '你亲手记下的疑点', intelFilterVerified: '公开事实', intelFilterHearsay: '转述与传闻', intelFilterSpeculation: '单独记下的推测' }[id]
+    await page.locator('.knowledge-legend button').filter({ hasText: filter }).click()
+    await page.locator('.intelligence-records').filter({ hasText: heading }).waitFor({ state: 'visible' })
+    await page.locator('.intelligence-records').last().scrollIntoViewIfNeeded()
+    return
+  }
   if (id.startsWith('plan')) {
     await enterFreshToday()
     await page.locator('.hotspot-seal').click()
@@ -655,6 +692,7 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
+  if (id.startsWith('intelFilter')) await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
   if (id.startsWith('plan')) await page.locator('.plan-drawer .drawer-header .icon-button').click()
   if (id === 'saveImport') await page.locator('.save-folio-import-preview button:has-text("取消")').click()
   if (id === 'saveImportDuplicate') await page.locator('.save-folio-import button:has-text("关闭")').click()
