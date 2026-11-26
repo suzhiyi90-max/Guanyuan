@@ -49,6 +49,7 @@ on:
       - work/fe176-cross-source-return-audit
       - work/fe177-evidence-board-return-audit
       - work/fe177-return-race-fix
+      - work/fe207-official-action-states
       - work/w5-runtime-semantic-invariants
       - work/w6-world-aggregate-application-ports
       - work/w6-player-boundary-composition
@@ -74,6 +75,7 @@ on:
       - work/fe176-cross-source-return-audit
       - work/fe177-evidence-board-return-audit
       - work/fe177-return-race-fix
+      - work/fe207-official-action-states
       - feat/g1-engine
       - work/w1-a-person-core
       - work/w1-b-identity-office-auth
