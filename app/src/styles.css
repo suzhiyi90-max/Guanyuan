@@ -5371,11 +5371,16 @@ html[data-readacross-fallback='true'] .read-across.is-strip .read-across-strip-h
   .document-meta .folio-progress > small, .read-across-head .folio-progress > small, .last-review-origin { display: none; }
   .ledger-folio-tabs .folio-progress > small { display: none; }
 }
+.document-return-slip { display: none; }
 @media (max-width: 700px) {
   .folio-progress { gap: 3px; padding: 2px 5px; font-size: 7px; }
   .folio-progress > small { display: none; }
   .folio-progress-nicks > i { width: 4px; height: 4px; }
   .document-meta .folio-progress, .doc-review-origin { display: none; }
+  .document-meta.has-return-context .document-review-stepper { display: none; }
+  .document-meta.has-return-context > .folio-slip:not(.document-return-slip) { display: none; }
+  .document-meta.has-return-context .document-return-slip { display: inline-flex; flex: 0 0 auto; min-height: 32px; margin-left: auto; }
+  .document-meta.has-return-context .document-return-slip > small { display: none; }
   .read-across.is-page .read-across-col { padding: 10px 11px; }
   .read-across-longbar { flex-wrap: wrap; gap: 5px; padding: 6px 10px; }
   .career-foot > .folio-progress > small { display: none; }
