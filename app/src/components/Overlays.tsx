@@ -17,14 +17,14 @@ import type { ReviewOrigin } from '../reviewTrail'
 
 export { useOverlayDialog } from './useOverlayDialog'
 
-export function DrawerFrame({ children, title, eyebrow, onClose, className = '', initialFocusSelector }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string, initialFocusSelector?: string }) {
+export function DrawerFrame({ children, title, eyebrow, onClose, className = '', initialFocusSelector, headerAction }: { children: React.ReactNode, title: string, eyebrow: string, onClose: () => void, className?: string, initialFocusSelector?: string, headerAction?: React.ReactNode }) {
   const reduceMotion = useReducedMotion()
   const titleId = useId()
   const dialogRef = useOverlayDialog<HTMLDivElement>(initialFocusSelector)
   return (
     <motion.section className="overlay-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <motion.div ref={dialogRef} className={`side-drawer ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} layoutId="overlay-paper" initial={{ opacity: 0, x: reduceMotion ? 0 : 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : 40 }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 250, damping: 28 }}>
-        <header className="drawer-header"><div><span className="eyebrow">{eyebrow}</span><h2 id={titleId}>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label={`关闭${title}`}><X size={20} /></button></header>
+        <header className="drawer-header"><div><span className="eyebrow">{eyebrow}</span><h2 id={titleId}>{title}</h2></div>{headerAction}<button className="icon-button" onClick={onClose} aria-label={`关闭${title}`}><X size={20} /></button></header>
         {children}
       </motion.div>
     </motion.section>
@@ -118,7 +118,7 @@ export function PlanDrawer({ onClose, onConfirm, canPlan, state }: { onClose: ()
 
 export type IntelligenceFilter = '已核实' | '听说' | '推测' | '存疑'
 
-export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void }) {
+export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpenEvidence, state, readAcrossJump, onOpenLastReview, onOpenRumor, reviewOrigin, onBackReviewOrigin, initialFilter, onFilterChange, returnContext, onReturnContext }: { clues: Clue[], asked: string[], onClose: () => void, onOpenSource: (source: ClueSource, refs?: string[]) => void, onOpenEvidence: () => void, state: GameState, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, onOpenRumor?: (target: 'street' | 'intel') => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, initialFilter?: IntelligenceFilter, onFilterChange?: (filter: IntelligenceFilter) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   // FE-176：筛选由 App 经 returnSpot 捕获/恢复，重挂不再重置默认档；首焦点落当前筛选项。
   const [filter, setFilter] = useState<IntelligenceFilter>(initialFilter ?? '存疑')
   const claims = people.filter(p => asked.includes(p.id))
@@ -152,7 +152,7 @@ export function IntelligenceDrawer({ clues, asked, onClose, onOpenSource, onOpen
     pins[next].focus()
   }
   return (
-    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector='.knowledge-legend button[aria-pressed="true"]'>
+    <DrawerFrame title="情报台账" eyebrow="接触不等于相信 / 来源独立记录" onClose={onClose} className="intelligence-drawer" initialFocusSelector='.knowledge-legend button[aria-pressed="true"]' headerAction={returnContext && onReturnContext ? <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} className="drawer-return-slip" /> : undefined}>
       <span className="focus-anchor" data-focus-id="intel-drawer" aria-hidden="true" />
       <span className="intel-base-note">台账底纸 · 待补专图（暂借素纸）</span>
       <div className="drawer-scroll">
