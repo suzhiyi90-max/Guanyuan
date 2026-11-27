@@ -205,7 +205,10 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
   const dynamicState = await page.evaluate(({ id, expectedReturn }) => {
-    const last = selector => document.querySelectorAll(selector).at(-1)
+    const last = selector => {
+      const nodes = document.querySelectorAll(selector)
+      return nodes[nodes.length - 1]
+    }
     const intelReturn = (filter, recordText) => {
       const drawer = last('.intelligence-drawer')
       const scroll = drawer?.querySelector('.drawer-scroll')
@@ -581,7 +584,8 @@ async function waitForReturn(id, scrollSelector) {
   const expected = returnExpectations.get(id)
   await page.locator(scrollSelector).last().waitFor({ state: 'visible' })
   await page.waitForFunction(({ selector, top }) => {
-    const root = document.querySelectorAll(selector).at(-1)
+    const roots = document.querySelectorAll(selector)
+    const root = roots[roots.length - 1]
     return root?.dataset.scrollRestored === 'done' && Math.abs(root.scrollTop - top) <= 2
   }, { selector: scrollSelector, top: expected }, { timeout: 10000 })
 }
