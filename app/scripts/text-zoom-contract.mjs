@@ -52,6 +52,12 @@ const stateSurfaces = [
   ['evidenceCardExpanded', '证据板 · 原证查验', '.evidence-board', '#chain-inspector'],
   ['evidenceLedgerSelected', '证据板回查 · 账房选中', '.content-section', '.account-row[aria-pressed="true"]'],
   ['evidenceLedgerReturned', '证据板回查 · 来处恢复', '.evidence-board', '.evidence-scroll[data-scroll-restored="done"]'],
+  ['evidencePartialUnlock', '证据板 · 审计后部分解锁', '.evidence-board', '.chain-card[data-chain-id="E-002"]'],
+  ['evidenceRovingEnd', '证据板 · 末枚来源钉停靠', '.evidence-board', '[data-chain-id="E-003"] .chain-card:focus'],
+  ['evidenceComparisonFocused', '证据板 · 并置卡来源联动', '.evidence-board', '.comparison-card[data-comparison-id="B-1"] .text-link:focus'],
+  ['epilogueDeedExpanded', '章末 · 借领状行状展开', '.career-record', '#deed-ledger'],
+  ['epilogueReadAcrossExpanded', '章末 · 三向对读展开余项', '.career-record', '.read-across[data-readacross-expanded="true"]'],
+  ['epilogueLedgerReturned', '章末 · 回账房再归位', '.career-record', '#career-panel-legacy'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -110,6 +116,10 @@ const featureSurfaces = [
   ['lifeStreet', '生活街市', '.content-section', '#life-panel-street'],
   ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
   ['ledgerCompare', '账房并置分签', '.content-section', '.ledger-folio-tabs[data-active="compare"]'],
+  ['ledgerGapExpanded', '账房 · 差额构成展开', '.content-section', '#ledger-gap-paper'],
+  ['ledgerSingleSelected', '账房 · 单项并置预览', '.content-section', '.ledger-preview-list article'],
+  ['ledgerRemembered', '账房 · 两账正式入册', '.content-section', '.ledger-preview-note'],
+  ['ledgerAuditedUnlock', '账房 · 审计解锁借领状', '.content-section', '.account-row:has-text("E-002")'],
   ['affairsTasks', '事务盘 · 在办', '.content-section', '#affairs-panel-tasks'],
   ['affairsStagePast', '事务盘 · 阶段回查', '.content-section', '.stage-inspector:has-text("已经走过")'],
   ['affairsStageFuture', '事务盘 · 未到阶段', '.content-section', '.stage-inspector:has-text("尚未到此")'],
@@ -270,6 +280,70 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       return { ok: seep?.textContent.includes('探挖记录 E-007') && seep?.textContent.includes('闸底淘空三尺') && chip?.textContent.includes('回查 · 东堤 · E-007'), hotspot: seep?.textContent, returnLabel: chip?.getAttribute('aria-label') }
     }
     if (id === 'intelRiverReturned') return intelReturn('存疑', 'C-5')
+    if (id === 'evidencePartialUnlock') {
+      const board = last('.evidence-board')
+      const first = board?.querySelector('[data-chain-id="E-001"] .chain-card')
+      const second = board?.querySelector('[data-chain-id="E-002"] .chain-card')
+      const third = board?.querySelector('[data-chain-id="E-003"] .chain-card')
+      const questions = board?.querySelectorAll('.chain-questions article')
+      return { ok: Boolean(board && first && !first.disabled && second && !second.disabled && second.textContent.includes('已取得') && third?.disabled === true && board.querySelector('[data-chain-id="E-003"] .chain-source-pin p')?.textContent.includes('尚未接触') && board.querySelector('.chain-note')?.textContent.includes('已解锁 2 / 3 件') && questions?.length === 1 && board.querySelector('.comparison-list .chain-empty')), unlocked: board?.querySelector('.chain-note')?.textContent, questions: questions?.length }
+    }
+    if (id === 'evidenceRovingEnd') {
+      const board = last('.evidence-board')
+      const card = board?.querySelector('[data-chain-id="E-003"] .chain-card')
+      const node = board?.querySelector('[data-chain-id="E-003"]')
+      const ledgerLink = Array.from(board?.querySelectorAll('.source-correspondence-grid button') ?? []).find(item => item.textContent.includes('账房'))
+      return { ok: Boolean(board && card && document.activeElement === card && card.getAttribute('aria-expanded') === 'false' && board.getAttribute('data-source-focus') === 'E-003' && node?.classList.contains('is-source-linked') && board.querySelector('.source-correspondence')?.getAttribute('data-source-path') === 'ledger' && ledgerLink?.classList.contains('is-linked') && ledgerLink.textContent.includes('E-003 原账回查')), focus: board?.getAttribute('data-source-focus'), path: board?.querySelector('.source-correspondence')?.getAttribute('data-source-path') }
+    }
+    if (id === 'evidenceComparisonFocused') {
+      const board = last('.evidence-board')
+      const card = board?.querySelector('.comparison-card[data-comparison-id="B-1"]')
+      const link = card?.querySelector('.text-link')
+      const documentLink = Array.from(board?.querySelectorAll('.source-correspondence-grid button') ?? []).find(item => item.textContent.includes('案卷'))
+      return { ok: Boolean(card?.classList.contains('is-source-linked') && link && document.activeElement === link && link.textContent.includes('回呈文对勘') && board?.querySelector('.source-correspondence')?.getAttribute('data-source-path') === 'document' && documentLink?.classList.contains('is-linked') && documentLink.textContent.includes('1 条疑点可回查')), path: board?.querySelector('.source-correspondence')?.getAttribute('data-source-path'), focused: link?.textContent }
+    }
+    if (id === 'ledgerGapExpanded') {
+      const toggle = last('.ledger-gap-toggle')
+      const paper = last('#ledger-gap-paper')
+      const rows = paper?.querySelectorAll('.ledger-gap-rows li')
+      return { ok: toggle?.getAttribute('aria-expanded') === 'true' && toggle.textContent.includes('收起差额构成') && paper?.getAttribute('aria-label') === '差额三百两构成 · 只读' && rows?.length === 3 && paper.textContent.includes('4,500') && paper.textContent.includes('4,200') && paper.textContent.includes('差额 · 尚无科目') && paper.textContent.includes('去并置这两项') && paper.textContent.includes('打开证据链'), rows: rows?.length }
+    }
+    if (id === 'ledgerSingleSelected') {
+      const selected = last('.account-row[aria-pressed="true"]')
+      const preview = last('.ledger-selection-preview')
+      const button = last('.ledger-compare-button')
+      return { ok: selected?.textContent.includes('E-001') && selected?.textContent.includes('库房账册') && selected.querySelector('.account-order')?.textContent === '1' && preview?.querySelector('header > span')?.textContent.includes('1 / 3') && preview.querySelectorAll('.ledger-preview-list article').length === 1 && preview.querySelector('.selection-placeholder')?.textContent.includes('再择一项') && button?.disabled === true && button.textContent.includes('再选一项，开始对勘') && !preview.querySelector('.ledger-preview-note'), selected: selected?.textContent, preview: preview?.querySelector('header > span')?.textContent }
+    }
+    if (id === 'ledgerRemembered') {
+      const selected = Array.from(document.querySelectorAll('.account-row[aria-pressed="true"]'))
+      const preview = last('.ledger-selection-preview')
+      const button = last('.ledger-compare-button')
+      return { ok: selected.length === 2 && selected.some(item => item.textContent.includes('E-001')) && selected.some(item => item.textContent.includes('E-002')) && preview?.querySelector('header > span')?.textContent.includes('2 / 3') && preview.querySelector('.ledger-preview-note')?.textContent.includes('同是三百两 一记运输损耗 一记垫付工食 名目仍待核') && button?.disabled === true && button.textContent.includes('疑点已入台账'), selected: selected.map(item => item.textContent), note: preview?.querySelector('.ledger-preview-note')?.textContent }
+    }
+    if (id === 'ledgerAuditedUnlock') {
+      const row = Array.from(document.querySelectorAll('.account-row')).find(item => item.textContent.includes('E-002'))
+      const audit = Array.from(document.querySelectorAll('.ledger-head-actions button')).find(item => item.textContent.includes('旧册'))
+      return { ok: Boolean(row && !row.disabled && row.textContent.includes('主簿借领三百两') && row.textContent.includes('垫付上年夫役工食') && audit?.textContent.includes('旧册已细查') && document.querySelector('.app-shell')?.getAttribute('data-period') === '午'), period: document.querySelector('.app-shell')?.getAttribute('data-period'), audit: audit?.textContent }
+    }
+    if (id === 'epilogueDeedExpanded') {
+      const ledgerButton = Array.from(document.querySelectorAll('.deeds-timeline button[aria-controls]')).find(item => item.getAttribute('aria-controls') === 'deed-ledger')
+      const arrivalButton = Array.from(document.querySelectorAll('.deeds-timeline button[aria-controls]')).find(item => item.getAttribute('aria-controls') === 'deed-arrival')
+      const detail = last('#deed-ledger')
+      return { ok: ledgerButton?.getAttribute('aria-expanded') === 'true' && arrivalButton?.getAttribute('aria-expanded') === 'false' && detail?.textContent.includes('据 · E-002 主簿借领状') && detail.textContent.includes('是否与粮商旧欠同属一笔') && detail.querySelector('.career-locate')?.textContent.includes('回证据'), expanded: ledgerButton?.getAttribute('aria-expanded'), arrival: arrivalButton?.getAttribute('aria-expanded') }
+    }
+    if (id === 'epilogueReadAcrossExpanded') {
+      const section = last('.read-across.is-page')
+      const toggle = section?.querySelector('.read-across-longbar button')
+      const clues = section?.querySelectorAll('.read-across-col.is-clue li')
+      const gifts = section?.querySelectorAll('.read-across-col.is-gift li')
+      return { ok: section?.getAttribute('data-readacross-long') === 'true' && section.getAttribute('data-readacross-expanded') === 'true' && toggle?.getAttribute('aria-expanded') === 'true' && toggle.textContent.includes('收起余下') && clues?.length === 3 && gifts?.length === 2 && section.querySelector('.read-across-col.is-clue')?.textContent.includes('E-007 探挖记录') && section.querySelector('.read-across-col.is-clue')?.textContent.includes('旧闸底淘空三尺'), clues: clues?.length, gifts: gifts?.length }
+    }
+    if (id === 'epilogueLedgerReturned') {
+      const tab = last('#career-tab-legacy')
+      const panel = last('#career-panel-legacy')
+      const visibleChip = Array.from(document.querySelectorAll('.return-chip')).some(item => item.getClientRects().length > 0)
+      return { ok: tab?.getAttribute('aria-selected') === 'true' && Boolean(panel) && document.activeElement === tab && !visibleChip && panel.textContent.includes('册子合上以后，账还在走'), focused: document.activeElement === tab, chipVisible: visibleChip }
+    }
     const intelFilters = {
       intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
       intelFilterVerified: { label: '已核实', heading: '公开事实' },
@@ -431,6 +505,57 @@ async function closeOverlay(id) {
 }
 
 async function openStateSurface(id) {
+  if (id === 'evidencePartialUnlock') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-head-actions button').filter({ hasText: '细查旧册' }).click()
+    await page.locator('.account-row').filter({ hasText: 'E-002' }).waitFor({ state: 'visible' })
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-strip').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceRovingEnd' || id === 'evidenceComparisonFocused') {
+    await openEvidenceFixture()
+    if (id === 'evidenceRovingEnd') {
+      await page.locator('[data-chain-id="E-001"] .chain-card').focus()
+      await page.keyboard.press('End')
+    } else {
+      await page.locator('.comparison-card[data-comparison-id="B-1"] .text-link').focus()
+    }
+    return
+  }
+  if (id === 'epilogueDeedExpanded') {
+    await openEpilogueFixture('day10')
+    await page.locator('#career-tab-deeds').click()
+    await page.locator('.deeds-timeline button[aria-controls="deed-ledger"]').click()
+    await page.locator('#deed-ledger').waitFor({ state: 'visible' })
+    await page.locator('#deed-ledger').scrollIntoViewIfNeeded()
+    return
+  }
+  if (id === 'epilogueReadAcrossExpanded') {
+    await openEpilogueFixture('day10-night')
+    await page.locator('#career-tab-legacy').click()
+    await page.locator('.read-across-longbar button').click()
+    await page.locator('.read-across[data-readacross-expanded="true"]').waitFor({ state: 'visible' })
+    await page.locator('.read-across-longbar').scrollIntoViewIfNeeded()
+    return
+  }
+  if (id === 'epilogueLedgerReturned') {
+    await openEpilogueFixture('day10')
+    await page.locator('#career-tab-legacy').click()
+    await page.locator('.read-across-col.is-ledger button').filter({ hasText: '回账房' }).click()
+    await page.locator('.ledger-section').waitFor({ state: 'visible' })
+    await page.locator('.return-chip').click()
+    await page.waitForFunction(() => {
+      const tabs = document.querySelectorAll('#career-tab-legacy')
+      const tab = tabs[tabs.length - 1]
+      const chip = Array.from(document.querySelectorAll('.return-chip')).some(item => item.getClientRects().length > 0)
+      return tab?.getAttribute('aria-selected') === 'true' && document.activeElement === tab && !chip
+    }, null, { timeout: 10000 })
+    await page.locator('#career-panel-legacy').scrollIntoViewIfNeeded()
+    return
+  }
   if (id === 'evidencePinExpanded' || id === 'evidenceCardExpanded' || id === 'evidenceLedgerSelected' || id === 'evidenceLedgerReturned') {
     await openEvidenceFixture()
     if (id === 'evidencePinExpanded') {
@@ -498,11 +623,11 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
-  if (['evidencePinExpanded', 'evidenceCardExpanded', 'evidenceLedgerReturned'].includes(id)) await page.locator('[aria-label="收起并置"]').click()
+  if (['evidencePinExpanded', 'evidenceCardExpanded', 'evidenceLedgerReturned', 'evidencePartialUnlock', 'evidenceRovingEnd', 'evidenceComparisonFocused'].includes(id)) await page.locator('[aria-label="收起并置"]').click()
   if (id === 'evidenceLedgerReturned') await page.setViewportSize({ width: page.viewportSize().width, height: 900 })
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
   if (id.startsWith('official')) await page.locator('[aria-label="收起来文"]').click()
-  if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
+  if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy', 'epilogueDeedExpanded', 'epilogueReadAcrossExpanded', 'epilogueLedgerReturned'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
 }
 
 const syntheticNarrative = JSON.stringify({
@@ -571,6 +696,22 @@ async function openEvidenceFixture() {
   await page.locator('.evidence-board .chain-strip').waitFor({ state: 'visible' })
 }
 
+async function openLedgerFixture(fixture = 'day8') {
+  await page.goto(smokeFixtureUrl(fixture), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+  await page.locator('.main-nav button:has-text("账房")').click()
+  await page.locator('.ledger-section').waitFor({ state: 'visible' })
+}
+
+async function openEpilogueFixture(fixture = 'day10') {
+  await page.goto(smokeFixtureUrl(fixture), { waitUntil: 'domcontentloaded' })
+  await page.locator('.scene-panel').waitFor({ state: 'visible' })
+  await page.locator('.main-nav button:has-text("事务")').click()
+  await page.locator('.epilogue-entry').click()
+  await page.locator('.career-record').waitFor({ state: 'visible' })
+}
+
 async function activateSource(pin, id, scrollSelector) {
   await pin.focus()
   const root = page.locator(scrollSelector).last()
@@ -609,6 +750,35 @@ async function waitForReturn(id, scrollSelector) {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'ledgerGapExpanded' || id === 'ledgerSingleSelected' || id === 'ledgerRemembered') {
+    await openLedgerFixture()
+    if (id === 'ledgerGapExpanded') {
+      await page.locator('.ledger-gap-toggle').click()
+      await page.locator('#ledger-gap-paper').waitFor({ state: 'visible' })
+      await page.locator('#ledger-gap-paper').scrollIntoViewIfNeeded()
+      return
+    }
+    if (id === 'ledgerSingleSelected') {
+      await page.locator('.account-row').filter({ hasText: 'E-001' }).click()
+      await page.locator('.ledger-preview-list article').waitFor({ state: 'visible' })
+      await page.locator('.ledger-selection-preview').scrollIntoViewIfNeeded()
+      return
+    }
+    await page.locator('.account-row').filter({ hasText: 'E-001' }).click()
+    await page.locator('.account-row').filter({ hasText: 'E-002' }).click()
+    await page.locator('.ledger-compare-button').click()
+    await page.locator('.ledger-preview-note').waitFor({ state: 'visible' })
+    await page.locator('.ledger-selection-preview').scrollIntoViewIfNeeded()
+    return
+  }
+  if (id === 'ledgerAuditedUnlock') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-head-actions button').filter({ hasText: '细查旧册' }).click()
+    await page.waitForFunction(() => document.querySelector('.app-shell')?.getAttribute('data-period') === '午')
+    await page.locator('.account-row').filter({ hasText: 'E-002' }).scrollIntoViewIfNeeded()
+    return
+  }
   if (id === 'intelPinSelected') {
     await openIntelligenceFixture()
     const pins = page.locator('.intelligence-drawer .clue-card .clue-source')
