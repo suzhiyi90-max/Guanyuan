@@ -46,6 +46,11 @@ try {
   assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'branch relation event missing')
   assert((await page.locator('.exam-replay').innerText()).includes('确认分支 · 落第再试'), 'replay missing branch event')
 
+  await page.getByRole('button', { name: '完成这一步' }).click()
+  await page.locator('.exam-followup-card.is-complete').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up outcome missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('完成分支后续行动'), 'replay missing follow-up event')
+
   const domain = await page.evaluate(async () => {
     const {
       dispatchExamCommand,
@@ -60,13 +65,15 @@ try {
       events = dispatchExamCommand(events, { kind: 'registration.submitted' }).events
       events = dispatchExamCommand(events, { kind: 'exam.sat' }).events
       const settled = dispatchExamCommand(events, { kind: 'branch.confirmed', branch, confirmed: true })
-      return { branch, stage: settled.state.stage, relation: settled.state.relations[0]?.label, rejected: settled.rejected }
+      const followed = dispatchExamCommand(settled.events, { kind: 'followup.completed' })
+      const repeated = dispatchExamCommand(followed.events, { kind: 'followup.completed' })
+      return { branch, stage: followed.state.stage, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: followed.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected }
     })
     const rejected = dispatchExamCommand(dispatchExamCommand([], { kind: 'preview.started' }).events, { kind: 'registration.submitted' })
     const roundtrip = parseExamEvents(serializeExamEvents(dispatchExamCommand([], { kind: 'preview.started' }).events))
     return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null }
   })
-  assert(domain.results.every(item => item.stage === 'settled' && !item.rejected && item.relation), 'not all three branches settle with a relation')
+  assert(domain.results.every(item => item.stage === 'settled' && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed'), 'not all three branches settle with a relation and one follow-up')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
 
@@ -75,9 +82,11 @@ try {
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'preview did not restore after reload')
   assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'relation did not restore after reload')
+  assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up did not restore after reload')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-followup-card').scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     assert(!overflow, `horizontal overflow at ${width}px`)
     await page.screenshot({ path: `${out}/p7a-settled-${width}.png`, fullPage: true })

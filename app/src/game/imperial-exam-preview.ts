@@ -21,18 +21,21 @@ export const provisionalExamConfig = {
       result: '取得 provisional 功名，进入候补准备。',
       relation: { id: 'mentor', label: '座师', kind: '师承' },
       next: '候补与任官仍待正式规则。',
+      followUp: { action: '缮写候补履历', detail: '把本次功名与师承关系整理成履历，不预写任官结果。', outcome: '候补履历已入卷，座师关系仍可在事件流回看。' },
     },
     retry: {
       title: '落第再试',
       result: '保留本次试卷与评点，约定再修一届。',
       relation: { id: 'peer', label: '同年', kind: '同路' },
       next: '再试路径已留痕，不预写下次结果。',
+      followUp: { action: '整理旧卷与评点', detail: '把本次试卷、评点与同年往来归入一册，不生成下一次考试结果。', outcome: '旧卷与评点已入册，再试目标保留但不预告结局。' },
     },
     other: {
       title: '改途不入仕',
       result: '离开科场，转入生计与师友往来。',
       relation: { id: 'friend', label: '师友', kind: '亦师亦友' },
       next: '非仕途路径已开启，不继承官职。',
+      followUp: { action: '拜访师友谋生计', detail: '与已形成的师友关系商议一项生计，不授予官职，也不补写收入。', outcome: '师友往来已入卷，非仕途生计仍待后续行动。' },
     },
   },
 } as const
@@ -54,6 +57,7 @@ export interface ExamState {
   npcActions: number
   quietPeriods: number
   aiEnabled: boolean
+  followUpCompleted: boolean
 }
 
 export type ExamEventKind =
@@ -65,6 +69,7 @@ export type ExamEventKind =
   | 'quiet.period'
   | 'ai.toggled'
   | 'branch.confirmed'
+  | 'followup.completed'
 
 export interface ExamEvent {
   seq: number
@@ -81,6 +86,7 @@ export type ExamCommand =
   | { kind: 'quiet.period' }
   | { kind: 'ai.toggled'; enabled: boolean }
   | { kind: 'branch.confirmed'; branch: ExamBranchId; confirmed: true }
+  | { kind: 'followup.completed' }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -97,6 +103,7 @@ export function createInitialExamState(): ExamState {
     npcActions: 0,
     quietPeriods: 0,
     aiEnabled: false,
+    followUpCompleted: false,
   }
 }
 
@@ -146,6 +153,12 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
         log: [...state.log, `${config.title}：${config.result}`, `关系形成事件：${config.relation.kind} · ${config.relation.label}`],
       }
     }
+    case 'followup.completed': {
+      if (state.stage !== 'settled' || !state.branch) throw new Error('exam-followup-branch-required')
+      if (state.followUpCompleted) throw new Error('exam-followup-already-completed')
+      const config = provisionalExamConfig.branches[state.branch]
+      return { ...state, followUpCompleted: true, log: [...state.log, `后续行动：${config.followUp.action}`, config.followUp.outcome] }
+    }
   }
 }
 
@@ -194,6 +207,12 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { branch: command.branch, confirmed: true })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'followup.completed') {
+    if (state.stage !== 'settled' || !state.branch) return reject('branch-not-settled')
+    if (state.followUpCompleted) return reject('followup-already-completed')
+    const next = append(events, command.kind)
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -210,12 +229,13 @@ export function examEventLabel(event: ExamEvent): string {
       const branch = provisionalExamConfig.branches[event.payload.branch as ExamBranchId]
       return branch ? `确认分支 · ${branch.title}` : '确认分支'
     }
+    case 'followup.completed': return '完成分支后续行动'
   }
 }
 
 const eventKinds: readonly ExamEventKind[] = [
   'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat',
-  'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed',
+  'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {

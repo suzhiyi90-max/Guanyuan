@@ -68,6 +68,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const copy = stageCopy[state.stage]
   const activeStep = stepIndexByStage[state.stage]
   const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
+  const followUpConfig = state.branch ? provisionalExamConfig.branches[state.branch].followUp : null
 
   return (
     <motion.section className="overlay-backdrop exam-preview-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
@@ -153,6 +154,16 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                   <div className="exam-settled">
                     <section className="exam-result-card"><span>放榜结果</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p><small>{provisionalExamConfig.branches[state.branch].next}</small></section>
                     <section className="exam-relation-card"><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，可在下方事件流回放中找到。</p></section>
+                    {followUpConfig && (
+                      <section className={`exam-followup-card ${state.followUpCompleted ? 'is-complete' : ''}`} aria-label="分支后续行动">
+                        <header><span>{state.followUpCompleted ? '后续行动 · 已入卷' : '下一步 · 有后果的一步'}</span>{state.followUpCompleted ? <Check size={17} /> : <ArrowRight size={17} />}</header>
+                        <h4>{followUpConfig.action}</h4>
+                        <p>{state.followUpCompleted ? followUpConfig.outcome : followUpConfig.detail}</p>
+                        {state.followUpCompleted
+                          ? <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回看后续事件<ArrowRight size={12} /></button>
+                          : <button type="button" className="primary-button" onClick={() => run({ kind: 'followup.completed' })}>完成这一步<ArrowRight size={16} /></button>}
+                      </section>
+                    )}
                     <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
                   </div>
                 )}

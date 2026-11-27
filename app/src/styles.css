@@ -598,6 +598,13 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-result-card h4, .exam-relation-card h4 { margin-top: 7px; font: 600 19px var(--serif); color: var(--ink-0); }
 .exam-result-card p, .exam-relation-card p { margin-top: 8px; color: var(--ink-2); font: 9px/1.85 var(--serif); }
 .exam-result-card small { display: block; margin-top: 9px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.exam-followup-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 18px; padding: 15px 16px; border: 1px solid #a33a2b55; border-left: 3px solid #a33a2b88; background: #a33a2b07; }
+.exam-followup-card > header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; color: var(--cinnabar-dark); font: 8px var(--serif); letter-spacing: .08em; }
+.exam-followup-card h4 { font: 600 16px var(--serif); color: var(--ink-0); }
+.exam-followup-card p { grid-column: 1; color: var(--ink-2); font: 9px/1.8 var(--serif); }
+.exam-followup-card > button { grid-column: 2; grid-row: 2 / 4; min-height: 40px; font-size: 10px; }
+.exam-followup-card.is-complete { border-color: #778a7b77; border-left-color: #778a7b; background: #778a7b09; }
+.exam-followup-card.is-complete > header { color: var(--success); }
 .exam-settled-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
 .exam-replay { margin-top: 22px; border-top: 1px solid #d8cab3; }
 .exam-replay-toggle { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-1); font: 600 10px var(--serif); cursor: pointer; }
@@ -632,6 +639,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-preview-toolbar { gap: 7px 10px; }
   .exam-fact-strip { grid-template-columns: minmax(0, 1fr); }
   .exam-settled { grid-template-columns: minmax(0, 1fr); }
+  .exam-followup-card { grid-template-columns: minmax(0, 1fr); }
+  .exam-followup-card > button { grid-column: 1; grid-row: auto; width: 100%; }
   .exam-settled-actions { flex-direction: column; align-items: flex-start; }
   .exam-branch-confirm { align-items: flex-start; flex-direction: column; }
   .exam-branch-confirm .primary-button { width: 100%; }
