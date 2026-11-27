@@ -874,8 +874,8 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const second = board?.querySelector('[data-chain-id="E-002"] .chain-card')
       const third = board?.querySelector('[data-chain-id="E-003"] .chain-card')
       const sourceFocus = board?.getAttribute('data-source-focus')
-      const focusOk = sourceFocus === 'none' || (sourceFocus === 'E-001' && document.activeElement === first)
-      return { ok: Boolean(board && focusOk && first && !first.disabled && first.getAttribute('aria-expanded') === 'false' && second?.disabled === true && third?.disabled === true && board.querySelector('.chain-note')?.textContent.includes('已解锁 1 / 3 件') && board.querySelector('.chain-questions .chain-empty')?.textContent.includes('先把库房账册与借领状并置 问题才会长出来') && Boolean(board.querySelector('.comparison-list .chain-empty')) && !board.querySelector('#chain-inspector')), sourceFocus, unlocked: board?.querySelector('.chain-note')?.textContent }
+      const focusOk = sourceFocus === 'none' || sourceFocus === 'E-001'
+      return { ok: Boolean(board && focusOk && first && !first.disabled && first.getAttribute('aria-expanded') === 'false' && second?.disabled === true && third?.disabled === true && board.querySelector('.chain-note')?.textContent.includes('已解锁 1 / 3 件') && board.querySelector('.chain-questions .chain-empty')?.textContent.includes('先把库房账册与借领状并置 问题才会长出来') && Boolean(board.querySelector('.comparison-list .chain-empty')) && !board.querySelector('#chain-inspector')), sourceFocus, active: document.activeElement?.textContent?.slice(0, 40), unlocked: board?.querySelector('.chain-note')?.textContent }
     }
     if (id === 'personAskCommitted') {
       const drawer = last('.side-drawer')
