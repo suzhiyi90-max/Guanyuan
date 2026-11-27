@@ -48,6 +48,10 @@ const stateSurfaces = [
   ['epilogueDeeds', '章末行状次页', '.career-record', '#career-panel-deeds'],
   ['epilogueReckoning', '章末志向对账', '.career-record', '#career-panel-reckoning'],
   ['epilogueLegacy', '章末留下的账', '.career-record', '#career-panel-legacy'],
+  ['evidencePinExpanded', '证据板 · 来源钉展开', '.evidence-board', '.chain-source-pin[open]'],
+  ['evidenceCardExpanded', '证据板 · 原证查验', '.evidence-board', '#chain-inspector'],
+  ['evidenceLedgerSelected', '证据板回查 · 账房选中', '.content-section', '.account-row[aria-pressed="true"]'],
+  ['evidenceLedgerReturned', '证据板回查 · 来处恢复', '.evidence-board', '.evidence-scroll[data-scroll-restored="done"]'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -68,6 +72,13 @@ const featureSurfaces = [
   ['intelFilterVerified', '情报台账 · 已核实', '.intelligence-drawer', '.intelligence-records .fact-row'],
   ['intelFilterHearsay', '情报台账 · 听说', '.intelligence-drawer', '.intelligence-records:has-text("转述与传闻")'],
   ['intelFilterSpeculation', '情报台账 · 推测空态', '.intelligence-drawer', '.intelligence-records .empty-paper'],
+  ['intelPinSelected', '情报台账 · 来源钉选中', '.intelligence-drawer', '.clue-card .clue-source:focus'],
+  ['intelDocumentSelected', '情报回查 · 呈文对勘选中', '.document-sheet', '#document-panel[data-doc-mode="compare"]'],
+  ['intelDocumentReturned', '情报回查 · 呈文回来处', '.intelligence-drawer', '.drawer-scroll[data-scroll-restored="done"]'],
+  ['intelLedgerSelected', '情报回查 · 账房选中', '.content-section', '.account-row[aria-pressed="true"]'],
+  ['intelLedgerReturned', '情报回查 · 账房回来处', '.intelligence-drawer', '.drawer-scroll[data-scroll-restored="done"]'],
+  ['intelRiverSelected', '情报回查 · 东堤探挖', '.scene-panel', '.hotspot-seep'],
+  ['intelRiverReturned', '情报回查 · 东堤回来处', '.intelligence-drawer', '.drawer-scroll[data-scroll-restored="done"]'],
   ['planCoordinator', '抢护委牌 · 协办查验', '.plan-drawer', '.plan-drawer .inline-warning'],
   ['planReady', '抢护委牌 · 可签押', '.plan-drawer', '.plan-ticket-status.ready'],
   ['planRisk', '抢护委牌 · 无会勘风险', '.plan-drawer', '.plan-entitlement .pw-risk-strip'],
@@ -117,6 +128,7 @@ const featureSurfaces = [
   ['affairsOfficeJustice', '六房值房 · 刑房', '.content-section', '#office-tab-刑[aria-selected="true"]'],
 ]
 const results = []
+const returnExpectations = new Map()
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`)
@@ -192,7 +204,68 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     const rect = element.getBoundingClientRect()
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 2 && rect.height > 2
   })
-  const dynamicState = await page.evaluate(id => {
+  const dynamicState = await page.evaluate(({ id, expectedReturn }) => {
+    const last = selector => document.querySelectorAll(selector).at(-1)
+    const intelReturn = (filter, recordText) => {
+      const drawer = last('.intelligence-drawer')
+      const scroll = drawer?.querySelector('.drawer-scroll')
+      const selected = drawer?.querySelector('.knowledge-legend button[aria-pressed="true"]')
+      const records = drawer?.querySelector('.intelligence-records')
+      return {
+        ok: Boolean(drawer && selected?.textContent.includes(filter) && records?.textContent.includes(recordText)
+          && document.activeElement === selected && scroll?.dataset.scrollRestored === 'done'
+          && Math.abs(scroll.scrollTop - expectedReturn) <= 2),
+        filter, recordText, focused: document.activeElement === selected,
+        scrollTop: scroll?.scrollTop, expectedReturn, restored: scroll?.dataset.scrollRestored,
+      }
+    }
+    if (id === 'evidencePinExpanded') {
+      const pin = last('.chain-source-pin')
+      const source = pin?.querySelector('p')
+      return { ok: pin?.open === true && source?.textContent.includes('主簿掌管 · 库房调阅'), open: pin?.open, source: source?.textContent }
+    }
+    if (id === 'evidenceCardExpanded') {
+      const card = last('[data-chain-id="E-001"] .chain-card')
+      const inspector = last('#chain-inspector')
+      return { ok: card?.getAttribute('aria-expanded') === 'true' && card?.classList.contains('is-open') && inspector?.textContent.includes('原证查验 / E-001') && inspector?.textContent.includes('库房账册'), expanded: card?.getAttribute('aria-expanded'), inspector: inspector?.textContent }
+    }
+    if (id === 'evidenceLedgerSelected') {
+      const selected = last('.account-row[aria-pressed="true"]')
+      const chip = last('.return-chip')
+      return { ok: selected?.textContent.includes('E-001') && selected?.textContent.includes('库房账册') && chip?.getAttribute('aria-label')?.includes('回到证据板') && chip?.textContent.includes('E-001 原账回查'), selected: selected?.textContent, returnLabel: chip?.getAttribute('aria-label') }
+    }
+    if (id === 'evidenceLedgerReturned') {
+      const board = last('.evidence-board')
+      const card = board?.querySelector('[data-chain-id="E-001"] .chain-card')
+      const scroll = board?.querySelector('.evidence-scroll')
+      return { ok: Boolean(board && card?.getAttribute('aria-expanded') === 'true' && board.querySelector('#chain-inspector') && document.activeElement === card && scroll?.dataset.scrollRestored === 'done' && Math.abs(scroll.scrollTop - expectedReturn) <= 2), expanded: card?.getAttribute('aria-expanded'), focused: document.activeElement === card, scrollTop: scroll?.scrollTop, expectedReturn, restored: scroll?.dataset.scrollRestored }
+    }
+    if (id === 'intelPinSelected') {
+      const drawer = last('.intelligence-drawer')
+      const selected = drawer?.querySelector('.knowledge-legend button[aria-pressed="true"]')
+      const pins = Array.from(drawer?.querySelectorAll('.clue-source') ?? [])
+      const focused = pins.find(pin => document.activeElement === pin)
+      return { ok: selected?.textContent.includes('存疑') && focused?.textContent.includes('来源 东堤呈文对勘') && pins.filter(pin => pin.tabIndex === 0).length === 1 && focused?.tabIndex === 0, filter: selected?.textContent, focused: focused?.textContent, tabStops: pins.filter(pin => pin.tabIndex === 0).length }
+    }
+    if (id === 'intelDocumentSelected') {
+      const panel = last('#document-panel')
+      const selected = Array.from(panel?.querySelectorAll('.compare-row button.selected[aria-pressed="true"]') ?? [])
+      const chip = last('.return-chip')
+      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && selected.length === 2 && selected[0]?.textContent.includes('堤土未实所致') && selected[1]?.textContent.includes('闸底情形未明，须探挖勘明') && panel?.getAttribute('data-review-focus') === 'cause-initial' && chip?.textContent.includes('回查 · 文书'), selected: selected.map(item => item.textContent), focus: panel?.getAttribute('data-review-focus'), returnLabel: chip?.getAttribute('aria-label') }
+    }
+    if (id === 'intelDocumentReturned') return intelReturn('存疑', 'C-1')
+    if (id === 'intelLedgerSelected') {
+      const selected = last('.account-row[aria-pressed="true"]')
+      const chip = last('.return-chip')
+      return { ok: selected?.textContent.includes('E-001') && selected?.textContent.includes('库房账册') && chip?.textContent.includes('回查 · 账房 · E-001'), selected: selected?.textContent, returnLabel: chip?.getAttribute('aria-label') }
+    }
+    if (id === 'intelLedgerReturned') return intelReturn('已核实', 'F-005')
+    if (id === 'intelRiverSelected') {
+      const seep = last('.hotspot-seep')
+      const chip = last('.return-chip')
+      return { ok: seep?.textContent.includes('探挖记录 E-007') && seep?.textContent.includes('闸底淘空三尺') && chip?.textContent.includes('回查 · 东堤 · E-007'), hotspot: seep?.textContent, returnLabel: chip?.getAttribute('aria-label') }
+    }
+    if (id === 'intelRiverReturned') return intelReturn('存疑', 'C-5')
     const intelFilters = {
       intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
       intelFilterVerified: { label: '已核实', heading: '公开事实' },
@@ -305,7 +378,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       return { ok: document.querySelector('.review-paper')?.getAttribute('data-reply-state') === 'archived' && selected?.classList.contains('is-done') && Boolean(document.querySelector('.action-archive-seal')) }
     }
     return { ok: true }
-  }, id)
+  }, { id, expectedReturn: returnExpectations.get(id) })
   const ok = evidence.clientWidth === width && evidence.scrollWidth <= width + 1 && rootInViewport && evidence.clipped.length === 0 && evidence.overlapping.length === 0 && !invalidText && !nativeFileExposed && dynamicState.ok
   check(`200% ${width}px ${label}无横向溢出或文本裁切`, ok, JSON.stringify({ ...evidence, invalidText, nativeFileExposed, dynamicState }))
   await page.screenshot({ path: `${OUT}/${id}-${width}.png`, fullPage: true, animations: 'disabled', timeout: 30000 })
@@ -354,6 +427,29 @@ async function closeOverlay(id) {
 }
 
 async function openStateSurface(id) {
+  if (id === 'evidencePinExpanded' || id === 'evidenceCardExpanded' || id === 'evidenceLedgerSelected' || id === 'evidenceLedgerReturned') {
+    await openEvidenceFixture()
+    if (id === 'evidencePinExpanded') {
+      await page.locator('.chain-source-pin > summary').first().click()
+      await page.locator('.chain-source-pin[open]').first().waitFor({ state: 'visible' })
+      return
+    }
+    await page.locator('[data-chain-id="E-001"] .chain-card').click()
+    await page.locator('#chain-inspector').waitFor({ state: 'visible' })
+    const link = page.locator('#chain-inspector .text-link')
+    await link.scrollIntoViewIfNeeded()
+    if (id === 'evidenceLedgerSelected') {
+      await link.click()
+      await page.locator('.ledger-section').waitFor({ state: 'visible' })
+      await page.locator('.account-row[aria-pressed="true"]').scrollIntoViewIfNeeded()
+      return
+    }
+    await activateSource(link, id, '.evidence-board .evidence-scroll')
+    await page.locator('.ledger-section').waitFor({ state: 'visible' })
+    await clickReturn('.return-chip')
+    await waitForReturn(id, '.evidence-board .evidence-scroll')
+    return
+  }
   if (id === 'banquet') {
     await page.goto(smokeFixtureUrl('day10-night'), { waitUntil: 'domcontentloaded' })
     await page.locator('.scene-panel').waitFor({ state: 'visible' })
@@ -395,6 +491,7 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
+  if (['evidencePinExpanded', 'evidenceCardExpanded', 'evidenceLedgerReturned'].includes(id)) await page.locator('[aria-label="收起并置"]').click()
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
   if (id.startsWith('official')) await page.locator('[aria-label="收起来文"]').click()
   if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
@@ -452,7 +549,87 @@ async function openSavePanel() {
   await page.locator('.save-folio-library').waitFor({ state: 'visible' })
 }
 
+async function openIntelligenceFixture(fixture = 'day8') {
+  await page.goto(smokeFixtureUrl(fixture), { waitUntil: 'domcontentloaded' })
+  await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+  if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+  await page.locator('.nav-intel').click()
+  await page.locator('.intelligence-drawer .intelligence-records').last().waitFor({ state: 'visible' })
+}
+
+async function openEvidenceFixture() {
+  await openIntelligenceFixture()
+  await page.locator('.evidence-entry').click()
+  await page.locator('.evidence-board .chain-strip').waitFor({ state: 'visible' })
+}
+
+async function activateSource(pin, id, scrollSelector) {
+  await pin.focus()
+  const expected = await page.locator(scrollSelector).last().evaluate(node => node.scrollTop)
+  if (expected <= 0) throw new Error(`${id} 回查起点滚动为 0，无法证明恢复`)
+  returnExpectations.set(id, expected)
+  await page.keyboard.press('Enter')
+}
+
+async function clickReturn(fallbackSelector) {
+  const chip = page.locator('.return-chip')
+  if (await chip.isVisible()) await chip.click()
+  else await page.locator(fallbackSelector).click()
+}
+
+async function waitForReturn(id, scrollSelector) {
+  const expected = returnExpectations.get(id)
+  await page.locator(scrollSelector).last().waitFor({ state: 'visible' })
+  await page.waitForFunction(({ selector, top }) => {
+    const root = document.querySelectorAll(selector).at(-1)
+    return root?.dataset.scrollRestored === 'done' && Math.abs(root.scrollTop - top) <= 2
+  }, { selector: scrollSelector, top: expected }, { timeout: 10000 })
+}
+
 async function openFeatureSurface(id) {
+  if (id === 'intelPinSelected') {
+    await openIntelligenceFixture()
+    const pins = page.locator('.intelligence-drawer .clue-card .clue-source')
+    await pins.first().focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Home')
+    return
+  }
+  if (id === 'intelDocumentSelected' || id === 'intelDocumentReturned') {
+    await openIntelligenceFixture()
+    await activateSource(page.locator('.intelligence-drawer .clue-card .clue-source').first(), id, '.intelligence-drawer .drawer-scroll')
+    await page.locator('#document-panel[data-doc-mode="compare"]').waitFor({ state: 'visible' })
+    await page.locator('#document-panel .compare-row').first().scrollIntoViewIfNeeded()
+    if (id === 'intelDocumentReturned') {
+      await clickReturn('.document-return-slip')
+      await waitForReturn(id, '.intelligence-drawer .drawer-scroll')
+    }
+    return
+  }
+  if (id === 'intelLedgerSelected' || id === 'intelLedgerReturned') {
+    await openIntelligenceFixture()
+    await page.locator('.knowledge-legend button').filter({ hasText: '已核实' }).click()
+    await page.locator('.fact-row').last().waitFor({ state: 'visible' })
+    await activateSource(page.locator('.fact-row .clue-source').last(), id, '.intelligence-drawer .drawer-scroll')
+    await page.locator('.ledger-section').waitFor({ state: 'visible' })
+    await page.locator('.account-row[aria-pressed="true"]').scrollIntoViewIfNeeded()
+    if (id === 'intelLedgerReturned') {
+      await clickReturn('.return-chip')
+      await waitForReturn(id, '.intelligence-drawer .drawer-scroll')
+    }
+    return
+  }
+  if (id === 'intelRiverSelected' || id === 'intelRiverReturned') {
+    await openIntelligenceFixture('day10-night')
+    const pin = page.locator('.clue-card .clue-source').filter({ hasText: '来源 东堤探挖记录' })
+    await activateSource(pin, id, '.intelligence-drawer .drawer-scroll')
+    await page.locator('.hotspot-seep').waitFor({ state: 'visible' })
+    if (id === 'intelRiverReturned') {
+      await clickReturn('.return-chip')
+      await waitForReturn(id, '.intelligence-drawer .drawer-scroll')
+    }
+    return
+  }
   if (id.startsWith('intelFilter')) {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
@@ -692,6 +869,8 @@ async function openFeatureSurface(id) {
 }
 
 async function closeFeatureSurface(id) {
+  if (id === 'intelPinSelected' || id === 'intelDocumentReturned' || id === 'intelLedgerReturned' || id === 'intelRiverReturned') await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
+  if (id === 'intelDocumentSelected') await page.locator('.document-close').click()
   if (id.startsWith('intelFilter')) await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
   if (id.startsWith('plan')) await page.locator('.plan-drawer .drawer-header .icon-button').click()
   if (id === 'saveImport') await page.locator('.save-folio-import-preview button:has-text("取消")').click()
