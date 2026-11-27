@@ -236,7 +236,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     if (id === 'evidenceLedgerSelected') {
       const selected = last('.account-row[aria-pressed="true"]')
       const chip = last('.return-chip')
-      return { ok: selected?.textContent.includes('E-001') && selected?.textContent.includes('库房账册') && chip?.getAttribute('aria-label')?.includes('回到证据板') && chip?.textContent.includes('E-001 原账回查'), selected: selected?.textContent, returnLabel: chip?.getAttribute('aria-label') }
+      return { ok: selected?.textContent.includes('E-001') && selected?.textContent.includes('库房账册') && chip?.getAttribute('aria-label')?.includes('回到证据板') && chip?.textContent.includes('回查 · 账房 · E-001'), selected: selected?.textContent, returnLabel: chip?.getAttribute('aria-label') }
     }
     if (id === 'evidenceLedgerReturned') {
       const board = last('.evidence-board')
@@ -450,7 +450,7 @@ async function openStateSurface(id) {
       return
     }
     const viewport = page.viewportSize()
-    if (await page.locator('.evidence-board .evidence-scroll').last().evaluate(node => node.scrollHeight <= node.clientHeight)) await page.setViewportSize({ width: viewport.width, height: 620 })
+    if (await page.locator('.evidence-board .evidence-scroll').last().evaluate(node => node.scrollHeight <= node.clientHeight)) await page.setViewportSize({ width: viewport.width, height: 420 })
     await activateSource(link, id, '.evidence-board .evidence-scroll')
     await page.locator('.ledger-section').waitFor({ state: 'visible' })
     await clickReturn('.return-chip')
