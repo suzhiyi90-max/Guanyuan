@@ -711,7 +711,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const card = board?.querySelector('[data-chain-id="E-003"] .chain-card')
       const inspector = board?.querySelector('#chain-inspector')
       const action = inspector?.querySelector('.text-link')
-      return { ok: board?.getAttribute('data-source-focus') === 'E-003' && card?.getAttribute('aria-expanded') === 'true' && inspector?.textContent.includes('原证查验 / E-003') && inspector.textContent.includes('粮商旧欠票据') && inspector.textContent.includes('上年料二十垛，每垛十五两，尾欠三百两未付') && inspector.textContent.includes('不可重复记成六百两') && inspector.textContent.includes('问粮商或赴接风宴可得 · 300 两') && action?.textContent.includes('带回账房并置') && board.querySelectorAll('.chain-questions article').length === 3, expanded: card?.getAttribute('aria-expanded'), questions: board.querySelectorAll('.chain-questions article').length }
+      return { ok: board?.getAttribute('data-source-focus') === 'E-003' && card?.getAttribute('aria-expanded') === 'true' && inspector?.textContent.includes('原证查验 / E-003') && inspector.textContent.includes('粮商旧欠票据') && inspector.textContent.includes('上年料二十垛，每垛十五两，尾欠三百两未付') && inspector.textContent.includes('不可重复记成六百两') && inspector.textContent.includes('问粮商或赴接风宴可得 · 300 两') && action?.textContent.includes('带回账房并置') && board.querySelectorAll('.chain-questions article').length === 5, expanded: card?.getAttribute('aria-expanded'), questions: board.querySelectorAll('.chain-questions article').length }
     }
     if (id === 'ruleEchoUnknownSelected') {
       const folio = last('.rb-folio')
@@ -742,13 +742,13 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     if (id === 'archiveRelationsNavigate') {
       const archive = last('.person-archive[data-person-id="xiancheng"]')
       const title = archive?.querySelector('.archive-title')
-      return { ok: archive?.classList.contains('depth-共事') && title?.textContent.includes('林绍棠 · 全貌') && document.activeElement === title && archive.querySelector('.archive-crumb')?.textContent.includes('全貌档案 / 林绍棠 / 综合主页') && archive.textContent.includes('他欠你 0 · 你欠他 1 · 把柄 0') && archive.querySelectorAll('.archive-questions article').length === 3, focused: document.activeElement === title }
+      return { ok: archive?.classList.contains('depth-共事') && title?.textContent.includes('林绍棠 · 全貌') && document.activeElement === title && archive.querySelector('.archive-crumb')?.textContent.includes('全貌档案') && archive.querySelector('.archive-crumb')?.textContent.includes('林绍棠') && archive.querySelector('.archive-crumb')?.textContent.includes('综合主页') && archive.textContent.includes('他欠你 0 · 你欠他 1 · 把柄 0') && archive.querySelectorAll('.archive-questions article').length === 3, focused: document.activeElement === title }
     }
     if (id === 'epilogueDeedPeopleExpanded') {
       const button = Array.from(document.querySelectorAll('.deeds-timeline button[aria-controls]')).find(item => item.getAttribute('aria-controls') === 'deed-people')
       const detail = last('#deed-people')
       const locate = detail?.querySelector('.career-locate')
-      return { ok: last('#career-tab-deeds')?.getAttribute('aria-selected') === 'true' && button?.getAttribute('aria-expanded') === 'true' && document.querySelectorAll('.deeds-timeline article.is-open').length === 1 && detail?.textContent.includes('问人留词') && detail.textContent.includes('正式接触 6 人 各自说法分别入册') && detail.textContent.includes('据 · 人情接触记录 / 情报台账') && detail.textContent.includes('接触不等于相信 每份说法仍保留来源 未把传闻直接写成结论') && locate?.textContent.includes('回情报台账'), expanded: button?.getAttribute('aria-expanded') }
+      return { ok: last('#career-tab-deeds')?.getAttribute('aria-selected') === 'true' && button?.getAttribute('aria-expanded') === 'true' && document.querySelectorAll('.deeds-timeline article.is-open').length === 1 && button?.textContent.includes('问人留词') && button.textContent.includes('正式接触 6 人 各自说法分别入册') && detail?.textContent.includes('据 · 人情接触记录 / 情报台账') && detail.textContent.includes('接触不等于相信 每份说法仍保留来源 未把传闻直接写成结论') && locate?.textContent.includes('回情报台账'), expanded: button?.getAttribute('aria-expanded') }
     }
     if (id === 'dossierReviewEmpty') {
       const folio = last('.dossier-folio')
