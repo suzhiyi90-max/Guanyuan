@@ -52,7 +52,7 @@ const stateSurfaces = [
   ['evidenceCardExpanded', '证据板 · 原证查验', '.evidence-board', '#chain-inspector'],
   ['evidenceLedgerSelected', '证据板回查 · 账房选中', '.content-section', '.account-row[aria-pressed="true"]'],
   ['evidenceLedgerReturned', '证据板回查 · 来处恢复', '.evidence-board', '.evidence-scroll[data-scroll-restored="done"]'],
-  ['evidencePartialUnlock', '证据板 · 审计后部分解锁', '.evidence-board', '.chain-card[data-chain-id="E-002"]'],
+  ['evidencePartialUnlock', '证据板 · 审计后部分解锁', '.evidence-board', '[data-chain-id="E-002"] .chain-card'],
   ['evidenceRovingEnd', '证据板 · 末枚来源钉停靠', '.evidence-board', '[data-chain-id="E-003"] .chain-card:focus'],
   ['evidenceComparisonFocused', '证据板 · 并置卡来源联动', '.evidence-board', '.comparison-card[data-comparison-id="B-1"] .text-link:focus'],
   ['epilogueDeedExpanded', '章末 · 借领状行状展开', '.career-record', '#deed-ledger'],
