@@ -573,7 +573,20 @@ async function openEvidenceFixture() {
 
 async function activateSource(pin, id, scrollSelector) {
   await pin.focus()
-  const expected = await page.locator(scrollSelector).last().evaluate(node => node.scrollTop)
+  const root = page.locator(scrollSelector).last()
+  let expected = await root.evaluate(node => node.scrollTop)
+  if (expected <= 0) {
+    const moved = await root.evaluate(node => {
+      const max = node.scrollHeight - node.clientHeight
+      if (max <= 0) return false
+      node.scrollTop = Math.min(120, max)
+      return true
+    })
+    if (moved) {
+      await pin.evaluate(node => node.focus({ preventScroll: true }))
+      expected = await root.evaluate(node => node.scrollTop)
+    }
+  }
   if (expected <= 0) throw new Error(`${id} 回查起点滚动为 0，无法证明恢复`)
   returnExpectations.set(id, expected)
   await page.keyboard.press('Enter')
