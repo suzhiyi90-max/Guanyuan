@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Check, ChevronDown, FileWarning, Printer, ScrollText, Stamp, X } from 'lucide-react'
 import { goalReckoningOf, type GameState } from '../game/useGame'
@@ -181,6 +181,17 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
   // FE-100：只把本处已翻页序上报给派生的合卷索引，不写回 viewMemory、不落盘。
   useEffect(() => recordFolioVisit('epilogue', visitedPages), [visited])
   const [sealOpen, setSealOpen] = useState(false)
+  const seamTriggerRef = useRef<HTMLButtonElement>(null)
+  const spineSealRef = useRef<HTMLButtonElement>(null)
+  const closeSeam = () => {
+    setSealOpen(false)
+    requestAnimationFrame(() => {
+      const trigger = seamTriggerRef.current
+      const spineSeal = spineSealRef.current
+      const target = trigger?.getClientRects().length ? trigger : spineSeal
+      if (target?.getClientRects().length) target.focus()
+    })
+  }
   const [ghostOn, setGhostOn] = useState(true)
   const [cornerOpen, setCornerOpen] = useState(false)
   // FE-129：印全卷只在打印期间把四页并到 DOM，屏上隐藏、afterprint 即撤，不写存档。
@@ -433,7 +444,7 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
 
         <div className="career-body">
           <nav className={`career-spine ${sealOpen ? 'is-verifying' : ''}`} aria-label="章末页序脊">
-            <button type="button" className="career-spine-seal" aria-expanded={sealOpen} aria-controls="career-seam-slip" aria-label="骑缝半印 · 点开验印" title="骑缝半印 · 点开验印" onClick={() => setSealOpen(value => !value)} />
+            <button ref={spineSealRef} type="button" className="career-spine-seal" aria-expanded={sealOpen} aria-controls={sealOpen ? 'career-seam-slip' : undefined} aria-label="骑缝半印 · 点开验印" title="骑缝半印 · 点开验印" onClick={() => sealOpen ? closeSeam() : setSealOpen(true)} />
             <div className="career-spine-tabs">
               {tabs.map((item, index) => <button key={item.id} type="button" className={tab === item.id ? 'is-current' : ''} tabIndex={-1} aria-pressed={tab === item.id} aria-controls={`career-panel-${item.id}`} aria-label={`第${index + 1}页 · ${item.label}`} data-sound="page:turn" onClick={() => setTab(item.id)}>
                 <i>{String(index + 1).padStart(2, '0')}</i><span>{item.label}</span>
@@ -473,12 +484,12 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
               <span>验印 · 骑缝</span>
               <p>四页同装一脊；半印只作装帧，不作印信、不表判定。</p>
               <button type="button" className="career-ghost-toggle" aria-pressed={ghostOn} onClick={() => setGhostOn(value => !value)}>透印 · {ghostOn ? '开' : '关'}</button>
-              <button type="button" className="career-seam-close" onClick={() => setSealOpen(false)} aria-label="收起验印"><X size={12} /></button>
+              <button type="button" className="career-seam-close" onClick={closeSeam} aria-label="收起验印"><X size={12} /></button>
             </div>
             : <FolioProgress index={tabIndex + 1} total={tabs.length} label={tabs[tabIndex].label} visited={visitedPages} active />}
           <FolioIndex variant="inline" active="epilogue" onOpen={onOpenFolio} />
           <FolioFold active="epilogue" onOpen={onOpenFolio} />
-          <div className="career-page-dots" aria-hidden="true"><em>骑缝</em>{tabs.map(item => <i key={item.id} className={item.id === tab ? 'active' : ''} />)}</div>
+          <div className="career-page-dots"><button ref={seamTriggerRef} type="button" className="career-seam-trigger" aria-expanded={sealOpen} aria-controls={sealOpen ? 'career-seam-slip' : undefined} onClick={() => sealOpen ? closeSeam() : setSealOpen(true)}>骑缝</button>{tabs.map(item => <i key={item.id} className={item.id === tab ? 'active' : ''} aria-hidden="true" />)}</div>
           <button className="primary-button" onClick={goNext}>{tabIndex === tabs.length - 1 ? '合上册子 回到案头' : `续读 ${tabs[tabIndex + 1].label}`}<ArrowRight size={16} /></button>
         </footer>
       </motion.article>

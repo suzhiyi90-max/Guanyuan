@@ -5,6 +5,8 @@ import { mkdirSync } from 'node:fs'
 // 依赖已启动的 vite dev server；只测既有页面，不注入字号或改写产品 DOM。
 const BASE = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const OUT = process.env.TEXT_ZOOM_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-text-zoom`
+const requestedIds = new Set((process.env.TEXT_ZOOM_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean))
+const scoped = items => requestedIds.size ? items.filter(([id]) => requestedIds.has(id)) : items
 const smokeFixtureUrl = name => { const url = new URL(BASE); url.searchParams.set('smoke', name); return url.toString() }
 mkdirSync(OUT, { recursive: true })
 
@@ -108,6 +110,13 @@ const stateSurfaces = [
   ['epilogueDeedDocumentExpanded', '章末 · 呈文行状展开', '.career-record', '#deed-document'],
   ['archiveSecretsUnasked', '人物档案 · 未问秘密空态', '.side-drawer', '.person-archive[data-person-id="foreman"] .archive-empty'],
   ['evidenceArchiveOriginExpanded', '证据板 · 档案回查预展开', '.evidence-board', '#chain-inspector'],
+  ['evidenceFreshEmpty', '证据板 · 新局问题与并置双空态', '.evidence-board', '.chain-questions .chain-empty'],
+  ['evidenceQuestionsReady', '证据板 · 三证五问就绪', '.evidence-board', '.chain-questions article'],
+  ['evidenceQuestionLedgerReturned', '证据板回查 · 借领旧欠选中', '.content-section', '.ledger-preview-note'],
+  ['ledgerGapJumpComparison', '账房 · 差额跳转并置', '.content-section', '.ledger-preview-note'],
+  ['ledgerSelectionDeselected', '账房 · 取消选择归零', '.content-section', '.selection-placeholder'],
+  ['epilogueSeamGhost', '章末 · 骑缝透印', '.career-record', '#career-seam-slip'],
+  ['epilogueTabKeyboard', '章末 · 键盘翻页', '.career-record', '#career-panel-deeds'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -877,6 +886,49 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const focusOk = sourceFocus === 'none' || sourceFocus === 'E-001'
       return { ok: Boolean(board && focusOk && first && !first.disabled && first.getAttribute('aria-expanded') === 'false' && second?.disabled === true && third?.disabled === true && board.querySelector('.chain-note')?.textContent.includes('已解锁 1 / 3 件') && board.querySelector('.chain-questions .chain-empty')?.textContent.includes('先把库房账册与借领状并置 问题才会长出来') && Boolean(board.querySelector('.comparison-list .chain-empty')) && !board.querySelector('#chain-inspector')), sourceFocus, active: document.activeElement?.textContent?.slice(0, 40), unlocked: board?.querySelector('.chain-note')?.textContent }
     }
+    if (id === 'evidenceFreshEmpty') {
+      const board = last('.evidence-board')
+      const documentLink = board?.querySelector('.source-correspondence-grid button')
+      const empties = Array.from(board?.querySelectorAll('.chain-empty') ?? [])
+      return { ok: Boolean(board && documentLink?.disabled === true && empties.length === 2 && empties[0]?.textContent.includes('先把库房账册与借领状并置 问题才会长出来') && empties[1]?.textContent.includes('到呈文「对勘」或账房选两处 疑点会在这里留下可追问的形式') && !board.querySelector('.chain-questions article') && !board.querySelector('.comparison-card')), empties: empties.map(item => item.textContent) }
+    }
+    if (id === 'evidenceQuestionsReady') {
+      const board = last('.evidence-board')
+      const questions = Array.from(board?.querySelectorAll('.chain-questions article') ?? [])
+      return { ok: Boolean(board && questions.length === 5 && board.querySelector('.chain-note')?.textContent.includes('已解锁 3 / 3 件') && !board.querySelector('.chain-questions .chain-empty') && questions[1]?.textContent.includes('借领三百与旧欠三百数额相同') && questions[2]?.textContent.includes('谁有权划这一笔') && questions[3]?.textContent.includes('修造册上旧闸料数与今次拨料逐垛对核') && questions[4]?.textContent.includes('修造册与委员勘报相合')), questions: questions.map(item => item.textContent) }
+    }
+    if (id === 'evidenceQuestionLedgerReturned') {
+      const selected = Array.from(document.querySelectorAll('.account-row[aria-pressed="true"]'))
+      const preview = last('.ledger-selection-preview')
+      const returnChip = last('.return-chip')
+      return { ok: selected.length === 2 && selected[0]?.textContent.includes('E-002') && selected[1]?.textContent.includes('E-003') && preview?.querySelector('header > span')?.textContent.includes('2 / 3') && preview.querySelector('.ledger-preview-note')?.textContent.includes('借领与旧欠数额相同 先核是否同一笔 不相加成六百两') && returnChip?.getAttribute('aria-label') === '回到证据板 · 回查 · 账房 · E-002、E-003', selected: selected.map(item => item.textContent), returnLabel: returnChip?.getAttribute('aria-label') }
+    }
+    if (id === 'ledgerGapJumpComparison') {
+      const selected = Array.from(document.querySelectorAll('.account-row[aria-pressed="true"]'))
+      const preview = last('.ledger-selection-preview')
+      return { ok: last('.ledger-folio-tabs')?.getAttribute('data-active') === 'compare' && selected.length === 2 && selected[0]?.textContent.includes('E-001') && selected[1]?.textContent.includes('E-002') && preview?.querySelector('header > span')?.textContent.includes('2 / 3') && preview.querySelector('.ledger-preview-note')?.textContent.includes('同是三百两 一记运输损耗 一记垫付工食 名目仍待核'), selected: selected.map(item => item.textContent) }
+    }
+    if (id === 'ledgerSelectionDeselected') {
+      const selected = document.querySelectorAll('.account-row[aria-pressed="true"]')
+      const preview = last('.ledger-selection-preview')
+      const button = last('.ledger-compare-button')
+      const empty = preview?.querySelector('.selection-placeholder')
+      return { ok: last('.ledger-folio-tabs')?.getAttribute('data-active') === 'compare' && selected.length === 0 && preview?.querySelector('header > span')?.textContent.includes('0 / 3') && preview.querySelectorAll('.ledger-preview-list article').length === 0 && empty?.textContent.includes('先点两本账 此处会按点选顺序展开并置') && button?.disabled === true && button.textContent.includes('再选一项，开始对勘') && !preview.querySelector('.ledger-preview-note'), count: preview?.querySelector('header > span')?.textContent }
+    }
+    if (id === 'epilogueSeamGhost') {
+      const seal = last('.career-seam-trigger')
+      const toggle = last('.career-ghost-toggle')
+      const slip = last('#career-seam-slip')
+      const pages = last('.career-pages')
+      const ghostStyle = pages ? getComputedStyle(pages, '::before') : null
+      return { ok: seal?.getAttribute('aria-expanded') === 'true' && seal.getAttribute('aria-controls') === 'career-seam-slip' && toggle?.getAttribute('aria-pressed') === 'true' && toggle.textContent.includes('透印 · 开') && pages?.getAttribute('data-seam-ghost') === 'true' && ghostStyle?.display !== 'none' && Number(ghostStyle?.opacity) > 0 && ghostStyle?.backgroundImage !== 'none' && slip?.textContent.includes('半印只作装帧，不作印信、不表判定'), ghost: pages?.getAttribute('data-seam-ghost'), ghostDisplay: ghostStyle?.display, ghostOpacity: ghostStyle?.opacity }
+    }
+    if (id === 'epilogueTabKeyboard') {
+      const tab = last('#career-tab-deeds')
+      const panel = last('#career-panel-deeds')
+      const tabStops = Array.from(document.querySelectorAll('.career-tabs [role="tab"]')).filter(item => item.tabIndex === 0)
+      return { ok: tab?.getAttribute('aria-selected') === 'true' && document.activeElement === tab && Boolean(panel) && panel.getAttribute('aria-labelledby') === 'career-tab-deeds' && tab.querySelector('.folio-tab-dot')?.classList.contains('is-read') && tabStops.length === 1 && tabStops[0] === tab, focused: document.activeElement?.id, tabStops: tabStops.length }
+    }
     if (id === 'personAskCommitted') {
       const drawer = last('.side-drawer')
       const claim = drawer?.querySelector('.obtained-claim')
@@ -1099,6 +1151,78 @@ async function openStateSurface(id) {
     await page.locator('.nav-intel').click()
     await page.locator('.evidence-entry').click()
     await page.locator('.evidence-board .chain-note').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceFreshEmpty') {
+    await enterFreshToday()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-questions .chain-empty').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceQuestionsReady') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-questions article').first().waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceQuestionLedgerReturned') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-questions article').nth(1).getByRole('button', { name: '回查问题 2 所据账证' }).click()
+    await page.locator('.ledger-preview-note').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'ledgerGapJumpComparison') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-gap-toggle').click()
+    await page.locator('#ledger-gap-paper').getByRole('button', { name: '去并置这两项' }).click()
+    await page.locator('.ledger-preview-note').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'ledgerSelectionDeselected') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-folio-tabs').getByRole('tab', { name: '并置', exact: true }).click()
+    const row = page.locator('.account-row').filter({ hasText: 'E-001' })
+    await row.click()
+    await row.click()
+    await page.locator('.ledger-preview-list article').waitFor({ state: 'hidden' })
+    await page.locator('.selection-placeholder').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'epilogueSeamGhost' || id === 'epilogueTabKeyboard') {
+    await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.scene-panel').waitFor({ state: 'visible' })
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.epilogue-entry').click()
+    if (id === 'epilogueSeamGhost') {
+      await page.locator('.career-seam-trigger').click()
+      await page.locator('.career-ghost-toggle').click()
+      await page.locator('.career-pages[data-seam-ghost="false"]').waitFor({ state: 'visible' })
+      await page.locator('.career-ghost-toggle').click()
+      await page.locator('.career-pages[data-seam-ghost="true"]').waitFor({ state: 'visible' })
+      await page.locator('.career-seam-close').click()
+      await page.locator('#career-seam-slip').waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.classList.contains('career-seam-trigger') && document.activeElement?.getAttribute('aria-controls') === null)
+      await page.locator('.career-seam-trigger').click()
+      await page.locator('#career-seam-slip').waitFor({ state: 'visible' })
+    } else {
+      await page.locator('#career-tab-citation').focus()
+      await page.keyboard.press('ArrowRight')
+      await page.locator('#career-panel-deeds').waitFor({ state: 'visible' })
+    }
     return
   }
   if (id === 'personAskCommitted') {
@@ -1663,6 +1787,13 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
+  if (id === 'evidenceFreshEmpty' || id === 'evidenceQuestionsReady') await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'evidenceQuestionLedgerReturned') {
+    await page.locator('.return-chip').click()
+    await page.locator('.evidence-board').waitFor({ state: 'visible' })
+    await page.locator('[aria-label="收起并置"]').click()
+  }
+  if (id === 'epilogueSeamGhost' || id === 'epilogueTabKeyboard') await page.locator('[aria-label="收起考语与行状"]').click()
   if (id === 'documentCompareRemembered') await page.locator('.document-close').click()
   if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded') await page.locator('[aria-label="收起并置"]').click()
   if (id === 'personAskCommitted') await page.locator('.side-drawer .drawer-header .icon-button').click()
@@ -2501,7 +2632,7 @@ try {
     })
     await page.reload({ waitUntil: 'domcontentloaded' })
 
-    for (const [id, label] of surfaces) {
+    for (const [id, label] of scoped(surfaces)) {
       if (id === 'today') {
         await page.locator('.goal-card').first().click()
         await page.locator('button:has-text("以此立志，进入第一日")').click()
@@ -2516,17 +2647,17 @@ try {
       if (id === 'cases') await page.locator('.document-close').click()
     }
 
-    for (const [id, label, rootSelector, readySelector] of overlaySurfaces) {
+    for (const [id, label, rootSelector, readySelector] of scoped(overlaySurfaces)) {
       await openOverlay(id)
       await inspect(width, id, label, rootSelector, readySelector)
       await closeOverlay(id)
     }
-    for (const [id, label, rootSelector, readySelector] of featureSurfaces) {
+    for (const [id, label, rootSelector, readySelector] of scoped(featureSurfaces)) {
       await openFeatureSurface(id)
       await inspect(width, id, label, rootSelector, readySelector)
       await closeFeatureSurface(id)
     }
-    for (const [id, label, rootSelector, readySelector] of stateSurfaces) {
+    for (const [id, label, rootSelector, readySelector] of scoped(stateSurfaces)) {
       await openStateSurface(id)
       await inspect(width, id, label, rootSelector, readySelector)
       await closeStateSurface(id)
@@ -2538,6 +2669,6 @@ try {
 
 await browser.close()
 const passed = results.filter(result => result.ok).length
-const expected = (surfaces.length + overlaySurfaces.length + featureSurfaces.length + stateSurfaces.length) * 2
+const expected = (scoped(surfaces).length + scoped(overlaySurfaces).length + scoped(featureSurfaces).length + scoped(stateSurfaces).length) * 2
 console.log(`Text zoom contracts ${passed}/${expected}${passed === expected && results.length === expected ? ' PASS' : ' FAIL'}`)
 if (passed !== expected || results.length !== expected) process.exit(1)
