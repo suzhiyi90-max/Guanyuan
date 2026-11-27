@@ -639,7 +639,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const sheet = last('.document-sheet')
       const panel = sheet?.querySelector('#document-panel')
       const remember = sheet?.querySelector('.remember-button')
-      return { ok: last('#document-tab-original')?.getAttribute('aria-selected') === 'true' && panel?.getAttribute('data-doc-mode') === 'original' && panel.getAttribute('data-review-group') === 'cause' && panel.getAttribute('data-seam-lit') === 'false' && panel.querySelector('.vertical-title')?.textContent.includes('为呈报东堤渗险情事') && panel.querySelector('.original-source-pin')?.textContent.includes('初稿 · 证据钉已选') && sheet.querySelector('.doc-status')?.textContent.includes('两版有改') && remember?.disabled === true && remember.textContent.includes('已记入情报台账'), mode: panel?.getAttribute('data-doc-mode'), remembered: remember?.textContent }
+      return { ok: last('#document-tab-original')?.getAttribute('aria-selected') === 'true' && panel?.getAttribute('data-doc-mode') === 'original' && panel.getAttribute('data-review-group') === 'cause' && panel.getAttribute('data-seam-lit') === 'false' && panel.querySelector('.vertical-title')?.textContent.includes('为呈报东堤渗险情事') && panel.querySelector('.original-source-pin')?.textContent.includes('初稿 · 只作查验焦点') && sheet.querySelector('.doc-status')?.textContent.includes('两版有改') && remember?.disabled === true && remember.textContent.includes('已记入情报台账'), mode: panel?.getAttribute('data-doc-mode'), remembered: remember?.textContent }
     }
     if (id === 'dossierEvidenceEmpty') {
       const folio = last('.dossier-folio')
