@@ -442,6 +442,7 @@ async function openStateSurface(id) {
     await page.locator('#chain-inspector').waitFor({ state: 'visible' })
     const link = page.locator('#chain-inspector .text-link')
     await link.scrollIntoViewIfNeeded()
+    if (id === 'evidenceCardExpanded') return
     if (id === 'evidenceLedgerSelected') {
       await link.click()
       await page.locator('.ledger-section').waitFor({ state: 'visible' })
