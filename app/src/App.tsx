@@ -54,6 +54,7 @@ import { NarratorConfig } from './components/NarratorConfig'
 import { ambientPeopleOf, presentPeopleOf } from './game/presence'
 import type { EchoFocus, PowerContext, PowerHandler, PowerHandlers } from './power'
 import type { ClueSource, DocMode, OfficialActionId, OverlayId, SceneId, SectionId } from './types'
+import type { LedgerReportChoice } from './game/model'
 
 const navItems = [
   { id: 'today' as SectionId, label: '今日', icon: Landmark },
@@ -352,6 +353,15 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     if (game.rememberLedger(selectedLedger) === 'ok') {
       notify('账目疑点已并置', '只记录流转差异，不自动给主簿或粮商定责。')
     }
+  }
+
+  const handleReportLedger = (choice: LedgerReportChoice) => {
+    const label = choice === 'book' ? '账面领出 4,500 两' : '河工实收 4,200 两'
+    return routeCommandFeedback(
+      game.reportLedger(choice),
+      reason => notify('报部未提交', `命令层拒绝（${reason}），账册未改变。`),
+      () => notify('报部已入卷', `${label}；差额三百两仍记差额，不改证据真相。`),
+    )
   }
 
   const handleAsk = () => {
@@ -1028,7 +1038,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
             </motion.div>}
             {activeSection === 'affairs' && <AffairsSection key="affairs" state={state} onOpenPlan={openPlan} onOpenEvidence={() => setOverlay('evidence')} onOpenReview={() => setOverlay('review')} onOpenEpilogue={() => setOverlay('epilogue')} onNavigate={navigate} onGoRiver={() => { setActiveSection('today'); changeScene('river') }} onOpenCausality={openCausality} onOpenBrief={openBrief} clockRequest={clockRequest} onOpenWorld={currentEvent ? () => setOverlay('world') : undefined} />}
             {activeSection === 'people' && <PeopleSection key="people" state={state} onSelect={openPerson} onOpenDebt={openDebt} onOpenDebtFor={openDebtFor} focusRequest={peopleRequest} />}
-            {activeSection === 'ledger' && <LedgerSection key="ledger" unlocked={state.unlocked} selected={selectedLedger} onToggle={id => toggleSelection(id, 'ledger')} onRemember={handleRememberLedger} remembered={ledgerRemembered} onAudit={handleAudit} audited={audited} onOpenEvidence={() => setOverlay('evidence')} material={state.material} state={state} recentSpots={recentForDesk} onRecentJump={jumpRecent} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'ledger')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} />}
+            {activeSection === 'ledger' && <LedgerSection key="ledger" unlocked={state.unlocked} selected={selectedLedger} onToggle={id => toggleSelection(id, 'ledger')} onRemember={handleRememberLedger} remembered={ledgerRemembered} onReport={handleReportLedger} onAudit={handleAudit} audited={audited} onOpenEvidence={() => setOverlay('evidence')} material={state.material} state={state} recentSpots={recentForDesk} onRecentJump={jumpRecent} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'ledger')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} />}
             {activeSection === 'life' && <LifeSection key="life" privateFunds={state.privateFunds} giftEntries={state.giftEntries} onOpenBanquet={() => setOverlay('banquet')} onOpenAtlas={stationId => openAtlas('city', stationId)} log={state.log} period={period} state={state} requestedSpace={lifeDestination.space} requestedStreetId={lifeDestination.streetId} requestVersion={lifeDestination.version} recentSpots={recentForDesk} onRecentJump={jumpRecent} readAcrossJump={readAcrossJump} onOpenRumor={openRumorTarget} onOpenPlace={openPlace} />}
           </AnimatePresence>
         </div>

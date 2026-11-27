@@ -1,4 +1,4 @@
-import { goals, ledgerRows, people } from '../data'
+import { goals, ledgerRows, ledgerThree, people } from '../data'
 import type { EventRegistry } from '../domain/event-registry'
 import { rebuildReadOnlyProjection, type ReadOnlyProjection, type ReplayFailure, type StreamCursor } from '../domain/event-replay'
 import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
@@ -66,6 +66,24 @@ export function reducePreviewRuntimeEvent(
         clues: [...state.clues, { id: `C-${state.clues.length + 1}`, text: `并置 ${ids}：三百两在库账、借领与旧欠中的名义不同，须核是否同一笔，不得重复计成六百两。`, source: 'ledger', refs: selected, day: state.day }],
         comparisons: [...state.comparisons, { id: `B-${state.comparisons.length + 1}`, source: 'ledger', refs: selected, question: '同一笔三百两，在几本账里各叫什么名字？经手人分别是谁？', day: state.day }],
         log: { ...state.log, stuck: '三百两名义不一，须核同一笔账的流转与责任' },
+      }
+    }
+
+    case 'ledger.reported': {
+      if (state.ledgerReport) return rejectReplay('ledger-already-reported')
+      if (!state.unlocked.includes('E-001')) return rejectReplay('ledger-source-unavailable')
+      const choice = payload.choice
+      if (choice !== 'book' && choice !== 'actual') return rejectReplay('ledger-report-choice-invalid')
+      const label = choice === 'book' ? '账面领出' : '河工实收'
+      const amount = choice === 'book' ? ledgerThree.book : ledgerThree.actual
+      return {
+        ...state,
+        ledgerReport: choice,
+        log: {
+          ...state.log,
+          done: `报部已记：${label} ${amount.toLocaleString('zh-CN')} 两`,
+          stuck: '差额三百两仍记差额，报部选择不改证据真相',
+        },
       }
     }
 

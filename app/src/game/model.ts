@@ -1,6 +1,8 @@
 import type { TaskOutcome } from './schedule'
 import type { Clue, Comparison, GameLog, OfficialActionId, RiverPlan, TaskStage, ToastMessage } from '../types'
 
+export type LedgerReportChoice = 'book' | 'actual'
+
 export interface GameState {
   goalId: string | null
   day: number
@@ -15,6 +17,7 @@ export interface GameState {
   officialRead: boolean
   material: { arrived: number; transit: number; unsent: number }
   outcome: TaskOutcome | null
+  ledgerReport: LedgerReportChoice | null
   handledEvents: string[]
   pendingEvent: string | null
   probeKnown: boolean

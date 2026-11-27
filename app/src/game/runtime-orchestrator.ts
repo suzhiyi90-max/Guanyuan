@@ -16,7 +16,7 @@ import type { WorldTime } from '../domain/shared/world-time'
 import { officialAvailableOf, periods } from './engine'
 import type { RiverPlan } from '../types'
 import { createInitialGameState } from './initial-state'
-import type { GameState } from './model'
+import type { GameState, LedgerReportChoice } from './model'
 import { rebuildPreviewRuntimeProjection } from './runtime-projection'
 import { createPreviewRuntimeRegistry, type PreviewRuntimeEventKind } from './runtime-registry'
 
@@ -27,6 +27,7 @@ export type PreviewRuntimeIntent =
   | { readonly kind: 'goal.selected'; readonly payload: { readonly goalId: string } }
   | { readonly kind: 'document.remembered'; readonly payload: { readonly selectedIds: readonly string[] } }
   | { readonly kind: 'ledger.remembered'; readonly payload: { readonly selectedIds: readonly string[] } }
+  | { readonly kind: 'ledger.reported'; readonly payload: { readonly choice: LedgerReportChoice } }
   | { readonly kind: 'person.asked'; readonly payload: { readonly personId: string } }
   | { readonly kind: 'records.audited'; readonly payload: Record<string, never> }
   | { readonly kind: 'river.probed'; readonly payload: Record<string, never> }

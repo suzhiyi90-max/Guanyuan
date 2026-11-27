@@ -10,6 +10,7 @@ export type PreviewRuntimeEventKind =
   | 'goal.selected'
   | 'document.remembered'
   | 'ledger.remembered'
+  | 'ledger.reported'
   | 'person.asked'
   | 'records.audited'
   | 'river.probed'
@@ -59,6 +60,11 @@ function selectedIdsPayload(payload: unknown): boolean {
   return payload.selectedIds.length <= 8 && new Set(payload.selectedIds).size === payload.selectedIds.length
 }
 
+function ledgerReportPayload(payload: unknown): boolean {
+  return isRecord(payload) && hasExactKeys(payload, ['choice'])
+    && (payload.choice === 'book' || payload.choice === 'actual')
+}
+
 function riverPlanPayload(payload: unknown): boolean {
   if (!isRecord(payload) || !hasExactKeys(payload, ['plan']) || !isRecord(payload.plan)) return false
   const plan = payload.plan
@@ -106,6 +112,7 @@ const definitions: readonly {
   { kind: 'goal.selected', validate: oneString('goalId') },
   { kind: 'document.remembered', validate: selectedIdsPayload },
   { kind: 'ledger.remembered', validate: selectedIdsPayload },
+  { kind: 'ledger.reported', validate: ledgerReportPayload },
   { kind: 'person.asked', validate: oneString('personId') },
   { kind: 'records.audited', validate: emptyPayload },
   { kind: 'river.probed', validate: emptyPayload },

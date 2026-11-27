@@ -22,7 +22,7 @@ function base(over: Partial<GameState> = {}): GameState {
   return {
     goalId: null, day: 1, periodIndex: 0, clues: [], comparisons: [], unlocked: ['E-001', 'P-006'],
     asked: [], completedActions: [], plan: null, officialActions: [], officialRead: false,
-    material: { arrived: 30, transit: 10, unsent: 10 }, outcome: null, handledEvents: [], pendingEvent: null,
+    material: { arrived: 30, transit: 10, unsent: 10 }, outcome: null, ledgerReport: null, handledEvents: [], pendingEvent: null,
     probeKnown: false, privateFunds: 60, giftEntries: [],
     log: { done: '', stuck: '', rumor: '' },
     ...over,
@@ -34,7 +34,7 @@ const plan = { leader: 'foreman', leaderName: '赵九河', material: 30, labor: 
 eq('晨→午', advancePeriod(base()).periodIndex, 1)
 eq('暮→夜', advancePeriod(base({ periodIndex: 2 })).periodIndex, 3)
 { const s = advancePeriod(base({ periodIndex: 3, day: 4 })); eq('夜→次日晨', [s.day, s.periodIndex], [5, 0]) }
-eq('日封顶10', advancePeriod(base({ periodIndex: 3, day: 10 })).day, 10)
+eq('日封顶11', advancePeriod(base({ periodIndex: 3, day: 11 })).day, 11)
 
 /* 耗段 */
 { const s = spendAction(base(), 'probe'); ok('耗段记key', s!.completedActions.includes('probe')); eq('耗段推进', s!.periodIndex, 1) }

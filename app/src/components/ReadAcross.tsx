@@ -30,6 +30,11 @@ export function ReadAcross({ state, variant = 'page', active, onOpen, folioVisit
   const longForm = state.clues.length > 2 || state.giftEntries.length > 2
   const clues = (expanded ? state.clues.slice() : state.clues.slice(-2)).reverse()
   const gifts = (expanded ? state.giftEntries.slice() : state.giftEntries.slice(-2)).reverse()
+  const reportStatus = state.ledgerReport === 'book'
+    ? `已报 ${format(ledgerThree.book)}`
+    : state.ledgerReport === 'actual'
+      ? `已报 ${format(ledgerThree.actual)}`
+      : '报部待定'
   const link = (target: ReadAcrossTarget, label: string) => {
     if (onOpen && active !== target) return <button type="button" data-folio-mount="true" onClick={() => onOpen(target)}>{label}<ArrowRight size={10} /></button>
     if (active === target) return <span className="read-across-here">当前页</span>
@@ -42,7 +47,7 @@ export function ReadAcross({ state, variant = 'page', active, onOpen, folioVisit
         <header className="read-across-strip-head"><span>章节将合时</span><b>账 · 疑 · 礼会读到</b><em className="read-colhead" data-colhead-slip="true">第 01–03 栏</em><small>只读对读</small></header>
         <div className="read-across-strip-grid">
           <button type="button" data-folio-mount="true" className={active === 'ledger' ? 'is-current' : ''} onClick={() => onOpen?.('ledger')} disabled={!onOpen || active === 'ledger'} aria-label={`账房三数 · 差额 ${ledgerThree.gap} 两`}>
-            <i>账</i><b>{format(ledgerThree.gap)}</b><span>两差额 · 报部待定</span><small>{format(ledgerThree.book)} → {format(ledgerThree.actual)}</small>
+            <i>账</i><b>{format(ledgerThree.gap)}</b><span>两差额 · {reportStatus}</span><small>{format(ledgerThree.book)} → {format(ledgerThree.actual)}</small>
           </button>
           <button type="button" data-folio-mount="true" className={active === 'intel' ? 'is-current' : ''} onClick={() => onOpen?.('intel')} disabled={!onOpen || active === 'intel'} aria-label={`情报台账 · ${state.clues.length} 条疑点`}>
             <i>疑</i><b>{state.clues.length}</b><span>条疑点 · 来源仍在</span><small>{clues[0] ? clues[0].text : '尚无记下的疑点'}</small>
@@ -63,7 +68,7 @@ export function ReadAcross({ state, variant = 'page', active, onOpen, folioVisit
       </header>
       <div className="read-across-columns">
         <article className="read-across-col is-ledger" data-col="1">
-          <header><i>账</i><div><span>账房三数</span><b>差额 {format(ledgerThree.gap)} 两</b></div><em className="read-colhead" data-colhead-slip="true">第 01 / 03 栏</em><small>报部待定</small></header>
+          <header><i>账</i><div><span>账房三数</span><b>差额 {format(ledgerThree.gap)} 两</b></div><em className="read-colhead" data-colhead-slip="true">第 01 / 03 栏</em><small>{reportStatus}</small></header>
           <dl>
             <div><dt>账面领出</dt><dd>{format(ledgerThree.book)}<small>两</small></dd></div>
             <div><dt>河工实收</dt><dd>{format(ledgerThree.actual)}<small>两</small></dd></div>

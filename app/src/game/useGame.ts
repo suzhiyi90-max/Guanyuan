@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { people } from '../data'
 import { goalReckoningOf, officialAvailableOf, periods, verdictOf } from './engine'
 import type { OfficialActionId, RiverPlan, TaskStage, ToastMessage } from '../types'
-import type { GameState } from './model'
+import type { GameState, LedgerReportChoice } from './model'
 export type { GameState } from './model'
 import type { CommandResult } from './commands'
 import {
@@ -365,6 +365,10 @@ export function useGuanyuanGame() {
     return result.status === 'rejected' ? 'done' as const : 'ok' as const
   }, [commitIntent])
 
+  const reportLedger = useCallback((choice: LedgerReportChoice) => (
+    asCommandResult(commitIntent({ kind: 'ledger.reported', payload: { choice } }))
+  ), [commitIntent])
+
   const askPerson = useCallback((personId: string) => {
     const current = runtimeRef.current!.state
     if (!people.some(person => person.id === personId)) return 'missing' as const
@@ -472,6 +476,7 @@ export function useGuanyuanGame() {
     setGoal,
     rememberDocument,
     rememberLedger,
+    reportLedger,
     askPerson,
     audit,
     probe,

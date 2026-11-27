@@ -15,6 +15,7 @@ export function createInitialGameState(): GameState {
     officialRead: false,
     material: { arrived: 30, transit: 10, unsent: 10 },
     outcome: null,
+    ledgerReport: null,
     handledEvents: [],
     pendingEvent: null,
     probeKnown: false,

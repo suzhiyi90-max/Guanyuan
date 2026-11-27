@@ -35,6 +35,7 @@ import { DecencyLine } from './DecencyLine'
 import { GrowthPreview } from './GrowthPreview'
 import { revealDepthOf, sharedHistoryOf, specialtyOf } from '../game/people'
 import type { GameState } from '../game/useGame'
+import type { LedgerReportChoice } from '../game/model'
 import type { PowerContext, PowerHandlers } from '../power'
 import type { GameLog, Period, SceneId } from '../types'
 
@@ -431,7 +432,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
   )
 }
 
-export function LedgerSection({ unlocked, selected, onToggle, onRemember, remembered, onAudit, audited, onOpenEvidence, material, state, recentSpots, onRecentJump, readAcrossJump, onOpenLastReview, reviewOrigin, onBackReviewOrigin, onOpenFolio }: { unlocked: string[], selected: string[], onToggle: (id: string) => void, onRemember: () => void, remembered: boolean, onAudit: () => void, audited: boolean, onOpenEvidence: () => void, material: { arrived: number, transit: number, unsent: number }, state?: GameState, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void }) {
+export function LedgerSection({ unlocked, selected, onToggle, onRemember, remembered, onReport, onAudit, audited, onOpenEvidence, material, state, recentSpots, onRecentJump, readAcrossJump, onOpenLastReview, reviewOrigin, onBackReviewOrigin, onOpenFolio }: { unlocked: string[], selected: string[], onToggle: (id: string) => void, onRemember: () => void, remembered: boolean, onReport: (choice: LedgerReportChoice) => boolean, onAudit: () => void, audited: boolean, onOpenEvidence: () => void, material: { arrived: number, transit: number, unsent: number }, state?: GameState, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenLastReview?: (focus: string) => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void }) {
   const reduceMotion = useReducedMotion()
   // FE-090：料账焦点只存会话内记忆，回跳与再入仍停在原段；不改账目与差额。
   const [materialFocus, setMaterialFocus] = useViewMemory<'arrived' | 'transit' | 'unsent'>('ledger-material-focus', 'arrived')
@@ -448,6 +449,12 @@ export function LedgerSection({ unlocked, selected, onToggle, onRemember, rememb
   useEffect(() => recordFolioVisit('ledger', visitedPages), [visited])
   const folioIndex = Math.max(1, folioOrder.indexOf(ledgerFolio) + 1)
   const [gapOpen, setGapOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportChoice, setReportChoice] = useState<LedgerReportChoice | null>(state?.ledgerReport ?? null)
+  const reported = state?.ledgerReport ?? null
+  const reportAmount = reported === 'book' ? ledgerThree.book : reported === 'actual' ? ledgerThree.actual : null
+  const reportLabel = reported === 'book' ? '账面领出' : reported === 'actual' ? '河工实收' : null
+  const submitReport = () => { if (reportChoice && !reported) onReport(reportChoice) }
   const total = material.arrived + material.transit + material.unsent
   const pct = (value: number) => `${(value / 50) * 100}%`
   const inspectLedgerRow = (id: string) => { if (!selected.includes(id)) onToggle(id) }
@@ -470,7 +477,55 @@ export function LedgerSection({ unlocked, selected, onToggle, onRemember, rememb
   return (
     <motion.section className="content-section ledger-section" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} onKeyDown={event => { handleFolioReturnKey(event) }}>
       <header className="section-heading"><div><span className="eyebrow">账房 / 银与料分开，事实与说法分开</span><h1>同一笔三百两，四本账。</h1><p>账面平，不等于事情平。把单据并置，才知道下一个问题该问谁。</p></div><div className="rb-inline-column"><LastReviewChip compact onOpen={focus => onOpenLastReview?.(focus)} origin={reviewOrigin} onBack={onBackReviewOrigin} /><RuleChip clause="ledger-three" compact label="依 11.6" /><div className="ledger-head-actions"><button className="outline-button" onClick={onAudit}><BookOpen size={16} />{audited ? '旧册已细查' : '细查旧册 · 1 时段'}</button><button className="outline-button ledger-print" onClick={() => printSurface('ledger')} title="印此页"><Printer size={15} />印此页</button></div></div></header>
-      <div className="money-equation money-ledger-strip" data-focus-id="ledger-three"><button className="money-number" onClick={() => inspectLedgerRow('E-001')} aria-pressed={selected.includes('E-001')} aria-label="查验账面领出来源"><span>账面领出</span><b><AnimatedNumber value={ledgerThree.book} /><small>两</small></b><em>E-001 · 估册与领状</em></button><i>=</i><button className="money-number" onClick={() => inspectLedgerRow('E-001')} aria-pressed={selected.includes('E-001')} aria-label="查验河工实收来源"><span>河工实收</span><b><AnimatedNumber value={ledgerThree.actual} /><small>两</small></b><em>E-001 · 库房与专账</em></button><i>+</i><button className="money-number money-gap" onClick={onOpenEvidence} aria-label="打开差额三百两证据链"><span>差额 · 尚待定性</span><b><AnimatedNumber value={ledgerThree.gap} /><small>两</small></b><em>打开证据链 · 不直接定罪</em></button><div className="equation-note"><span className="report-pending">报部 · 待定</span>只能记「差额三百两」<br />不能在证据不足时写成「贪了三百两」</div></div>
+      <div className="money-equation money-ledger-strip" data-focus-id="ledger-three"><button className="money-number" onClick={() => inspectLedgerRow('E-001')} aria-pressed={selected.includes('E-001')} aria-label="查验账面领出来源"><span>账面领出</span><b><AnimatedNumber value={ledgerThree.book} /><small>两</small></b><em>E-001 · 估册与领状</em></button><i>=</i><button className="money-number" onClick={() => inspectLedgerRow('E-001')} aria-pressed={selected.includes('E-001')} aria-label="查验河工实收来源"><span>河工实收</span><b><AnimatedNumber value={ledgerThree.actual} /><small>两</small></b><em>E-001 · 库房与专账</em></button><i>+</i><button className="money-number money-gap" onClick={onOpenEvidence} aria-label="打开差额三百两证据链"><span>差额 · 尚待定性</span><b><AnimatedNumber value={ledgerThree.gap} /><small>两</small></b><em>打开证据链 · 不直接定罪</em></button><div className="equation-note"><button type="button" className={`report-pending report-pending-button ${reported ? 'is-reported' : ''}`} aria-expanded={reportOpen} aria-controls="ledger-report-paper" onClick={() => setReportOpen(value => !value)}>{reported ? `报部 · 已记 ${reportAmount?.toLocaleString('zh-CN')}` : '报部 · 待定'}</button><span>只能记「差额三百两」<br />不能在证据不足时写成「贪了三百两」</span><button type="button" className="text-link ledger-report-open" onClick={() => setReportOpen(true)}>{reported ? '看报部回执' : '拟定报部'}</button></div></div>
+      <AnimatePresence initial={false}>
+        {reportOpen && (
+          <motion.section
+            key="ledger-report"
+            id="ledger-report-paper"
+            className="ledger-report-paper"
+            data-report-state={reported ? 'accepted' : 'draft'}
+            aria-label="报部回执"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: reduceMotion ? 0 : .22, ease: [.22, 1, .36, 1] }}
+          >
+            <div className="ledger-report-inner">
+              <header className="ledger-report-head">
+                <div><span className="eyebrow">报部 / 只记一个数</span><h2>{reported ? '报部已入卷' : '账面与实收，报哪一个？'}</h2></div>
+                <button type="button" className="text-link" onClick={() => setReportOpen(false)}>收起</button>
+              </header>
+              <div className="ledger-report-choices">
+                {([
+                  ['book', '账面领出', ledgerThree.book, 'E-001 · 估册与领状'],
+                  ['actual', '河工实收', ledgerThree.actual, 'E-001 · 库房与专账'],
+                ] as const).map(([choice, label, amount, source]) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className={reportChoice === choice ? 'selected' : ''}
+                    aria-pressed={reportChoice === choice}
+                    disabled={Boolean(reported)}
+                    onClick={() => setReportChoice(choice)}
+                  >
+                    <span>{label}</span><b>{amount.toLocaleString('zh-CN')}<small>两</small></b><em>{source}</em>
+                  </button>
+                ))}
+              </div>
+              {reported ? (
+                <div className="ledger-report-receipt" role="status"><Check size={16} /><span>报部已入卷 · {reportLabel} {reportAmount?.toLocaleString('zh-CN')} 两；差额 300 两仍待定性。</span></div>
+              ) : (
+                <p className="ledger-report-boundary">只能二选一；报部选择不改 E-001 原文，也不把差额写成贪墨。</p>
+              )}
+              <footer className="ledger-report-actions">
+                <span>{reported ? '同一报部命令不重复入卷' : '提交后写入事件流与三行日志'}</span>
+                <button type="button" className="primary-button" disabled={!reportChoice || Boolean(reported)} onClick={submitReport}>{reported ? '已入卷 · 不重复提交' : '提交报部'}</button>
+              </footer>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
       <div className="ledger-gap-bar">
         <button type="button" className="ledger-gap-toggle" aria-expanded={gapOpen} aria-controls="ledger-gap-paper" onClick={() => setGapOpen(value => !value)}>
           <span>{gapOpen ? '收起差额构成' : '差额三百两 · 拆开看构成'}</span>
