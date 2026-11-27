@@ -58,7 +58,7 @@ const stateSurfaces = [
   ['epilogueDeedExpanded', '章末 · 借领状行状展开', '.career-record', '#deed-ledger'],
   ['epilogueReadAcrossExpanded', '章末 · 三向对读展开余项', '.career-record', '.read-across[data-readacross-expanded="true"]'],
   ['epilogueLedgerReturned', '章末 · 回账房再归位', '.career-record', '#career-panel-legacy'],
-  ['todayOutcome', '今日案头 · 验收已下', '.today-aside', '.outcome-slip'],
+  ['todayOutcome', '今日案头 · 验收已下', '.desk-sheet', '.desk-sheet .outcome-slip'],
   ['peopleDebtFocused', '人情谱 · 名目定位人情簿', '.debt-folio', '.debt-entry[data-person-id="xiancheng"][data-debt-focus="true"]'],
   ['briefImpeach', '文书拟稿 · 揭参稿', '.brief-folio', '.brief-sheet[aria-label="揭拟稿"]'],
   ['profileAccum', '自我履历 · 积累墨点带', '.profile-folio', '#profile-sec-accum'],
@@ -574,8 +574,9 @@ async function openStateSurface(id) {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
     if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
-    await page.locator('.outcome-slip').waitFor({ state: 'visible' })
-    await page.locator('.outcome-slip').scrollIntoViewIfNeeded()
+    await page.locator('.desk-tab').click()
+    await page.locator('.desk-sheet .outcome-slip').waitFor({ state: 'visible' })
+    await page.locator('.desk-sheet .outcome-slip').scrollIntoViewIfNeeded()
     return
   }
   if (id === 'peopleDebtFocused') {
@@ -730,6 +731,7 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
+  if (id === 'todayOutcome') await page.locator('[aria-label="关闭今日案头"]').click()
   if (id === 'peopleDebtFocused') await page.locator('[aria-label="收起人情簿"]').click()
   if (id === 'briefImpeach') await page.locator('[aria-label="收起文书拟稿"]').click()
   if (id === 'profileAccum') await page.locator('[aria-label="合上履历"]').click()
