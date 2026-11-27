@@ -254,7 +254,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const panel = last('#document-panel')
       const selected = Array.from(panel?.querySelectorAll('.compare-row button.selected[aria-pressed="true"]') ?? [])
       const chip = last('.return-chip')
-      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && selected.length === 2 && selected[0]?.textContent.includes('堤土未实所致') && selected[1]?.textContent.includes('闸底情形未明，须探挖勘明') && panel?.getAttribute('data-review-focus') === 'cause-initial' && chip?.textContent.includes('回查 · 文书'), selected: selected.map(item => item.textContent), focus: panel?.getAttribute('data-review-focus'), returnLabel: chip?.getAttribute('aria-label') }
+      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && selected.length === 2 && selected[0]?.textContent.includes('堤土未实所致') && selected[1]?.textContent.includes('闸底情形未明，须探挖勘明') && panel?.getAttribute('data-review-group') === 'cause-initial' && chip?.textContent.includes('回查 · 文书'), selected: selected.map(item => item.textContent), focus: panel?.getAttribute('data-review-group'), returnLabel: chip?.getAttribute('aria-label') }
     }
     if (id === 'intelDocumentReturned') return intelReturn('存疑', 'C-1')
     if (id === 'intelLedgerSelected') {
@@ -625,7 +625,7 @@ async function openFeatureSurface(id) {
   }
   if (id === 'intelRiverSelected' || id === 'intelRiverReturned') {
     await openIntelligenceFixture('day10-night')
-    const pin = page.locator('.clue-card .clue-source').filter({ hasText: '来源 东堤探挖记录' })
+    const pin = page.locator('.clue-card').filter({ hasText: 'C-5' }).locator('.clue-source')
     await activateSource(pin, id, '.intelligence-drawer .drawer-scroll')
     await page.locator('.hotspot-seep').waitFor({ state: 'visible' })
     if (id === 'intelRiverReturned') {
