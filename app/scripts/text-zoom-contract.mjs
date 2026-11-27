@@ -537,7 +537,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
     if (id === 'briefPetition') {
       const tab = Array.from(document.querySelectorAll('.brief-tabs [role="tab"]')).find(item => item.textContent.includes('禀帖'))
       const sheet = last('.brief-sheet[aria-label="禀帖拟稿"]')
-      return { ok: tab?.getAttribute('aria-selected') === 'true' && sheet?.textContent.includes('拟稿 · 未入卷') && sheet.textContent.includes('卑职谨禀大人钧座') && sheet.textContent.includes('东堤渗水一事，已于第一日暮先抢后报') && sheet.textContent.includes('委员勘报已至，与探挖相合，谨候验收题销') && sheet.textContent.includes('永济县知县 · 第八日'), selected: tab?.textContent }
+      return { ok: tab?.getAttribute('aria-selected') === 'true' && sheet?.textContent.includes('拟稿 · 未入卷') && sheet.textContent.includes('卑职谨禀大人钧座') && sheet.textContent.includes('东堤渗水一事，已于第一日午先抢后报') && sheet.textContent.includes('委员勘报已至，与探挖相合，谨候验收题销') && sheet.textContent.includes('永济县知县 · 第八日'), selected: tab?.textContent }
     }
     if (id === 'profileWealth') {
       const anchor = Array.from(document.querySelectorAll('.profile-anchors button')).find(item => item.textContent.includes('财'))
