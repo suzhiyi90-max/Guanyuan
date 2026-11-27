@@ -26,7 +26,7 @@ interface Props {
   onAnchorChange?: (id: LocationAnchorId) => void
 }
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 export function LocationScene({ initialLocation, state, period, onClose, onReturnAtlas, onOpenLedger, onOpenIntelligence, onOpenReview, onOpenPlace, onLocationChange, initialAnchor, onAnchorChange }: Props) {
   const [location, setLocation] = useState<LocationSceneId>(initialLocation)

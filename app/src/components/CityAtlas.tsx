@@ -7,7 +7,7 @@ import { cityLocationOf, cityLocations, streetStationOf, streetStations, type Ci
 import type { GameState } from '../game/useGame'
 import type { Period, SceneId } from '../types'
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 interface CityAtlasProps {
   state: GameState

@@ -48,7 +48,7 @@ const deskSections = [
 export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean }) {
   // 场合决定有效身份：在签押房是正印官，在东堤是河工主持人，在夜书房只是私第里的官。
   const powerContext: PowerContext = scene === 'river' ? 'river' : scene === 'study' ? 'study' : 'seat'
-  const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
   const reduceMotion = useReducedMotion()
   const [inspectedDay, setInspectedDay] = useState(day)
   const [deskSection, setDeskSection] = useState<string>('urgent')
@@ -129,7 +129,7 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
       <section className="event-invitation" onClick={onOpenBanquet} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenBanquet()}>
         <div className="invitation-mark">夜</div><div><span>桑宅接风帖</span><p>{period === '夜' ? '灯已点上，今夜须作个取舍' : '今夜 · 私囊、人情与旧欠'}</p></div><ChevronRight size={16} />
       </section>
-      <section className="flood-calendar" id={`${idPrefix}-anchor-calendar`} data-desk-section="calendar"><header><h3>一汛日程</h3><span>{day >= 9 ? '洪峰已至' : `距洪峰 ${9 - day} 日`}</span></header>{fixedEvents.map(event => {
+      <section className="flood-calendar" id={`${idPrefix}-anchor-calendar`} data-desk-section="calendar"><header><h3>一汛日程</h3><span>{day >= 11 ? '汛后善后' : day >= 9 ? '洪峰已至' : `距洪峰 ${9 - day} 日`}</span></header>{fixedEvents.map(event => {
         const current = event.day === day
         const passed = event.day < day
         const inspected = event.day === inspectedDay

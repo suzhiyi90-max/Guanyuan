@@ -17,7 +17,7 @@ export function officialAvailableOf(state: GameState): boolean {
 
 export function advancePeriod(current: GameState): GameState {
   if (current.periodIndex < 3) return { ...current, periodIndex: current.periodIndex + 1 }
-  return { ...current, periodIndex: 0, day: Math.min(10, current.day + 1) }
+  return { ...current, periodIndex: 0, day: Math.min(11, current.day + 1) }
 }
 
 export function spendAction(current: GameState, key: string): GameState | null {
@@ -32,10 +32,11 @@ const dayRumors: Record<number, string> = {
   8: '上游暴雨 东堤昼夜巡守 街上开始搬沙袋',
   9: '洪峰过境 县里人人自危',
   10: '验收题销 这一任的第一笔考语将落',
+  11: '验收题销已入卷 县衙进入汛后善后',
 }
 
 export function advanceDay(current: GameState): GameState {
-  const day = Math.min(10, current.day + 1)
+  const day = Math.min(11, current.day + 1)
   let next: GameState = { ...current, day, periodIndex: 0 }
 
   if (day === 2 && next.material.transit > 0) {

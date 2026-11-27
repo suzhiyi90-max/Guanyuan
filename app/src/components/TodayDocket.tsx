@@ -49,8 +49,10 @@ export function docketOf(state: GameState, handlers: DocketHandlers): DocketRow[
     rows.push({ id: 'banquet', title: '桑宅接风帖', hint: state.giftEntries[0], done: true, action: handlers.onOpenBanquet })
   }
 
-  if (state.day >= 10) {
+  if (state.day === 10) {
     rows.push({ id: 'close', title: '验收题销', hint: state.outcome ? `${state.outcome.grade} 已下 · 题销与考语可回看` : '第十日 · 题销册仍待落字', done: Boolean(state.outcome), action: handlers.onOpenAffairs })
+  } else if (state.day >= 11) {
+    rows.push({ id: 'aftermath', title: '汛后善后', hint: state.outcome ? `${state.outcome.grade} 已题销 · 因果与考语可回看` : '第一章已结 · 因果与考语可回看', done: false, action: handlers.onOpenAffairs })
   }
   return rows
 }

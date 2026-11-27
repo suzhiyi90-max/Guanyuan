@@ -17,7 +17,7 @@ import { handleFolioReturnKey } from '../folioReturn'
  * 印只作装帧、只盖已发生；回源签只换表面与焦点，不推进时段、不写存档。
  */
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 const anchors = [
   { id: 'identity', label: '身份' },

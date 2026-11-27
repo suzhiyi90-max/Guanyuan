@@ -68,7 +68,7 @@ const viewTabs: Array<{ id: AtlasView, label: string, note: string }> = [
   { id: 'arrival', label: '抵达样张', note: '回既有场景' },
 ]
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 interface AtlasDrawerProps {
   state: GameState

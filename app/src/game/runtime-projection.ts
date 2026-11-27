@@ -229,7 +229,7 @@ export function reducePreviewRuntimeEvent(
 
     case 'day.advanced':
       if (state.pendingEvent !== null) return rejectReplay('day-advance-world-event-pending')
-      if (state.day >= 10) return rejectReplay('day-advance-after-final-day')
+      if (state.day >= 11) return rejectReplay('day-advance-after-final-day')
       return advanceDay(state)
 
     default: {

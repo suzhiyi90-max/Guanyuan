@@ -8,7 +8,7 @@ import { FolioSlip } from './FolioSlip'
 
 type DraftKind = 'brief' | 'petition' | 'impeach'
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 const kindMeta: Record<DraftKind, { label: string; note: string; basis: string }> = {
   brief: { label: '详文', note: '呈上宪的正式汇报', basis: '8.4 / 9.1' },

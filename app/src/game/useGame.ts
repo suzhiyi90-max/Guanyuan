@@ -95,6 +95,7 @@ export function nextCheckpointOf(state: GameState): { when: string; label: strin
       ? { when: '即刻', label: '接风宴须作取舍' }
       : { when: '今夜', label: '桑宅接风帖，人情与旧欠同到' }
   }
+  if (state.day >= 11) return { when: '汛后', label: state.outcome ? `验收 ${state.outcome.grade} 已入卷 · 善后与考语留痕` : '第一章已结 · 善后与考语留痕' }
   if (state.officialActions.includes('commissioner')) return { when: '第十日', label: '委员勘报已入卷 候汛后验收题销' }
   if (state.day === state.plan.day) return { when: '明日午', label: '料场复秤，工头回报夫役点卯' }
   if (state.day === state.plan.day + 1) return { when: '明日', label: '县丞会勘回报，抢护是否合式' }
@@ -409,9 +410,9 @@ export function useGuanyuanGame() {
     asCommandResult(commitIntent({ kind: 'official.action', payload: { key } }))
   ), [commitIntent])
 
-  const continueNextDay = useCallback(() => {
-    commitIntent({ kind: 'day.advanced', payload: {} })
-  }, [commitIntent])
+  const continueNextDay = useCallback(() => (
+    asCommandResult(commitIntent({ kind: 'day.advanced', payload: {} }))
+  ), [commitIntent])
 
   const resolveWorldOption = useCallback((eventId: string, optionId: string) => (
     asCommandResult(commitIntent({ kind: 'world.event.resolved', payload: { eventId, optionId } }))

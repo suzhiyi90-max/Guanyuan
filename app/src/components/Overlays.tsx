@@ -228,7 +228,7 @@ export function GoalPrologue({ selected, onSelect, onStart, onReset, saveSummary
 }
 
 export function DaySummary({ log, privateFunds, day, reckoning, onContinue, onLocate }: { log: GameLog, privateFunds: number, day: number, reckoning: GoalReckoning | null, onContinue: () => void, onLocate?: (kind: 'affairs' | 'document' | 'intel') => void }) {
-  const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   return (
@@ -258,7 +258,7 @@ export function DaySummary({ log, privateFunds, day, reckoning, onContinue, onLo
           </section>
         )}
         <div className="summary-stats"><span>私囊余 <b>{privateFunds}</b> 两</span><span>情报疑点已留痕</span><span>抢护任务按自身日程推进</span></div>
-        <button className="primary-button" onClick={onContinue}>{day >= 10 ? '回到第十日 · 晨' : `翻到第${dayNames[day]}日 · 晨`}<ArrowRight size={17} /></button>
+        <button className="primary-button" onClick={onContinue}>{day >= 11 ? '留在第十一日 · 晨' : day === 10 ? '翻到第十一日 · 晨' : `翻到第${dayNames[day]}日 · 晨`}<ArrowRight size={17} /></button>
       </motion.div>
     </motion.section>
   )

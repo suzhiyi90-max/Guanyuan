@@ -153,4 +153,5 @@ export const fixedEvents = [
   { day: 8, label: '上游暴雨', detail: '第八至九日', active: false },
   { day: 9, label: '洪峰至', detail: '第九日 · 东堤', active: false },
   { day: 10, label: '验收题销', detail: '抢护验收 · 考语', active: false },
+  { day: 11, label: '汛后善后', detail: '题销与考语入卷 · 河工长尾', active: false },
 ]

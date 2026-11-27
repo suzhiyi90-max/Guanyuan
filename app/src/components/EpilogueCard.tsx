@@ -169,7 +169,7 @@ function deedsOf(state: GameState): Deed[] {
   return deeds
 }
 
-export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+export function EpilogueCard({ state, onClose, onAdvanceChapter, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onAdvanceChapter?: () => boolean, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [tab, setTab] = useViewMemory<RecordTab>('epilogue-tab', 'citation')
   // FE-096：卷页题签只记「翻过哪几页」，会话内内存、刷新即散；不是数值条，也不写存档。
   const [visited, setVisited] = useViewMemory<string>('epilogue-visited', '')
@@ -181,6 +181,8 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
   // FE-100：只把本处已翻页序上报给派生的合卷索引，不写回 viewMemory、不落盘。
   useEffect(() => recordFolioVisit('epilogue', visitedPages), [visited])
   const [sealOpen, setSealOpen] = useState(false)
+  const [advancing, setAdvancing] = useState(false)
+  const canAdvanceChapter = state.day === 10 && Boolean(onAdvanceChapter)
   const seamTriggerRef = useRef<HTMLButtonElement>(null)
   const spineSealRef = useRef<HTMLButtonElement>(null)
   const closeSeam = () => {
@@ -379,9 +381,18 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
     event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
   }
 
+  const advanceChapter = () => {
+    if (advancing) return
+    setAdvancing(true)
+    const accepted = onAdvanceChapter?.()
+    if (!accepted) setAdvancing(false)
+  }
+
   const goNext = () => {
-    if (tabIndex === tabs.length - 1) onClose()
-    else setTab(tabs[tabIndex + 1].id)
+    if (tabIndex === tabs.length - 1) {
+      if (canAdvanceChapter) advanceChapter()
+      else onClose()
+    } else setTab(tabs[tabIndex + 1].id)
   }
   const printWholeVolume = () => {
     setPrintAll(true)
@@ -490,7 +501,7 @@ export function EpilogueCard({ state, onClose, onOpenCausality, onLocate, onOpen
           <FolioIndex variant="inline" active="epilogue" onOpen={onOpenFolio} />
           <FolioFold active="epilogue" onOpen={onOpenFolio} />
           <div className="career-page-dots"><button ref={seamTriggerRef} type="button" className="career-seam-trigger" aria-expanded={sealOpen} aria-controls={sealOpen ? 'career-seam-slip' : undefined} onClick={() => sealOpen ? closeSeam() : setSealOpen(true)}>骑缝</button>{tabs.map(item => <i key={item.id} className={item.id === tab ? 'active' : ''} aria-hidden="true" />)}</div>
-          <button className="primary-button" onClick={goNext}>{tabIndex === tabs.length - 1 ? '合上册子 回到案头' : `续读 ${tabs[tabIndex + 1].label}`}<ArrowRight size={16} /></button>
+          <button className="primary-button" onClick={goNext} disabled={advancing}>{tabIndex === tabs.length - 1 ? advancing ? '正在合卷…' : canAdvanceChapter ? '合上册子 · 进入第十一日' : '合上册子 回到案头' : `续读 ${tabs[tabIndex + 1].label}`}<ArrowRight size={16} /></button>
         </footer>
       </motion.article>
     </motion.section>

@@ -20,7 +20,7 @@ export interface SaveSummary {
   restored: boolean
 }
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommitImport, onListSavedWorlds, onChooseSavedWorld, onDeleteSavedWorld, activeWorldId, extra }: { summary: SaveSummary, onExport?: () => void | Promise<void>, onReset: () => void, onPrepareImport?: (file: File) => Promise<PortableSavePrepareResult>, onCommitImport?: (file: File) => Promise<PortableSaveImportResult>, onListSavedWorlds?: () => Promise<SaveRepositoryResult<readonly SaveWorldSummary[]>>, onChooseSavedWorld?: (worldId: string) => Promise<void>, onDeleteSavedWorld?: (worldId: string) => Promise<{ readonly status: 'success'; readonly deleted: boolean } | { readonly status: 'rejected'; readonly issue: string }>, activeWorldId?: string | null, extra?: ReactNode }) {
   const [open, setOpen] = useState(false)

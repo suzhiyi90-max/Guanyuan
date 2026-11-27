@@ -6,7 +6,7 @@ import { useOverlayDialog } from './useOverlayDialog'
 import { RuleChip } from './RuleBook'
 import { FolioSlip } from './FolioSlip'
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 const actionNames: Record<string, string> = {
   endorse: '批驳', commissioner: '委员覆勘', files: '调卷传询', citation: '考语', impeach: '揭参', suppress: '压案',
 }

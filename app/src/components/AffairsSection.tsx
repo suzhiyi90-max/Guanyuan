@@ -33,8 +33,9 @@ const worldClock = [
   { day: 3, when: '第三日 午', label: '主簿来问旧册', detail: '查过旧册却不回话，他会先写自己的说法' },
   { day: 5, when: '第五日 夜', label: '河厅委员到县', detail: '程仪与会勘记录，决定他先听谁讲' },
   { day: 8, when: '第八至九日', label: '上游暴雨 洪峰至', detail: '抢护若未合式，东堤先替你作答' },
+  { day: 11, when: '第十一日 晨', label: '汛后第一日', detail: '验收题销已入卷，河工善后与考语长尾开始。' },
 ]
-const clockDays = Array.from({ length: 10 }, (_, index) => index + 1)
+const clockDays = Array.from({ length: 11 }, (_, index) => index + 1)
 const durationOffsets = Array.from({ length: 16 }, (_, index) => index)
 
 type AffairsView = 'tasks' | 'tokens' | 'offices'
@@ -162,7 +163,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
           <h1>发起不是办成。</h1>
           <p>抢护有自己的日程 人情与账目也是 这里只看进度与检查点 不替你宣布结果</p>
         </div>
-        <div className="section-stat" data-focus-id="affairs-clock"><b>{state.day}</b><span>第 {state.day} 日 / 洪峰第九日</span></div>
+        <div className="section-stat" data-focus-id="affairs-clock"><b>{state.day}</b><span>第 {state.day} 日 / {state.day >= 11 ? '汛后 · 第一章已结' : '洪峰第九日'}</span></div>
       </header>
 
       <div className="section-subtabs affairs-view-tabs" role="tablist" aria-label="事务工作面" onKeyDown={handleViewKeys}>
@@ -182,7 +183,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
               <span className="eyebrow">案 001 · 东堤险工</span>
               <h2>东堤抢护</h2>
             </div>
-            <span className={`task-state ${plan ? 'is-running' : ''}`}>{plan ? '执行中' : '未发起'}</span>
+            <span className={`task-state ${plan ? 'is-running' : ''}`}>{state.outcome ? '已验收' : plan ? '执行中' : '未发起'}</span>
           </header>
 
           <div className="stage-track" ref={stageRef} onKeyDown={handleStageKeys} aria-label={`当前阶段 ${stage}`}>
@@ -271,14 +272,26 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 {onOpenBrief && <button className="text-link" onClick={onOpenBrief}><ScrollText size={14} />拟详文 · 三日内补报</button>}
                 <button className="text-link" onClick={onOpenPlan}><Stamp size={14} />回看签押底稿</button>
               </div>
-              {state.day >= 10 && <button className="primary-button epilogue-entry" onClick={onOpenEpilogue}><ScrollText size={16} />验收题销 · 章末尾声<ArrowRight size={16} /></button>}
+              {state.day === 10 && <button className="primary-button epilogue-entry" onClick={onOpenEpilogue}><ScrollText size={16} />验收题销 · 章末尾声<ArrowRight size={16} /></button>}
             </motion.div>
           ) : (
             <div className="task-idle">
               <p>尚未签押。阶段停在「{stage}」——{stage === '起' ? '先读呈文 再决定问谁' : stage === '查' ? '疑点已在手 可以预演调度' : '人已托定 只欠一道签押'}</p>
               <button className="primary-button" onClick={onOpenPlan}><Stamp size={16} />{stage === '谋' ? '回到委托预演' : '预演抢护调度'}<ArrowRight size={16} /></button>
-              {state.day >= 10 && <button className="primary-button epilogue-entry" onClick={onOpenEpilogue}><ScrollText size={16} />验收题销 · 章末尾声<ArrowRight size={16} /></button>}
+              {state.day === 10 && <button className="primary-button epilogue-entry" onClick={onOpenEpilogue}><ScrollText size={16} />验收题销 · 章末尾声<ArrowRight size={16} /></button>}
             </div>
+          )}
+          {state.day >= 11 && (
+            <motion.section className="chapter-aftermath" aria-label="第一章汛后事务" initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .24 }}>
+              <header><span className="eyebrow">第一章已结 / 第十一日 · 汛后</span><Check size={17} /></header>
+              <h3>{state.outcome ? `验收 ${state.outcome.grade} · 题销已入卷` : '验收已结 · 题销已入卷'}</h3>
+              <p>{state.outcome?.symptom ?? '河工案卷已合，善后与考语长尾仍留在事务盘。'}</p>
+              <div>
+                <button type="button" className="text-link" onClick={onOpenEpilogue}>回看章末四页<ArrowRight size={12} /></button>
+                {onOpenCausality && <button type="button" className="text-link" onClick={onOpenCausality}>展开因果纸<ArrowRight size={12} /></button>}
+                <button type="button" className="text-link" onClick={onOpenEvidence}>回看证据链<ArrowRight size={12} /></button>
+              </div>
+            </motion.section>
           )}
         </section>
 
@@ -308,8 +321,8 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
           </section>
 
           <section className="world-clock" data-focus-id="world-clock">
-            <header><h3>十日世界时钟</h3><RuleChip clause="time-long" compact label="依 9.1" /></header>
-            <div className="world-day-rail" role="group" aria-label="点选十日日程查验">{clockDays.map(day => {
+            <header><h3>{state.day >= 11 ? '汛后世界时钟' : '十日世界时钟'}</h3><RuleChip clause="time-long" compact label="依 9.1" /></header>
+            <div className="world-day-rail" role="group" aria-label={state.day >= 11 ? '点选汛后日程查验' : '点选十日日程查验'}>{clockDays.map(day => {
               const selected = day === inspectedClockDay
               const current = day === state.day
               const dayEvent = worldEvents.find(item => item.day === day)

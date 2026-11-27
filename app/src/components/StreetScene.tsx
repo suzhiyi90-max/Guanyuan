@@ -9,7 +9,7 @@ import { streetStations, type StreetStationId } from '../city'
 import type { GameState } from '../game/useGame'
 import type { GameLog, Period } from '../types'
 
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
 // 六处只是纸面索引位，不作精确地理定位。
 const pins: Array<{ id: StreetStationId; x: number; y: number }> = [

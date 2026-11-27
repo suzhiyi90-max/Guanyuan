@@ -63,7 +63,7 @@ const navItems = [
   { id: 'ledger' as SectionId, label: '账房', icon: Calculator },
   { id: 'life' as SectionId, label: '生活', icon: Coffee },
 ]
-const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 const sceneOrder: SceneId[] = ['county', 'river', 'study']
 // FE-082：回跳纸签第二行只说「回到哪一小节」，不改任何业务含义。
 const epilogueDetails: Record<LocateKind, string> = {
@@ -418,14 +418,20 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     )) return
   }
 
-  const handleNextDay = () => {
-    game.continueNextDay()
-    setDaybreak(true)
-    setOverlay(null)
-    setActiveSection('today')
-    changeScene('county')
-    notify('次日 · 晨', '世界已推进：委托、旧欠与人情会按各自日程继续变化。')
-  }
+  const advanceToNextDay = (fromChapter: boolean) => routeCommandFeedback(
+    game.continueNextDay(),
+    reason => notify('次日未推进', `命令层拒绝（${reason}），状态未改变。`),
+    () => {
+      setDaybreak(true)
+      setOverlay(null)
+      setActiveSection(fromChapter ? 'affairs' : 'today')
+      changeScene('county')
+      notify(fromChapter ? '第十一日 · 汛后' : '次日 · 晨', fromChapter ? '第一章已结：题销、考语与河工善后进入下一日。' : '世界已推进：委托、旧欠与人情会按各自日程继续变化。')
+    },
+  )
+
+  const handleNextDay = () => { advanceToNextDay(false) }
+  const handleChapterAdvance = () => advanceToNextDay(true)
 
   const openPerson = (id: string) => {
     setSelectedPersonId(id)
@@ -1047,7 +1053,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'review' && <OfficialReview key="review" state={state} onClose={() => setOverlay(null)} onAction={handleOfficial} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'world' && currentEvent && <WorldEventCard key={`world-${currentEvent.id}`} event={currentEvent} onChoose={chooseEventOption} onLater={() => { narrator.dismiss(); setOverlay(null) }} currentDay={state.day} onLocateDay={locateWorldDay} generated={Boolean(generatedEvent && currentEvent.id === generatedEvent.id)} optionNotes={generatedNotes} />}
         {overlay === 'world' && !currentEvent && <NarrationCard key="narration" run={narrator.run} ready={narrator.ready} intent={narrationIntent} onIntent={setNarrationIntent} onAwait={() => narrator.awaitInk(narrationIntent)} onSkip={narrator.skip} onCancel={() => { narrator.cancel(); setOverlay(null) }} configSlot={<NarratorConfig defaultOpen={!narrator.ready} />} />}
-        {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onOpenCausality={openEpilogueCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'epilogue' && <EpilogueCard key="epilogue" state={state} onClose={() => setOverlay(null)} onAdvanceChapter={handleChapterAdvance} onOpenCausality={openEpilogueCausality} onLocate={locateFromEpilogue} onOpenReviewGroup={focus => openDocumentAt(focus, 'epilogue')} onOpenStreet={() => openRumorTarget('street')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} verdict={verdictOf(state)} onRestart={() => { game.resetGame(); narrator.cancel(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'power' && <PowerFolio key="power" state={state} onClose={() => setOverlay(null)} handlers={powerOverlayHandlers} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} initialContext={powerContext} onContextChange={setPowerContext} initialEchoFocus={powerEchoFocus} onEchoFocusChange={setPowerEchoFocus} />}
         {overlay === 'rule' && <RuleBook key="rule" state={state} initialClause={ruleFocus} onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'brief' && <BriefDraft key="brief" state={state} onClose={() => setOverlay(null)} onOpenPlan={() => { setReturnSpot({ ...captureSpot('拟稿', '抢护委牌'), parent: returnSpot }); openPlan() }} onOpenReview={() => { setReturnSpot({ ...captureSpot('拟稿', '上宪来文'), parent: returnSpot }); setOverlay('review') }} onOpenDossier={() => { openDocument('dossier'); focusOn('doc-kind-chain') }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
