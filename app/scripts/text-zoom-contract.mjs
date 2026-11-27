@@ -336,7 +336,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const toggle = section?.querySelector('.read-across-longbar button')
       const clues = section?.querySelectorAll('.read-across-col.is-clue li')
       const gifts = section?.querySelectorAll('.read-across-col.is-gift li')
-      return { ok: section?.getAttribute('data-readacross-long') === 'true' && section.getAttribute('data-readacross-expanded') === 'true' && toggle?.getAttribute('aria-expanded') === 'true' && toggle.textContent.includes('收起余下') && clues?.length === 3 && gifts?.length === 2 && section.querySelector('.read-across-col.is-clue')?.textContent.includes('E-007 探挖记录') && section.querySelector('.read-across-col.is-clue')?.textContent.includes('旧闸底淘空三尺'), clues: clues?.length, gifts: gifts?.length }
+      return { ok: section?.getAttribute('data-readacross-long') === 'true' && section.getAttribute('data-readacross-expanded') === 'true' && toggle?.getAttribute('aria-expanded') === 'true' && toggle.textContent.includes('收起余下') && clues?.length === 5 && gifts?.length === 2 && section.querySelector('.read-across-col.is-clue')?.textContent.includes('C-5') && section.querySelector('.read-across-col.is-clue')?.textContent.includes('E-007 探挖记录') && section.querySelector('.read-across-col.is-clue')?.textContent.includes('旧闸底淘空三尺'), clues: clues?.length, gifts: gifts?.length }
     }
     if (id === 'epilogueLedgerReturned') {
       const tab = last('#career-tab-legacy')
