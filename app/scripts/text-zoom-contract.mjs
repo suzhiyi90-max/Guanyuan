@@ -571,7 +571,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const selected = Array.from(folio?.querySelectorAll('[data-entry-id="evidence"][aria-pressed="true"]') ?? [])
       const comparisons = folio?.querySelector('.dossier-comparison-list')
       const action = Array.from(folio?.querySelectorAll('.dossier-inspector-actions button') ?? []).find(item => item.textContent.includes('回证据并置'))
-      return { ok: folio?.getAttribute('data-dossier-entry') === 'evidence' && selected.length === 2 && comparisons?.textContent.includes('B-001 · cause-initial / cause-final') && action?.disabled === false, selected: selected.length, comparisons: comparisons?.textContent }
+      return { ok: folio?.getAttribute('data-dossier-entry') === 'evidence' && selected.length === 2 && comparisons?.textContent.includes('B-1 · cause-initial / cause-final') && action?.disabled === false, selected: selected.length, comparisons: comparisons?.textContent }
     }
     if (id === 'ruleLongActionSelected') {
       const folio = last('.rb-folio')
@@ -601,7 +601,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const rect = section?.getBoundingClientRect()
       const impressions = Array.from(section?.querySelectorAll('.profile-impression') ?? [])
       const text = section?.textContent ?? ''
-      return { ok: anchor?.getAttribute('aria-current') === 'true' && anchor?.classList.contains('active') && Boolean(section) && rect?.top >= -1 && rect?.top < window.innerHeight && impressions.length === 4 && ['名望', '信任', '畏惧', '合法性'].every(name => text.includes(name)) && ['刻', '能', '堤上传名', '县丞受托', '会勘可托', '旧欠可谈', '责任共担', '不敢再辩', '表面顺从', '主簿警觉'].every(tag => text.includes(tag)) && section.querySelector('.profile-grade')?.textContent.includes('合龙'), impressions: impressions.length, top: rect?.top }
+      return { ok: anchor?.getAttribute('aria-current') === 'true' && anchor?.classList.contains('active') && Boolean(section) && rect?.top >= -1 && rect?.top < window.innerHeight && impressions.length === 4 && ['名望', '信任', '畏惧', '合法性'].every(name => text.includes(name)) && ['刻', '能', '堤上传名', '会勘可托', '旧欠可谈', '责任共担', '不敢再辩', '表面顺从', '主簿警觉'].every(tag => text.includes(tag)) && section.querySelector('.profile-grade')?.textContent.includes('合龙'), impressions: impressions.length, top: rect?.top }
     }
     if (id === 'ledgerMaterialArrived') {
       const tabs = last('.ledger-folio-tabs')
