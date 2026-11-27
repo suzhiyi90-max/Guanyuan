@@ -981,7 +981,10 @@ async function closeStateSurface(id) {
     await page.locator('.archive-back').click()
     await page.locator('.side-drawer .drawer-header .icon-button').click()
   }
-  if (id === 'banquetDaytimeBlocked') await page.locator('[aria-label="收起请帖"]').click()
+  if (id === 'banquetDaytimeBlocked') {
+    await page.locator('[aria-label="收起请帖"]').focus()
+    await page.keyboard.press('Enter')
+  }
   if (id === 'worldExposureExpanded') await page.locator('.world-later').click()
   if (id === 'dossierOutcome') await page.locator('.document-close').click()
   if (id === 'powerStudy') await page.locator('[aria-label="收起权界纸"]').click()
