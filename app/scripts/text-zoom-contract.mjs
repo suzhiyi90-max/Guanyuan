@@ -66,6 +66,12 @@ const stateSurfaces = [
   ['dossierOutcome', '卷宗 · 验收题销条目', '.document-sheet', '.dossier-outcome'],
   ['powerStudy', '权界纸 · 夜书房场合', '.pw-folio', '.pw-folio[data-seat="study"]'],
   ['archiveZhubuHistory', '人物档案 · 主簿历史与公文', '.side-drawer', '.person-archive[data-person-id="zhubu"] .archive-chip.is-link'],
+  ['documentCompareFocused', '呈文对勘 · 险工范围焦点', '.document-sheet', '.compare-row.is-focused button[aria-pressed="true"]'],
+  ['dossierReviewSelected', '卷宗 · 府札回文条目', '.document-sheet', '.dossier-folio[data-dossier-entry="review"] .dossier-action-slips'],
+  ['ruleClauseSelected', '则例册 · 因果条款本局投影', '.rb-folio', '.rb-correspondence .rb-projection-lines'],
+  ['powerEchoOutcome', '权界纸 · 验收四受众回声', '.pw-folio', '.pw-echo .pw-audience'],
+  ['archiveTraits', '人物档案 · 主簿能力与称号', '.side-drawer', '.person-archive[data-person-id="zhubu"] .panel-radars'],
+  ['banquetDaytimeBlocked', '桑宅请帖 · 白昼不能定宴', '.banquet-modal', '.banquet-modal .rb-why-not'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -132,6 +138,10 @@ const featureSurfaces = [
   ['ferryTicketEmpty', '河湾渡口 · 渡亭空态', '.location-scene', '[data-location-anchor="ticket"][aria-pressed="true"]'],
   ['settlementSoilPlanned', '桑家庄 · 土源委牌回查', '.settlement-scene', '[data-settlement-anchor="soil"][aria-pressed="true"]'],
   ['peopleCollectionClosed', '人情图鉴 · 合册封面', '.content-section', '.silk-book-cover'],
+  ['briefPetition', '文书拟稿 · 禀帖稿', '.brief-folio', '.brief-sheet[aria-label="禀帖拟稿"]'],
+  ['profileWealth', '自我履历 · 银与料', '.profile-folio', '#profile-sec-wealth'],
+  ['lifeAccountSelected', '生活 · 公帑账页查验', '.content-section', '.life-account-inspector'],
+  ['ledgerMaterialFocus', '账房 · 未发料焦点', '.content-section', '.material-focus-paper.focus-unsent'],
   ['lifeHome', '生活内宅', '.content-section', '#life-panel-home'],
   ['lifeStreet', '生活街市', '.content-section', '#life-panel-street'],
   ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
@@ -480,6 +490,73 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const cover = stage?.querySelector('.silk-book-cover')
       return { ok: stage?.classList.contains('is-closed') && toggle?.getAttribute('aria-pressed') === 'false' && toggle.textContent.includes('启册') && cover?.getAttribute('aria-label') === '开启当世人杰册' && cover.textContent.includes('当世') && cover.textContent.includes('人杰册') && cover.textContent.includes('所遇 所事 所受其影响') && cover.textContent.includes('绢面装帧 · 点按启册'), pressed: toggle?.getAttribute('aria-pressed'), cover: cover?.getAttribute('aria-label') }
     }
+    if (id === 'documentCompareFocused') {
+      const sheet = last('.document-sheet')
+      const panel = sheet?.querySelector('#document-panel')
+      const row = panel?.querySelector('.compare-row.is-focused')
+      const selected = row?.querySelector('button[aria-pressed="true"]')
+      return { ok: sheet?.getAttribute('data-review-focus') === 'scope-initial' && panel?.getAttribute('data-review-group') === 'scope' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && row?.querySelector(':scope > span')?.textContent.includes('险工范围') && selected?.textContent.includes('堤身渗水，约四十步') && panel.querySelector('.compare-intro span')?.textContent.includes('已选 1 / 3 处'), focus: sheet?.getAttribute('data-review-focus'), selected: selected?.textContent, count: panel?.querySelector('.compare-intro span')?.textContent }
+    }
+    if (id === 'dossierReviewSelected') {
+      const folio = last('.dossier-folio')
+      const selected = Array.from(folio?.querySelectorAll('[data-entry-id="review"][aria-pressed="true"]') ?? [])
+      const slips = Array.from(folio?.querySelectorAll('.dossier-action-slips > span') ?? [])
+      const action = Array.from(folio?.querySelectorAll('.dossier-inspector-actions button') ?? []).find(item => item.textContent.includes('回上宪来文'))
+      return { ok: folio?.getAttribute('data-dossier-entry') === 'review' && selected.length === 2 && slips.length === 4 && ['委员覆勘', '调卷传询', '考语', '揭参'].every(name => slips.some(slip => slip.textContent.includes(name) && slip.textContent.includes('已入卷'))) && action?.textContent.includes('回上宪来文'), selected: selected.length, slips: slips.map(item => item.textContent) }
+    }
+    if (id === 'ruleClauseSelected') {
+      const folio = last('.rb-folio')
+      const volume = folio?.querySelector('#rb-volume-ledger')
+      const clause = folio?.querySelector('#rb-clause-ledger-cause')
+      const correspondence = folio?.querySelector('.rb-correspondence')
+      const lines = Array.from(correspondence?.querySelectorAll('.rb-projection-line') ?? [])
+      return { ok: folio?.getAttribute('data-volume') === 'ledger' && volume?.getAttribute('aria-selected') === 'true' && clause?.getAttribute('aria-pressed') === 'true' && correspondence?.querySelector('h3')?.textContent.includes('因果要能复述') && lines.length === 3 && lines[0]?.textContent.includes('验收') && lines[0].textContent.includes('第四日 · 合龙') && lines[1]?.textContent.includes('堤身稳 闸底已固') && lines[2]?.textContent.includes('3 条因素在题销册'), volume: folio?.getAttribute('data-volume'), lines: lines.map(item => item.textContent) }
+    }
+    if (id === 'powerEchoOutcome') {
+      const folio = last('.pw-folio')
+      const tab = folio?.querySelector('#pw-echo-tab-outcome')
+      const echo = folio?.querySelector('.pw-echo')
+      const audiences = Array.from(echo?.querySelectorAll('.pw-audience') ?? [])
+      const byName = name => audiences.find(item => item.getAttribute('aria-label') === `${name}受众`)
+      return { ok: tab?.getAttribute('aria-selected') === 'true' && echo?.querySelector('.pw-block-head h3')?.textContent.includes('同一次验收，四种人各自留下什么') && echo.querySelector('.pw-echo-event')?.textContent.includes('合龙 · 堤身稳 闸底已固') && audiences.length === 4 && byName('上司')?.textContent.includes('认可') && byName('上司').textContent.includes('勘报与题销同到，闸底有复核') && byName('同僚')?.textContent.includes('未详') && byName('士绅')?.textContent.includes('未详') && byName('百姓')?.textContent.includes('认可') && byName('百姓').textContent.includes('堡夫开始传唱你的名字'), audiences: audiences.map(item => item.textContent) }
+    }
+    if (id === 'archiveTraits') {
+      const archive = last('.person-archive[data-person-id="zhubu"]')
+      const title = archive?.querySelector('.archive-title')
+      const radars = Array.from(archive?.querySelectorAll('.panel-radars svg') ?? [])
+      const questions = archive?.querySelector('.archive-questions')
+      const fear = archive?.querySelector('.fear-note p')
+      return { ok: title?.textContent.includes('能力 · 性格 · 身体') && document.activeElement === title && radars.length === 2 && radars.some(item => item.getAttribute('aria-label') === '能力') && radars.some(item => item.getAttribute('aria-label') === '动机') && ['能不能做', '愿不愿做', '敢不敢做'].every(text => questions?.textContent.includes(text)) && fear?.textContent.includes('最怕那张借领状离开库房，被与粮商旧欠放在一起看'), focused: document.activeElement === title, radars: radars.map(item => item.getAttribute('aria-label')) }
+    }
+    if (id === 'banquetDaytimeBlocked') {
+      const modal = last('.banquet-modal')
+      const why = modal?.querySelector('.rb-why-not')
+      const options = Array.from(modal?.querySelectorAll('.banquet-options > button') ?? [])
+      return { ok: modal?.getAttribute('role') === 'dialog' && why?.getAttribute('aria-label') === '为什么不能 · 此刻不能定宴' && why.textContent.includes('现在是「晨」') && why.textContent.includes('桑宅接风宴入夜才能作决定') && why.textContent.includes('先读三择，入夜后再点选') && options.length === 3 && options.every(option => option.disabled === true), disabled: options.map(option => option.disabled), why: why?.textContent }
+    }
+    if (id === 'briefPetition') {
+      const tab = Array.from(document.querySelectorAll('.brief-tabs [role="tab"]')).find(item => item.textContent.includes('禀帖'))
+      const sheet = last('.brief-sheet[aria-label="禀帖拟稿"]')
+      return { ok: tab?.getAttribute('aria-selected') === 'true' && sheet?.textContent.includes('拟稿 · 未入卷') && sheet.textContent.includes('卑职谨禀大人钧座') && sheet.textContent.includes('东堤渗水一事，已于第一日暮先抢后报') && sheet.textContent.includes('委员勘报已至，与探挖相合，谨候验收题销') && sheet.textContent.includes('永济县知县 · 第八日'), selected: tab?.textContent }
+    }
+    if (id === 'profileWealth') {
+      const anchor = Array.from(document.querySelectorAll('.profile-anchors button')).find(item => item.textContent.includes('财'))
+      const section = last('#profile-sec-wealth')
+      const rect = section?.getBoundingClientRect()
+      const material = Array.from(section?.querySelectorAll('.profile-material b') ?? []).map(item => item.textContent)
+      return { ok: anchor?.getAttribute('aria-current') === 'true' && anchor?.classList.contains('active') && Boolean(section) && rect?.top >= -1 && rect?.top < window.innerHeight && section.textContent.includes('银与料，各有来路') && section.querySelector('.profile-purse')?.textContent.includes('54') && material.join(',') === '40,0,10' && section.querySelector('.profile-gift')?.textContent.includes('2 笔'), material, top: rect?.top }
+    }
+    if (id === 'lifeAccountSelected') {
+      const button = Array.from(document.querySelectorAll('.life-account-button')).find(item => item.textContent.includes('公帑'))
+      const inspector = last('.life-account-inspector')
+      return { ok: button?.getAttribute('aria-pressed') === 'true' && inspector?.querySelector('header > span')?.textContent.includes('公帑 · 账页查验') && inspector.textContent.includes('账面四千五百 实收四千二百 差额三百只记作差额 不用生活账替证据定性') && inspector.textContent.includes('E-001 / 账房三数'), selected: button?.getAttribute('aria-pressed'), text: inspector?.textContent }
+    }
+    if (id === 'ledgerMaterialFocus') {
+      const tabs = last('.ledger-folio-tabs')
+      const segment = Array.from(document.querySelectorAll('.material-segment')).find(item => item.textContent.includes('未发'))
+      const paper = last('.material-focus-paper.focus-unsent')
+      return { ok: tabs?.getAttribute('data-active') === 'material' && segment?.getAttribute('aria-pressed') === 'true' && segment.textContent.includes('10') && paper?.textContent.includes('未发 · 10 垛') && paper.textContent.includes('未发料仍系于粮商旧欠 不提前写成已经到场或已经使用') && paper.textContent.includes('E-003 / 粮商旧欠票据'), selected: segment?.getAttribute('aria-pressed'), text: paper?.textContent }
+    }
     const intelFilters = {
       intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
       intelFilterVerified: { label: '已核实', heading: '公开事实' },
@@ -641,6 +718,65 @@ async function closeOverlay(id) {
 }
 
 async function openStateSurface(id) {
+  if (id === 'documentCompareFocused') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("案卷")').click()
+    await page.locator('#document-tab-compare').click()
+    await page.locator('.compare-row').filter({ hasText: '险工范围' }).locator('button').first().click()
+    await page.locator('.compare-row.is-focused button[aria-pressed="true"]').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'dossierReviewSelected') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("案卷")').click()
+    await page.locator('.dossier-flow [data-entry-id="review"]').click()
+    await page.locator('.dossier-folio[data-dossier-entry="review"] .dossier-action-slips').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'ruleClauseSelected') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.rule-seal').click()
+    await page.locator('#rb-volume-ledger').click()
+    await page.locator('#rb-clause-ledger-cause').click()
+    await page.locator('.rb-correspondence .rb-projection-lines').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'powerEchoOutcome') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.power-seal').click()
+    await page.locator('#pw-echo-tab-outcome').click()
+    await page.locator('.pw-echo .pw-audience').first().waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'archiveTraits') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '王慎之' }).click()
+    await page.locator('.archive-entry').click()
+    await page.locator('.archive-module').filter({ hasText: '能力与称号' }).click()
+    await page.locator('.person-archive[data-person-id="zhubu"] .panel-radars').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.classList.contains('archive-title'))
+    return
+  }
+  if (id === 'banquetDaytimeBlocked') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.hotspot-invitation').click()
+    await page.locator('.banquet-modal .rb-why-not').waitFor({ state: 'visible' })
+    return
+  }
   if (id === 'worldExposureExpanded') {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card').waitFor({ state: 'visible' })
@@ -838,6 +974,14 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
+  if (id === 'documentCompareFocused' || id === 'dossierReviewSelected') await page.locator('.document-close').click()
+  if (id === 'ruleClauseSelected') await page.locator('[aria-label="收起则例册"]').click()
+  if (id === 'powerEchoOutcome') await page.locator('[aria-label="收起权界纸"]').click()
+  if (id === 'archiveTraits') {
+    await page.locator('.archive-back').click()
+    await page.locator('.side-drawer .drawer-header .icon-button').click()
+  }
+  if (id === 'banquetDaytimeBlocked') await page.locator('[aria-label="收起请帖"]').click()
   if (id === 'worldExposureExpanded') await page.locator('.world-later').click()
   if (id === 'dossierOutcome') await page.locator('.document-close').click()
   if (id === 'powerStudy') await page.locator('[aria-label="收起权界纸"]').click()
@@ -985,6 +1129,49 @@ async function waitForReturn(id, scrollSelector) {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'briefPetition') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('button:has-text("拟详文")').click()
+    await page.locator('.brief-tabs [role="tab"]').filter({ hasText: '禀帖' }).click()
+    await page.locator('.brief-sheet[aria-label="禀帖拟稿"]').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'profileWealth') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-profile').click()
+    await page.locator('.profile-anchors button').filter({ hasText: '财' }).click()
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('#profile-sec-wealth')?.getBoundingClientRect()
+      return Boolean(rect && rect.top >= -1 && rect.top < window.innerHeight)
+    })
+    return
+  }
+  if (id === 'lifeAccountSelected') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("生活")').click()
+    await page.locator('.life-account-button').filter({ hasText: '公帑' }).click()
+    await page.locator('.life-account-inspector').filter({ hasText: '公帑 · 账页查验' }).waitFor({ state: 'visible' })
+    await page.locator('.life-account-inspector').scrollIntoViewIfNeeded()
+    return
+  }
+  if (id === 'ledgerMaterialFocus') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-folio-tabs').getByRole('tab', { name: '料账', exact: true }).click()
+    await page.locator('.material-segment').filter({ hasText: '未发' }).click()
+    await page.locator('.material-focus-paper.focus-unsent').waitFor({ state: 'visible' })
+    await page.locator('.material-focus-paper.focus-unsent').scrollIntoViewIfNeeded()
+    return
+  }
   if (id === 'briefGloss') {
     await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
     await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
@@ -1412,7 +1599,8 @@ async function closeFeatureSurface(id) {
   if (id === 'world') await page.locator('.world-later').click()
   if (id === 'causality') await page.locator('[aria-label="收起因果纸"]').click()
   if (id === 'brief') await page.locator('[aria-label="收起文书拟稿"]').click()
-  if (id === 'briefGloss') await page.locator('[aria-label="收起文书拟稿"]').click()
+  if (id === 'briefGloss' || id === 'briefPetition') await page.locator('[aria-label="收起文书拟稿"]').click()
+  if (id === 'profileWealth') await page.locator('[aria-label="合上履历"]').click()
   if (id === 'atlasFolded' || id === 'atlasUnknownEmpty') await page.locator('[aria-label="收起舆图"]').click()
   if (id === 'ferryTicketEmpty') await page.locator('[aria-label="收起地点场景"]').click()
   if (id === 'settlementSoilPlanned') await page.locator('[aria-label="收起镇庄场景"]').click()
