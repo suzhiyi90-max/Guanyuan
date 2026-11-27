@@ -25,6 +25,12 @@ const chain = [
   { id: 'E-003', label: '粮商旧欠票据', role: '记作上年料价尾欠', tone: '旧欠' },
 ]
 
+const externalEvidence: Record<string, { label: string; text: string; source: string }> = {
+  'E-004': { label: '河厅旧修造册', text: '调河厅旧修造册并传询书办，旧工料数在册；修造册与今次拨料仍须逐垛对核。', source: '河厅旧修造册 / 调卷传询' },
+  'E-007': { label: '探挖记录', text: '旧闸底淘空三尺。书办“毋庸拆验”与现场记录不符，但其动机尚不能据此断定。', source: '东堤亲勘 / 探挖记录' },
+  'E-008': { label: '委员勘报', text: '委员赴东堤覆勘，勘报与探挖相合；闸底淘空已复核，抢护合式与否仍候定论。', source: '委员勘报 / 上宪批答' },
+}
+
 const chainQuestions = [
   { needs: ['E-001', 'E-002'], text: '同一笔三百两 库账写损耗 借领状写垫付 哪一个名目是经手人亲笔？' },
   { needs: ['E-002', 'E-003'], text: '借领三百与旧欠三百数额相同 是同一笔的两次记法 还是两笔各三百？' },
@@ -35,23 +41,25 @@ const chainQuestions = [
 
 export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null, initialExpanded = null, onExpandedChange, returnContext, onReturnContext }: Props) {
   // FE-177：展开态与来源焦点分离——跨来源回跳保留原查验面板，容量不缩水，滚动才可落位。
-  const [expanded, setExpanded] = useState<string | null>(initialExpanded ?? (initialRef && chain.some(item => item.id === initialRef) ? initialRef : null))
+  const [expanded, setExpanded] = useState<string | null>(initialExpanded ?? (initialRef && (chain.some(item => item.id === initialRef) || externalEvidence[initialRef]) ? initialRef : null))
   const updateExpanded = (id: string | null) => { setExpanded(id); onExpandedChange?.(id) }
   const [focusedSource, setFocusedSource] = useState<string | null>(initialRef)
   const [activeComparison, setActiveComparison] = useState<string | null>(null)
   const unlockedChain = chain.filter(item => state.unlocked.includes(item.id))
   const visibleQuestions = chainQuestions.filter(q => q.needs.every(id => state.unlocked.includes(id)))
   const activeSource = focusedSource ?? expanded
-  const activeItem = chain.find(item => item.id === expanded)
-  const activeRow = ledgerRows.find(row => row.id === expanded)
+  const activeItem = chain.find(item => item.id === expanded) ?? (expanded && externalEvidence[expanded] ? { id: expanded, label: externalEvidence[expanded].label } : undefined)
+  const activeRow = ledgerRows.find(row => row.id === expanded) ?? (expanded ? externalEvidence[expanded] : undefined)
+  const activeLedgerRow = Boolean(activeSource && ledgerRows.some(row => row.id === activeSource))
+  const activeAmount = activeRow && 'amount' in activeRow ? activeRow.amount : null
   const activeComparisonItem = state.comparisons.find(item => item.id === activeComparison)
   const documentComparisons = state.comparisons.filter(item => item.source === 'document')
   const ledgerComparisons = state.comparisons.filter(item => item.source === 'ledger')
   const relatedComparisons = activeSource ? state.comparisons.filter(item => item.refs.includes(activeSource)) : []
   const sourcePath = activeComparisonItem?.source ?? (relatedComparisons[0]?.source || (activeSource && chain.some(item => item.id === activeSource) ? 'ledger' : null))
   const reduceMotion = useReducedMotion()
-  // FE-177：回跳重挂时首焦点直接落原证据钉；initialRef 非证据钉（如文书 cause 引用）时回退首可焦控件。
-  const dialogRef = useOverlayDialog<HTMLDivElement>(initialRef ? `[data-chain-id="${initialRef}"] .chain-card` : undefined)
+  // FE-177：主链回来源钉，卷外凭据回原证收起钮。
+  const dialogRef = useOverlayDialog<HTMLDivElement>(initialRef ? chain.some(item => item.id === initialRef) ? `[data-chain-id="${initialRef}"] .chain-card` : `[data-evidence-ref="${initialRef}"] .icon-button` : undefined)
 
   const handleChainKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
@@ -104,10 +112,10 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null,
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
-            {activeItem && activeRow && state.unlocked.includes(activeItem.id) && <motion.section id="chain-inspector" className="chain-inspector" key={activeItem.id} initial={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -6 }} animate={{ opacity: 1, height: 'auto', y: 0 }} exit={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -4 }} transition={{ duration: reduceMotion ? 0 : .22 }}>
+            {activeItem && activeRow && state.unlocked.includes(activeItem.id) && <motion.section id="chain-inspector" className="chain-inspector" data-evidence-ref={activeItem.id} key={activeItem.id} initial={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -6 }} animate={{ opacity: 1, height: 'auto', y: 0 }} exit={{ opacity: 0, height: 0, y: reduceMotion ? 0 : -4 }} transition={{ duration: reduceMotion ? 0 : .22 }}>
               <header><div><span className="eyebrow">原证查验 / {activeItem.id}</span><h3>{activeItem.label}</h3></div><button className="icon-button" onClick={() => updateExpanded(null)} aria-label="收起原证查验"><ChevronDown size={16} /></button></header>
               <p>{activeRow.text}</p>
-              <footer><span>{activeRow.source} · {activeRow.amount}</span><button className="text-link" onClick={() => onOpenSource('ledger', [activeItem.id])}>带回账房并置<ArrowUpRight size={13} /></button></footer>
+              <footer><span>{activeRow.source}{activeAmount ? ` · ${activeAmount}` : ''}</span>{ledgerRows.some(row => row.id === activeItem.id) && <button className="text-link" onClick={() => onOpenSource('ledger', [activeItem.id])}>带回账房并置<ArrowUpRight size={13} /></button>}</footer>
             </motion.section>}
           </AnimatePresence>
 
@@ -120,8 +128,8 @@ export function EvidenceBoard({ state, onClose, onOpenSource, initialRef = null,
               <div className={activeComparisonItem || relatedComparisons.length ? 'is-linked' : ''}>
                 <Link2 size={15} /><span><b>情报</b><small>{state.comparisons.length ? `板内 ${state.comparisons.length} 条正式并置` : '台账尚无正式并置'}</small></span><i>{state.comparisons.length}</i>
               </div>
-              <button className={sourcePath === 'ledger' ? 'is-linked' : ''} disabled={!activeSource && ledgerComparisons.length === 0} onClick={() => activeSource ? onOpenSource('ledger', [activeSource]) : ledgerComparisons[0] && onOpenSource('ledger', ledgerComparisons[0].refs)}>
-                <ScrollText size={15} /><span><b>账房</b><small>{activeSource ? `${activeSource} 原账回查` : ledgerComparisons.length ? `${ledgerComparisons.length} 条疑点可回查` : '先选一件已取得原证'}</small></span><ArrowUpRight size={13} />
+              <button className={sourcePath === 'ledger' ? 'is-linked' : ''} disabled={!activeLedgerRow && ledgerComparisons.length === 0} onClick={() => activeLedgerRow && activeSource ? onOpenSource('ledger', [activeSource]) : ledgerComparisons[0] && onOpenSource('ledger', ledgerComparisons[0].refs)}>
+                <ScrollText size={15} /><span><b>账房</b><small>{activeSource ? activeLedgerRow ? `${activeSource} 原账回查` : `${activeSource} 非账房账证` : ledgerComparisons.length ? `${ledgerComparisons.length} 条疑点可回查` : '先选一件已取得原证'}</small></span><ArrowUpRight size={13} />
               </button>
             </div>
           </section>

@@ -110,6 +110,8 @@ const stateSurfaces = [
   ['epilogueDeedDocumentExpanded', '章末 · 呈文行状展开', '.career-record', '#deed-document'],
   ['archiveSecretsUnasked', '人物档案 · 未问秘密空态', '.side-drawer', '.person-archive[data-person-id="foreman"] .archive-empty'],
   ['evidenceArchiveOriginExpanded', '证据板 · 档案回查预展开', '.evidence-board', '#chain-inspector'],
+  ['evidenceArchiveExternalExpanded', '证据板 · 委员勘报回查', '.evidence-board', '#chain-inspector'],
+  ['evidenceArchiveProbeExpanded', '证据板 · 探挖记录回查', '.evidence-board', '#chain-inspector'],
   ['evidenceFreshEmpty', '证据板 · 新局问题与并置双空态', '.evidence-board', '.chain-questions .chain-empty'],
   ['evidenceQuestionsReady', '证据板 · 三证五问就绪', '.evidence-board', '.chain-questions article'],
   ['evidenceQuestionLedgerReturned', '证据板回查 · 借领旧欠选中', '.content-section', '.ledger-preview-note'],
@@ -965,6 +967,22 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const slip = board?.querySelector('.evidence-return-slip')
       return { ok: board?.getAttribute('data-source-focus') === 'E-002' && board.querySelector('[data-evidence-origin-ref="E-002"]')?.textContent.includes('人物档案回查 · E-002 · 已取得') && card?.getAttribute('aria-expanded') === 'true' && Boolean(board.querySelector('#chain-inspector')) && slip?.getAttribute('aria-label') === '回原处 · 人物档案 · 王慎之 · 历史与公文 · E-002', expanded: card?.getAttribute('aria-expanded'), returnLabel: slip?.getAttribute('aria-label') }
     }
+    if (id === 'evidenceArchiveExternalExpanded') {
+      const board = last('.evidence-board')
+      const inspector = board?.querySelector('#chain-inspector')
+      const slip = board?.querySelector('.evidence-return-slip')
+      const ledgerAction = Array.from(inspector?.querySelectorAll('button') ?? []).find(item => item.textContent.includes('带回账房并置'))
+      const ledgerReturn = board?.querySelector('.source-correspondence-grid button:last-child')
+      return { ok: board?.getAttribute('data-source-focus') === 'E-008' && board.querySelector('[data-evidence-origin-ref="E-008"]')?.textContent.includes('人物档案回查 · E-008 · 已取得') && inspector?.getAttribute('data-evidence-ref') === 'E-008' && inspector.querySelector('h3')?.textContent.includes('委员勘报') && inspector.querySelector('p')?.textContent.includes('勘报与探挖相合') && inspector.querySelector('footer span')?.textContent.includes('委员勘报 / 上宪批答') && !board.querySelector('[data-chain-id="E-008"]') && !ledgerAction && ledgerReturn?.disabled === true && ledgerReturn.textContent.includes('E-008 非账房账证') && slip?.getAttribute('aria-label') === '回原处 · 人物档案 · 顾逢源 · 历史与公文 · E-008' && document.activeElement?.getAttribute('aria-label') === '收起原证查验', focused: document.activeElement?.getAttribute('aria-label'), returnLabel: slip?.getAttribute('aria-label') }
+    }
+    if (id === 'evidenceArchiveProbeExpanded') {
+      const board = last('.evidence-board')
+      const inspector = board?.querySelector('#chain-inspector')
+      const slip = board?.querySelector('.evidence-return-slip')
+      const ledgerAction = Array.from(inspector?.querySelectorAll('button') ?? []).find(item => item.textContent.includes('带回账房并置'))
+      const ledgerReturn = board?.querySelector('.source-correspondence-grid button:last-child')
+      return { ok: board?.getAttribute('data-source-focus') === 'E-007' && board.querySelector('[data-evidence-origin-ref="E-007"]')?.textContent.includes('人物档案回查 · E-007 · 已取得') && inspector?.getAttribute('data-evidence-ref') === 'E-007' && inspector.querySelector('h3')?.textContent.includes('探挖记录') && inspector.querySelector('p')?.textContent.includes('旧闸底淘空三尺') && inspector.querySelector('footer span')?.textContent.includes('东堤亲勘 / 探挖记录') && !board.querySelector('[data-chain-id="E-007"]') && !ledgerAction && ledgerReturn?.disabled === true && ledgerReturn.textContent.includes('E-007 非账房账证') && slip?.getAttribute('aria-label') === '回原处 · 人物档案 · 赵九河 · 历史与公文 · E-007' && document.activeElement?.getAttribute('aria-label') === '收起原证查验', focused: document.activeElement?.getAttribute('aria-label'), returnLabel: slip?.getAttribute('aria-label') }
+    }
     const intelFilters = {
       intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
       intelFilterVerified: { label: '已核实', heading: '公开事实' },
@@ -1287,6 +1305,31 @@ async function openStateSurface(id) {
     await page.locator('.archive-module').filter({ hasText: '历史与公文' }).click()
     await page.locator('.archive-chip.is-link').filter({ hasText: 'E-002' }).click()
     await page.locator('.evidence-board #chain-inspector').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceArchiveExternalExpanded') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '顾逢源' }).click()
+    await page.locator('.archive-entry').click()
+    await page.locator('.archive-module').filter({ hasText: '历史与公文' }).click()
+    await page.locator('.archive-chip.is-link').filter({ hasText: 'E-008' }).click()
+    await page.locator('.evidence-board #chain-inspector').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '收起原证查验')
+    return
+  }
+  if (id === 'evidenceArchiveProbeExpanded') {
+    await page.goto(smokeFixtureUrl('day10-night'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.scene-panel').waitFor({ state: 'visible' })
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '赵九河' }).click()
+    await page.locator('.archive-entry').click()
+    await page.locator('.archive-module').filter({ hasText: '历史与公文' }).click()
+    await page.locator('.archive-chip.is-link').filter({ hasText: 'E-007' }).click()
+    await page.locator('.evidence-board #chain-inspector').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '收起原证查验')
     return
   }
   if (id === 'cityGateBoundary') {
@@ -1795,7 +1838,7 @@ async function closeStateSurface(id) {
   }
   if (id === 'epilogueSeamGhost' || id === 'epilogueTabKeyboard') await page.locator('[aria-label="收起考语与行状"]').click()
   if (id === 'documentCompareRemembered') await page.locator('.document-close').click()
-  if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded') await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded' || id === 'evidenceArchiveExternalExpanded' || id === 'evidenceArchiveProbeExpanded') await page.locator('[aria-label="收起并置"]').click()
   if (id === 'personAskCommitted') await page.locator('.side-drawer .drawer-header .icon-button').click()
   if (id === 'settlementSoilLocked') await page.locator('[aria-label="收起镇庄场景"]').click()
   if (id === 'locationStationRegisterFresh') await page.locator('[aria-label="收起地点场景"]').click()
