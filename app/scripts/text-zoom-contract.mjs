@@ -892,7 +892,8 @@ async function openFeatureSurface(id) {
   }
   if (id === 'atlasRouteSelected') {
     await openAtlasFixture()
-    await page.locator('.atlas-route[aria-label="查验路段 县治—河湾"]').click()
+    await page.locator('.atlas-route[aria-label="查验路段 县治—河湾"]').focus()
+    await page.keyboard.press('Enter')
     await page.locator('.atlas-route-inspector').waitFor({ state: 'visible' })
     return
   }
