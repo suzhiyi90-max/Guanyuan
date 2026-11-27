@@ -99,6 +99,15 @@ const stateSurfaces = [
   ['personUnknownVeiled', '人物卷 · 闻名认知闸', '.side-drawer', '.panel-veiled .empty-paper'],
   ['settlementMarketLocked', '青石镇 · 粮行未解锁', '.settlement-scene', '[data-settlement-anchor="market"][aria-pressed="true"]'],
   ['epilogueDeedOutcomeExpanded', '章末 · 验收行状展开', '.career-record', '#deed-outcome'],
+  ['documentCompareRemembered', '呈文对勘 · 疑点已记入台账', '.document-sheet', '.remember-button.is-done'],
+  ['officialFreshCitationArchived', '上宪六法 · 考语入卷', '.review-paper', '.review-paper[data-reply-state="archived"] .action-archive-seal'],
+  ['evidenceFreshLocked', '证据板 · 新局单证锁定', '.evidence-board', '.chain-note'],
+  ['personAskCommitted', '人物卷 · 正式问话已提交', '.side-drawer', '.obtained-claim'],
+  ['settlementSoilLocked', '桑家庄 · 土源未签押', '.settlement-scene', '[data-settlement-anchor="soil"][aria-pressed="true"]'],
+  ['locationStationRegisterFresh', '北驿铺 · 号簿尚无回文', '.location-scene', '[data-location-anchor="register"][aria-pressed="true"]'],
+  ['epilogueDeedDocumentExpanded', '章末 · 呈文行状展开', '.career-record', '#deed-document'],
+  ['archiveSecretsUnasked', '人物档案 · 未问秘密空态', '.side-drawer', '.person-archive[data-person-id="foreman"] .archive-empty'],
+  ['evidenceArchiveOriginExpanded', '证据板 · 档案回查预展开', '.evidence-board', '#chain-inspector'],
 ]
 const featureSurfaces = [
   ['world', '世界事件卡', '.world-card', '.world-card'],
@@ -179,6 +188,7 @@ const featureSurfaces = [
   ['affairsTokenCompareReordered', '政令木牌 · 并置重排', '.content-section', '.policy-compare-slots'],
   ['documentCompareReady', '呈文对勘 · 两处待提交', '.document-sheet', '.remember-button:not([disabled])'],
   ['ledgerBorrowDebtCompared', '账房 · 借领旧欠未提交', '.content-section', '.ledger-preview-note'],
+  ['ledgerHearsayCompared', '账房 · 票据传闻并置', '.content-section', '.ledger-preview-note'],
   ['lifeHome', '生活内宅', '.content-section', '#life-panel-home'],
   ['lifeStreet', '生活街市', '.content-section', '#life-panel-street'],
   ['ledgerMaterial', '账房料账分签', '.content-section', '.ledger-folio-tabs[data-active="material"]'],
@@ -840,6 +850,67 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const locate = detail?.querySelector('.career-locate')
       return { ok: last('#career-tab-deeds')?.getAttribute('aria-selected') === 'true' && button?.getAttribute('aria-expanded') === 'true' && document.querySelectorAll('.deeds-timeline article.is-open').length === 1 && detail?.textContent.includes('据 · 东堤抢护题销册') && detail.textContent.includes('赵九河工程4 · 夫役30人 → 3.2') && detail.textContent.includes('拨料8垛 · 会勘留痕 +0.5 → 1.5') && detail.textContent.includes('委员覆勘印证工法 阻力减半 → +0.5') && locate?.textContent.includes('回因果纸'), expanded: button?.getAttribute('aria-expanded') }
     }
+    if (id === 'documentCompareRemembered') {
+      const panel = last('#document-panel')
+      const selected = Array.from(panel?.querySelectorAll('.compare-row button[aria-pressed="true"]') ?? [])
+      const remember = last('.remember-button')
+      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && selected.length === 2 && panel.querySelector('.compare-intro span')?.textContent.includes('已选 2 / 3 处') && remember?.classList.contains('is-done') && remember.disabled === true && remember.textContent.includes('已记入情报台账') && last('.nav-intel em')?.textContent === '1', selected: selected.length, remember: remember?.textContent, intelCount: last('.nav-intel em')?.textContent }
+    }
+    if (id === 'ledgerHearsayCompared') {
+      const selected = Array.from(document.querySelectorAll('.account-row[aria-pressed="true"]'))
+      const preview = last('.ledger-selection-preview')
+      const button = last('.ledger-compare-button')
+      return { ok: last('.ledger-folio-tabs')?.getAttribute('data-active') === 'compare' && selected.length === 2 && selected[0]?.textContent.includes('E-001') && selected[1]?.textContent.includes('P-006') && preview?.querySelector('header > span')?.textContent.includes('2 / 3') && preview.querySelector('.ledger-preview-note p')?.textContent.includes('票据与传闻已经分开 无凭据的说法不能顶替账面事实') && button?.disabled === false && button.textContent.includes('并置所选项，记下疑点'), selected: selected.map(item => item.textContent), note: preview?.querySelector('.ledger-preview-note p')?.textContent }
+    }
+    if (id === 'officialFreshCitationArchived') {
+      const paper = last('.review-paper')
+      const card = paper?.querySelector('.action-card')
+      const run = paper?.querySelector('.action-run')
+      return { ok: paper?.getAttribute('data-reply-state') === 'archived' && card?.getAttribute('data-archive-state') === '朱印入卷' && paper.querySelector('.citation-line')?.textContent.includes('考语 · 到任伊始 河工未固') && paper.querySelector('.review-actions-head > span')?.textContent.includes('已入卷 1 / 6') && run?.disabled === true && run.textContent.includes('已入卷') && Boolean(paper.querySelector('.action-archive-seal')), citation: paper?.querySelector('.citation-line')?.textContent }
+    }
+    if (id === 'evidenceFreshLocked') {
+      const board = last('.evidence-board')
+      const first = board?.querySelector('[data-chain-id="E-001"] .chain-card')
+      const second = board?.querySelector('[data-chain-id="E-002"] .chain-card')
+      const third = board?.querySelector('[data-chain-id="E-003"] .chain-card')
+      return { ok: board?.getAttribute('data-source-focus') === 'none' && first && !first.disabled && first.getAttribute('aria-expanded') === 'false' && second?.disabled === true && third?.disabled === true && board.querySelector('.chain-note')?.textContent.includes('已解锁 1 / 3 件') && board.querySelector('.chain-questions .chain-empty')?.textContent.includes('先把库房账册与借领状并置 问题才会长出来') && Boolean(board.querySelector('.comparison-list .chain-empty')) && !board.querySelector('#chain-inspector'), unlocked: board?.querySelector('.chain-note')?.textContent }
+    }
+    if (id === 'personAskCommitted') {
+      const drawer = last('.side-drawer')
+      const claim = drawer?.querySelector('.obtained-claim')
+      const action = drawer?.querySelector('.drawer-footer .primary-button')
+      return { ok: document.querySelector('.app-shell')?.getAttribute('data-period') === '午' && drawer?.querySelector('.contact-route')?.classList.contains('depth-相识') && drawer.querySelector('.contact-route')?.textContent.includes('你正式问了他一回 说法已入情报台账') && last('#person-tab-questions')?.getAttribute('aria-selected') === 'true' && claim?.textContent.includes('已取得说法 · P-002') && action?.textContent.includes('复述口供 · 0 费'), period: document.querySelector('.app-shell')?.getAttribute('data-period'), claim: claim?.textContent }
+    }
+    if (id === 'settlementSoilLocked') {
+      const scene = last('.settlement-scene')
+      const anchor = scene?.querySelector('[data-settlement-anchor="soil"]')
+      const action = Array.from(scene?.querySelectorAll('button') ?? []).find(item => item.textContent.includes('回抢护委牌'))
+      return { ok: scene?.getAttribute('data-location') === 'manor' && anchor?.getAttribute('aria-pressed') === 'true' && scene.textContent.includes('土源必须与抢护工法、坟地边界和会勘一起决定。当前尚未签押') && scene.textContent.includes('东堤抢护 · 委托预览') && scene.textContent.includes('不预写取土结果') && Boolean(action), selected: anchor?.getAttribute('aria-pressed') }
+    }
+    if (id === 'locationStationRegisterFresh') {
+      const scene = last('.location-scene')
+      const anchor = scene?.querySelector('[data-location-anchor="register"]')
+      const action = Array.from(scene?.querySelectorAll('button') ?? []).find(item => item.textContent.includes('回上宪来文'))
+      return { ok: scene?.getAttribute('data-location') === 'station' && anchor?.getAttribute('aria-pressed') === 'true' && scene.textContent.includes('府札与县署回文') && scene.textContent.includes('尚无县署回文') && Boolean(action), selected: anchor?.getAttribute('aria-pressed') }
+    }
+    if (id === 'epilogueDeedDocumentExpanded') {
+      const button = Array.from(document.querySelectorAll('.deeds-timeline button[aria-controls]')).find(item => item.getAttribute('aria-controls') === 'deed-document')
+      const detail = last('#deed-document')
+      const locate = detail?.querySelector('.career-locate')
+      return { ok: last('#career-tab-deeds')?.getAttribute('aria-selected') === 'true' && button?.getAttribute('aria-expanded') === 'true' && detail?.textContent.includes('据 · cause-initial / cause-final') && detail.textContent.includes('未经探挖，初稿凭什么先定“堤土未实”？谁让书办这样写？') && locate?.textContent.includes('回案卷'), expanded: button?.getAttribute('aria-expanded') }
+    }
+    if (id === 'archiveSecretsUnasked') {
+      const archive = last('.person-archive[data-person-id="foreman"]')
+      const title = archive?.querySelector('.archive-title')
+      const empties = Array.from(archive?.querySelectorAll('.archive-empty') ?? [])
+      return { ok: archive?.classList.contains('depth-共事') && title?.textContent.includes('信息与秘密') && document.activeElement === title && empties.some(item => item.textContent.includes('尚未正式问话 · 无已掌握说法')) && empties.some(item => item.textContent.includes('尚未发现把柄 · 知道不等于能用')) && !archive.querySelector('.obtained-claim') && archive.textContent.includes('尚未知晓的秘密不显示内容，也不以清单提示存在多少未知'), focused: document.activeElement === title }
+    }
+    if (id === 'evidenceArchiveOriginExpanded') {
+      const board = last('.evidence-board')
+      const card = board?.querySelector('[data-chain-id="E-002"] .chain-card')
+      const slip = board?.querySelector('.evidence-return-slip')
+      return { ok: board?.getAttribute('data-source-focus') === 'E-002' && board.querySelector('[data-evidence-origin-ref="E-002"]')?.textContent.includes('人物档案回查 · E-002 · 已取得') && card?.getAttribute('aria-expanded') === 'true' && Boolean(board.querySelector('#chain-inspector')) && slip?.getAttribute('aria-label') === '回原处 · 人物档案 · 王慎之 · 历史与公文 · E-002', expanded: card?.getAttribute('aria-expanded'), returnLabel: slip?.getAttribute('aria-label') }
+    }
     const intelFilters = {
       intelFilterDoubt: { label: '存疑', heading: '你亲手记下的疑点' },
       intelFilterVerified: { label: '已核实', heading: '公开事实' },
@@ -1001,6 +1072,97 @@ async function closeOverlay(id) {
 }
 
 async function openStateSurface(id) {
+  if (id === 'documentCompareRemembered') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("案卷")').click()
+    await page.locator('#document-tab-compare').click()
+    const row = page.locator('.compare-row').filter({ hasText: '渗水因由' })
+    await row.locator('button').nth(0).click()
+    await row.locator('button').nth(1).click()
+    await page.locator('.remember-button:not([disabled])').click()
+    await page.locator('.remember-button.is-done').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'officialFreshCitationArchived') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.thread-list button:has-text("上宪来文")').click()
+    await page.locator('[data-action-id="citation"]').click()
+    await page.locator('.action-run').click()
+    await page.locator('.review-paper[data-reply-state="archived"] .action-archive-seal').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceFreshLocked') {
+    await enterFreshToday()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-note').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'personAskCommitted') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '林绍棠' }).click()
+    await page.locator('.drawer-footer .primary-button').click()
+    await page.locator('.obtained-claim').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'settlementSoilLocked') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.scene-atlas-button').click()
+    await page.locator('[data-node-id="manor"]').click()
+    await page.locator('.atlas-node-inspector .primary-button').click()
+    await page.locator('.settlement-scene').waitFor({ state: 'visible' })
+    await page.locator('[data-settlement-anchor="soil"]').click()
+    await page.locator('.location-inspector').filter({ hasText: '当前尚未签押' }).waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'locationStationRegisterFresh') {
+    await enterFreshToday()
+    await page.locator('.main-nav button:has-text("今日")').click()
+    await page.locator('.scene-atlas-button').click()
+    await page.locator('[data-node-id="station"]').click()
+    await page.locator('.atlas-node-inspector .primary-button').click()
+    await page.locator('.location-scene').waitFor({ state: 'visible' })
+    await page.locator('[data-location-anchor="register"]').click()
+    await page.locator('.location-inspector').filter({ hasText: '尚无县署回文' }).waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'epilogueDeedDocumentExpanded') {
+    await page.goto(smokeFixtureUrl('day10'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.scene-panel').waitFor({ state: 'visible' })
+    await page.locator('.main-nav button:has-text("事务")').click()
+    await page.locator('.epilogue-entry').click()
+    await page.locator('#career-tab-deeds').click()
+    await page.locator('.deeds-timeline button[aria-controls="deed-document"]').click()
+    await page.locator('#deed-document').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'archiveSecretsUnasked') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '赵九河' }).click()
+    await page.locator('.archive-entry').click()
+    await page.locator('.archive-module').filter({ hasText: '信息与秘密' }).click()
+    await page.locator('.person-archive[data-person-id="foreman"] .archive-empty').first().waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.classList.contains('archive-title'))
+    return
+  }
+  if (id === 'evidenceArchiveOriginExpanded') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("人情")').click()
+    await page.locator('.person-card').filter({ hasText: '王慎之' }).click()
+    await page.locator('.archive-entry').click()
+    await page.locator('.archive-module').filter({ hasText: '历史与公文' }).click()
+    await page.locator('.archive-chip.is-link').filter({ hasText: 'E-002' }).click()
+    await page.locator('.evidence-board #chain-inspector').waitFor({ state: 'visible' })
+    return
+  }
   if (id === 'cityGateBoundary') {
     await openAtlasFixture()
     await page.locator('#atlas-tab-city').click()
@@ -1499,6 +1661,17 @@ async function openStateSurface(id) {
 }
 
 async function closeStateSurface(id) {
+  if (id === 'documentCompareRemembered') await page.locator('.document-close').click()
+  if (id === 'officialFreshCitationArchived') await page.locator('[aria-label="收起来文"]').click()
+  if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded') await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'personAskCommitted') await page.locator('.side-drawer .drawer-header .icon-button').click()
+  if (id === 'settlementSoilLocked') await page.locator('[aria-label="收起镇庄场景"]').click()
+  if (id === 'locationStationRegisterFresh') await page.locator('[aria-label="收起地点场景"]').click()
+  if (id === 'epilogueDeedDocumentExpanded') await page.locator('[aria-label="收起考语与行状"]').click()
+  if (id === 'archiveSecretsUnasked') {
+    await page.locator('.archive-back').click()
+    await page.locator('.side-drawer .drawer-header .icon-button').click()
+  }
   if (id === 'cityGateBoundary') await page.locator('[aria-label="收起舆图"]').click()
   if (id === 'intelligenceFreshEmpty') await page.locator('.intelligence-drawer .drawer-header .icon-button').click()
   if (id === 'briefFreshEmpty') await page.locator('[aria-label="收起文书拟稿"]').click()
@@ -1689,6 +1862,18 @@ async function waitForReturn(id, scrollSelector) {
 }
 
 async function openFeatureSurface(id) {
+  if (id === 'ledgerHearsayCompared') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.main-nav button:has-text("账房")').click()
+    await page.locator('.ledger-folio-tabs').getByRole('tab', { name: '并置', exact: true }).click()
+    await page.locator('.account-row').filter({ hasText: 'E-001' }).click()
+    await page.locator('.account-row').filter({ hasText: 'P-006' }).click()
+    await page.locator('.ledger-preview-note').waitFor({ state: 'visible' })
+    await page.locator('.ledger-selection-preview').scrollIntoViewIfNeeded()
+    return
+  }
   if (id === 'documentCompareReady') {
     await enterFreshToday()
     await page.locator('.main-nav button:has-text("案卷")').click()
