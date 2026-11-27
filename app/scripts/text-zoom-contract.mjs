@@ -223,7 +223,8 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       }
     }
     if (id === 'evidencePinExpanded') {
-      const pin = last('.chain-source-pin')
+      const board = last('.evidence-board')
+      const pin = board?.querySelector('.chain-source-pin')
       const source = pin?.querySelector('p')
       return { ok: pin?.open === true && source?.textContent.includes('主簿掌管 · 库房调阅'), open: pin?.open, source: source?.textContent }
     }
@@ -254,7 +255,7 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const panel = last('#document-panel')
       const selected = Array.from(panel?.querySelectorAll('.compare-row button.selected[aria-pressed="true"]') ?? [])
       const chip = last('.return-chip')
-      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && selected.length === 2 && selected[0]?.textContent.includes('堤土未实所致') && selected[1]?.textContent.includes('闸底情形未明，须探挖勘明') && panel?.getAttribute('data-review-group') === 'cause-initial' && chip?.textContent.includes('回查 · 文书'), selected: selected.map(item => item.textContent), focus: panel?.getAttribute('data-review-group'), returnLabel: chip?.getAttribute('aria-label') }
+      return { ok: panel?.getAttribute('data-doc-mode') === 'compare' && last('#document-tab-compare')?.getAttribute('aria-selected') === 'true' && selected.length === 2 && selected[0]?.textContent.includes('堤土未实所致') && selected[1]?.textContent.includes('闸底情形未明，须探挖勘明') && panel?.getAttribute('data-review-group') === 'cause' && chip?.textContent.includes('回查 · 文书'), selected: selected.map(item => item.textContent), focus: panel?.getAttribute('data-review-group'), returnLabel: chip?.getAttribute('aria-label') }
     }
     if (id === 'intelDocumentReturned') return intelReturn('存疑', 'C-1')
     if (id === 'intelLedgerSelected') {
@@ -447,6 +448,8 @@ async function openStateSurface(id) {
       await page.locator('.account-row[aria-pressed="true"]').scrollIntoViewIfNeeded()
       return
     }
+    const viewport = page.viewportSize()
+    if (await page.locator('.evidence-board .evidence-scroll').last().evaluate(node => node.scrollHeight <= node.clientHeight)) await page.setViewportSize({ width: viewport.width, height: 620 })
     await activateSource(link, id, '.evidence-board .evidence-scroll')
     await page.locator('.ledger-section').waitFor({ state: 'visible' })
     await clickReturn('.return-chip')
@@ -495,6 +498,7 @@ async function openStateSurface(id) {
 
 async function closeStateSurface(id) {
   if (['evidencePinExpanded', 'evidenceCardExpanded', 'evidenceLedgerReturned'].includes(id)) await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'evidenceLedgerReturned') await page.setViewportSize({ width: page.viewportSize().width, height: 900 })
   if (id === 'summary') await page.locator('.day-summary > .primary-button').click()
   if (id.startsWith('official')) await page.locator('[aria-label="收起来文"]').click()
   if (['epilogue', 'epilogueCorner', 'epilogueDeeds', 'epilogueReckoning', 'epilogueLegacy'].includes(id)) await page.locator('[aria-label="收起考语与行状"]').click()
