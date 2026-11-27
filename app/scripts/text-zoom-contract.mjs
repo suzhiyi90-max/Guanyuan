@@ -114,6 +114,8 @@ const stateSurfaces = [
   ['evidenceArchiveProbeExpanded', '证据板 · 探挖记录回查', '.evidence-board', '#chain-inspector'],
   ['evidenceFreshEmpty', '证据板 · 新局问题与并置双空态', '.evidence-board', '.chain-questions .chain-empty'],
   ['evidenceQuestionsReady', '证据板 · 三证五问就绪', '.evidence-board', '.chain-questions article'],
+  ['evidenceExternalShelfReady', '证据板 · 卷外凭据入板', '.evidence-board', '.external-evidence-card'],
+  ['evidenceQuestionExternalReturned', '证据板 · 卷外问题所据回查', '.evidence-board', '#chain-inspector'],
   ['evidenceQuestionLedgerReturned', '证据板回查 · 借领旧欠选中', '.content-section', '.ledger-preview-note'],
   ['ledgerGapJumpComparison', '账房 · 差额跳转并置', '.content-section', '.ledger-preview-note'],
   ['ledgerSelectionDeselected', '账房 · 取消选择归零', '.content-section', '.selection-placeholder'],
@@ -899,6 +901,25 @@ async function inspect(width, id, label, rootSelector = null, readySelector = nu
       const questions = Array.from(board?.querySelectorAll('.chain-questions article') ?? [])
       return { ok: Boolean(board && questions.length === 5 && board.querySelector('.chain-note')?.textContent.includes('已解锁 3 / 3 件') && !board.querySelector('.chain-questions .chain-empty') && questions[1]?.textContent.includes('借领三百与旧欠三百数额相同') && questions[2]?.textContent.includes('谁有权划这一笔') && questions[3]?.textContent.includes('修造册上旧闸料数与今次拨料逐垛对核') && questions[4]?.textContent.includes('修造册与委员勘报相合')), questions: questions.map(item => item.textContent) }
     }
+    if (id === 'evidenceExternalShelfReady') {
+      const board = last('.evidence-board')
+      const cards = Array.from(board?.querySelectorAll('[data-external-evidence]') ?? [])
+      const inspector = board?.querySelector('#chain-inspector')
+      const ledgerReturn = board?.querySelector('.source-correspondence-grid button:last-child')
+      const activeCard = board?.querySelector('[data-external-evidence="E-004"]')
+      return { ok: Boolean(board && cards.length === 2 && cards[0]?.getAttribute('data-external-evidence') === 'E-004' && cards[1]?.getAttribute('data-external-evidence') === 'E-008' && !board.querySelector('[data-external-evidence="E-007"]') && activeCard?.getAttribute('aria-pressed') === 'true' && inspector?.getAttribute('data-evidence-ref') === 'E-004' && inspector.querySelector('h3')?.textContent.includes('河厅旧修造册') && inspector.querySelector('p')?.textContent.includes('旧工料数在册') && ledgerReturn?.disabled === true && ledgerReturn.textContent.includes('E-004 非账房账证') && document.activeElement === activeCard), cards: cards.map(item => item.getAttribute('data-external-evidence')), focused: document.activeElement?.getAttribute('data-external-evidence') }
+    }
+    if (id === 'evidenceQuestionExternalReturned') {
+      const board = last('.evidence-board')
+      const inspector = board?.querySelector('#chain-inspector')
+      const activeCard = board?.querySelector('[data-external-evidence="E-004"]')
+      const secondCard = board?.querySelector('[data-external-evidence="E-008"]')
+      const ledgerReturn = board?.querySelector('.source-correspondence-grid button:last-child')
+      const inspectorRect = inspector?.getBoundingClientRect()
+      const scrollRect = board?.querySelector('.evidence-scroll')?.getBoundingClientRect()
+      const inspectorVisible = Boolean(inspectorRect && scrollRect && inspectorRect.top >= scrollRect.top - 1 && inspectorRect.top < scrollRect.bottom)
+      return { ok: Boolean(board && board.getAttribute('data-source-focus') === 'E-004' && inspector?.getAttribute('data-evidence-ref') === 'E-004' && inspector.querySelector('h3')?.textContent.includes('河厅旧修造册') && activeCard?.getAttribute('aria-pressed') === 'true' && secondCard?.getAttribute('aria-pressed') === 'false' && ledgerReturn?.disabled === true && ledgerReturn.textContent.includes('E-004 非账房账证') && document.activeElement?.getAttribute('aria-label') === '收起原证查验' && board?.querySelectorAll('.chain-questions article')[4]?.textContent.includes('修造册与委员勘报相合') && inspectorVisible), focused: document.activeElement?.getAttribute('aria-label'), active: activeCard?.getAttribute('aria-pressed'), second: secondCard?.getAttribute('aria-pressed'), inspectorVisible }
+    }
     if (id === 'evidenceQuestionLedgerReturned') {
       const selected = Array.from(document.querySelectorAll('.account-row[aria-pressed="true"]'))
       const preview = last('.ledger-selection-preview')
@@ -1185,6 +1206,27 @@ async function openStateSurface(id) {
     await page.locator('.nav-intel').click()
     await page.locator('.evidence-entry').click()
     await page.locator('.evidence-board .chain-questions article').first().waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceExternalShelfReady') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board [data-external-evidence="E-004"]').click()
+    await page.locator('.evidence-board #chain-inspector[data-evidence-ref="E-004"]').waitFor({ state: 'visible' })
+    return
+  }
+  if (id === 'evidenceQuestionExternalReturned') {
+    await page.goto(smokeFixtureUrl('day8'), { waitUntil: 'domcontentloaded' })
+    await page.locator('.world-card, .scene-panel').first().waitFor({ state: 'visible' })
+    if (await page.locator('.world-card').count()) await page.locator('.world-later').click()
+    await page.locator('.nav-intel').click()
+    await page.locator('.evidence-entry').click()
+    await page.locator('.evidence-board .chain-questions article').nth(4).getByRole('button', { name: '回查问题 5 所据卷外凭据' }).click()
+    await page.locator('.evidence-board #chain-inspector[data-evidence-ref="E-004"]').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '收起原证查验')
     return
   }
   if (id === 'evidenceQuestionLedgerReturned') {
@@ -1838,7 +1880,7 @@ async function closeStateSurface(id) {
   }
   if (id === 'epilogueSeamGhost' || id === 'epilogueTabKeyboard') await page.locator('[aria-label="收起考语与行状"]').click()
   if (id === 'documentCompareRemembered') await page.locator('.document-close').click()
-  if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded' || id === 'evidenceArchiveExternalExpanded' || id === 'evidenceArchiveProbeExpanded') await page.locator('[aria-label="收起并置"]').click()
+  if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded' || id === 'evidenceArchiveExternalExpanded' || id === 'evidenceArchiveProbeExpanded' || id === 'evidenceExternalShelfReady' || id === 'evidenceQuestionExternalReturned') await page.locator('[aria-label="收起并置"]').click()
   if (id === 'personAskCommitted') await page.locator('.side-drawer .drawer-header .icon-button').click()
   if (id === 'settlementSoilLocked') await page.locator('[aria-label="收起镇庄场景"]').click()
   if (id === 'locationStationRegisterFresh') await page.locator('[aria-label="收起地点场景"]').click()

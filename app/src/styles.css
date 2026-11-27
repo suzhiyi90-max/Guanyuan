@@ -1235,6 +1235,22 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .chain-inspector > p { padding: 0 18px 15px; color: var(--ink-1); font: 12px/1.85 var(--serif); }
 .chain-inspector > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #d7c9b1; background: #eee4d3; padding: 10px 18px; }
 .chain-inspector > footer > span { color: var(--ink-3); font-size: 8px; }
+.external-evidence { margin-top: 16px; padding-top: 12px; border-top: 1px solid #d8cab3; }
+.external-evidence > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+.external-evidence > header > span { color: var(--source-echo); font: 600 10px var(--serif); letter-spacing: .08em; }
+.external-evidence > header > small { color: var(--ink-3); font: 8px var(--serif); }
+.external-evidence-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.external-evidence-card { min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--ink-3); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+.external-evidence-card > span { flex: 1; min-width: 0; }
+.external-evidence-card b, .external-evidence-card small { display: block; }
+.external-evidence-card b { color: var(--ink-1); font: 600 11px var(--serif); }
+.external-evidence-card small { margin-top: 4px; overflow: hidden; color: var(--ink-3); font: 8px/1.45 var(--serif); text-overflow: ellipsis; white-space: nowrap; }
+.external-evidence-card > svg:last-child { flex: 0 0 auto; transition: transform .22s, color .18s; }
+.external-evidence-card:hover { border-color: #a33a2b77; background: #fffaf0; box-shadow: 0 7px 18px #56482e12; }
+.external-evidence-card.is-open { border-color: #a33a2b88; background: #fff8ec; box-shadow: inset 0 -2px #a33a2b22; }
+.external-evidence-card.is-open > svg:last-child { transform: rotate(180deg); color: var(--cinnabar); }
+.external-evidence-card.is-source-linked { border-color: #a33a2b66; box-shadow: inset 2px 0 #a33a2b55; }
+.external-evidence-card:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .chain-questions article > p { flex: 1; }
 .chain-questions article > .text-link { flex: 0 0 auto; align-self: center; margin-left: auto; font-size: 9px; white-space: nowrap; }
 .comparison-card { overflow: hidden; }
@@ -1251,6 +1267,9 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
   .ledger-selection-preview > header h2 { font-size: 17px; }
   .ledger-preview-list > article { grid-template-columns: 24px minmax(0, 1fr); padding: 12px 10px; }
   .chain-inspector > footer { flex-direction: column; align-items: flex-start; }
+  .external-evidence > header { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .external-evidence-list { grid-template-columns: 1fr; gap: 6px; }
+  .external-evidence-card { min-height: 50px; }
   .chain-questions article > .text-link { align-self: flex-start; margin-left: 0; }
 }
 
@@ -6107,6 +6126,8 @@ html[data-read-size='xlarge'] .empty-slip { padding: 8px 10px; }
   html[data-print-surface='evidence'] .evidence-board * { background-color: transparent !important; }
   html[data-print-surface='evidence'] .chain-node,
   html[data-print-surface='evidence'] .chain-card,
+  html[data-print-surface='evidence'] .external-evidence,
+  html[data-print-surface='evidence'] .external-evidence-card,
   html[data-print-surface='evidence'] .chain-questions,
   html[data-print-surface='evidence'] .comparison-list,
   html[data-print-surface='evidence'] .comparison-card,
@@ -6129,6 +6150,7 @@ html[data-read-size='xlarge'] .empty-slip { padding: 8px 10px; }
     border: 1px solid #0002 !important; background: #fff !important; padding: 3mm;
   }
   html[data-print-surface='evidence'] .chain-card header svg,
+  html[data-print-surface='evidence'] .external-evidence-card > svg,
   html[data-print-surface='evidence'] .chain-question .text-link,
   html[data-print-surface='evidence'] .chain-inspector button,
   html[data-print-surface='evidence'] .comparison-list .text-link,
