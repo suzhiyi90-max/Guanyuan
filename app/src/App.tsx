@@ -17,6 +17,7 @@ import { SigningSeal } from './components/SigningSeal'
 import { OfficialReview } from './components/OfficialReview'
 import { WorldEventCard } from './components/WorldEventCard'
 import { EpilogueCard, type LocateKind } from './components/EpilogueCard'
+import { ImperialExamPreview } from './components/ImperialExamPreview'
 import { PowerFolio } from './components/PowerLedger'
 import { RuleBook } from './components/RuleBook'
 import { CausalitySheet } from './components/CausalityPaper'
@@ -1073,7 +1074,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'desk' && <DrawerFrame key="desk" title="今日案头" eyebrow="掌上案头 / 与桌面同源" onClose={() => setOverlay(null)} className="desk-drawer"><div className="drawer-scroll desk-sheet"><TodayAside {...todayAsideProps} idPrefix="desk" withDeskIndex /></div></DrawerFrame>}
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
-        {(!prologueDone || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'exam' && <ImperialExamPreview key="exam" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {((!prologueDone && overlay !== 'exam') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
       </AnimatePresence>
 
       <AnimatePresence>

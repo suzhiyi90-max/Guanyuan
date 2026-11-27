@@ -1,0 +1,89 @@
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
+const out = process.env.P7A_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7a-imperial-exam`
+const storageKey = 'guanyuan.exam-preview.v1'
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message)
+}
+
+try {
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.evaluate(key => localStorage.removeItem(key), storageKey)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
+  await page.locator('.exam-preview-paper').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-config-note').innerText()).includes('留白县名'), 'provisional config missing')
+  assert((await page.locator('.exam-empty-relations').innerText()).includes('0 条预置关系'), 'new preview is not relation-free')
+
+  await page.getByRole('button', { name: '开启空白预览档' }).click()
+  await page.locator('.exam-stage').filter({ hasText: '先备笔墨与盘缠。' }).waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-world-state').first().innerText()).includes('NPC 自主 1'), 'start did not append NPC autonomy')
+
+  await page.getByRole('button', { name: '跳过准备，直接报名' }).click()
+  await page.locator('.exam-feedback.is-rejected').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-feedback').innerText()).includes('need-life-preparation'), 'registration rejection missing')
+  assert((await page.locator('.exam-save-state').innerText()).includes('1 条'), 'rejection appended an event')
+
+  await page.getByRole('button', { name: '备好笔墨与盘缠' }).click()
+  await page.getByRole('button', { name: '留一日平静' }).click()
+  await page.getByRole('button', { name: '提交报名资格' }).click()
+  await page.getByRole('button', { name: '让 NPC 自主一步' }).click()
+  await page.getByRole('button', { name: '参加考试' }).click()
+  await page.locator('.exam-branch-grid').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-ai-toggle').getAttribute('aria-pressed')) === 'false', 'AI should be off by default')
+
+  await page.locator('.exam-branch-grid button').filter({ hasText: '落第再试' }).click()
+  await page.locator('.exam-branch-confirm').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '确认入卷' }).click()
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'selected branch did not settle')
+  assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'branch relation event missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('确认分支 · 落第再试'), 'replay missing branch event')
+
+  const domain = await page.evaluate(async () => {
+    const {
+      dispatchExamCommand,
+      parseExamEvents,
+      projectExamPreview,
+      serializeExamEvents,
+    } = await import('/src/game/imperial-exam-preview.ts')
+    const branches = ['passed', 'retry', 'other']
+    const results = branches.map(branch => {
+      let events = dispatchExamCommand([], { kind: 'preview.started' }).events
+      events = dispatchExamCommand(events, { kind: 'life.prepared' }).events
+      events = dispatchExamCommand(events, { kind: 'registration.submitted' }).events
+      events = dispatchExamCommand(events, { kind: 'exam.sat' }).events
+      const settled = dispatchExamCommand(events, { kind: 'branch.confirmed', branch, confirmed: true })
+      return { branch, stage: settled.state.stage, relation: settled.state.relations[0]?.label, rejected: settled.rejected }
+    })
+    const rejected = dispatchExamCommand(dispatchExamCommand([], { kind: 'preview.started' }).events, { kind: 'registration.submitted' })
+    const roundtrip = parseExamEvents(serializeExamEvents(dispatchExamCommand([], { kind: 'preview.started' }).events))
+    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null }
+  })
+  assert(domain.results.every(item => item.stage === 'settled' && !item.rejected && item.relation), 'not all three branches settle with a relation')
+  assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
+  assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'preview did not restore after reload')
+  assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'relation did not restore after reload')
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-settled-${width}.png`, fullPage: true })
+  }
+
+  console.log('P7a imperial exam preview contract PASS')
+} finally {
+  await browser.close()
+}

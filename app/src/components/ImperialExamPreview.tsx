@@ -1,0 +1,171 @@
+import { useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, FileCheck2, Network, RotateCcw, ScrollText, Sparkles, X } from 'lucide-react'
+import { useOverlayDialog } from './Overlays'
+import { ScenePlate } from './ScenePlate'
+import { FolioSlip } from './FolioSlip'
+import {
+  dispatchExamCommand,
+  examEventLabel,
+  parseExamEvents,
+  projectExamPreview,
+  provisionalExamConfig,
+  serializeExamEvents,
+  type ExamBranchId,
+  type ExamCommand,
+  type ExamEvent,
+} from '../game/imperial-exam-preview'
+
+const STORAGE_KEY = 'guanyuan.exam-preview.v1'
+
+const stageCopy = {
+  idle: { eyebrow: 'P7a / 空白开局', title: '先从没有关系开始。', body: '这张预览档不预置人物、功名或师承。所有变化都由命令写入事件流，再回放成眼前这张纸。' },
+  blank: { eyebrow: '第一步 / 生活准备', title: '先备笔墨与盘缠。', body: '报名之前，生活准备必须入卷。你也可以故意跳过，看看命令层怎样拒绝。' },
+  prepared: { eyebrow: '第二步 / 报名资格', title: '资格校验，不预写结果。', body: '使用 provisional 配置校验报名条件；县名与科次仍留白，不冒充史实。' },
+  registered: { eyebrow: '第三步 / 参加考试', title: '入场以后，才有放榜。', body: '考试只推进骨架阶段，不生成史实题目、分数或录取概率。' },
+  examined: { eyebrow: '第四步 / 放榜分流', title: '选一条路，并确认入卷。', body: '三条分支都来自同一 provisional 配置。确认后不可在本预览档内改写。' },
+  settled: { eyebrow: '骨架闭环 / 关系已形成', title: '路已走出第一步。', body: '功名与关系都由事件生成；正式科举、县名与参数仍等 P1 裁决。' },
+} as const
+
+const stepIndexByStage = { idle: 0, blank: 1, prepared: 2, registered: 3, examined: 4, settled: 9 } as const
+
+export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+  const reduceMotion = useReducedMotion()
+  const dialogRef = useOverlayDialog<HTMLElement>()
+  const [events, setEvents] = useState<ExamEvent[]>(() => parseExamEvents(typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)) ?? [])
+  const state = useMemo(() => projectExamPreview(events), [events])
+  const [feedback, setFeedback] = useState<{ kind: 'accepted' | 'rejected' | 'save-error'; text: string } | null>(null)
+  const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
+  const [replayOpen, setReplayOpen] = useState(true)
+  const [resetConfirm, setResetConfirm] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  const run = (command: ExamCommand) => {
+    const result = dispatchExamCommand(events, command)
+    if (result.rejected) {
+      setFeedback({ kind: 'rejected', text: `命令层拒绝：${result.rejected}。状态未改变。` })
+      return false
+    }
+    setEvents([...result.events])
+    setFeedback({ kind: 'accepted', text: '命令已接受，事件流已追加并完成回放。' })
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeExamEvents(result.events))
+    } catch {
+      setFeedback({ kind: 'save-error', text: '事件已进入当前会话，但本机预览存档未写成。' })
+    }
+    return true
+  }
+
+  const reset = () => {
+    if (!resetConfirm) { setResetConfirm(true); return }
+    setEvents([])
+    setSelectedBranch(null)
+    setFeedback(null)
+    setResetConfirm(false)
+    try { localStorage.removeItem(STORAGE_KEY) } catch { /* storage failure leaves the in-memory reset visible */ }
+  }
+
+  const copy = stageCopy[state.stage]
+  const activeStep = stepIndexByStage[state.stage]
+  const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
+
+  return (
+    <motion.section className="overlay-backdrop exam-preview-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+      <motion.article ref={dialogRef} className="exam-preview-paper" role="dialog" aria-modal="true" aria-labelledby="exam-preview-title" tabIndex={-1} initial={{ opacity: 0, y: reduceMotion ? 0 : 24, rotate: reduceMotion ? 0 : .4 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }} transition={{ type: 'spring', stiffness: 230, damping: 28 }}>
+        <header className="exam-preview-head">
+          <div><span className="eyebrow">P7a 科举空白开局 / 事件流骨架</span><h2 id="exam-preview-title">一张可回放的空白身世。</h2><p>{provisionalExamConfig.notice}</p></div>
+          <div className="exam-preview-head-actions">
+            {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} />}
+            <button type="button" className="icon-button" onClick={onClose} aria-label="收起科举骨架"><X size={20} /></button>
+          </div>
+        </header>
+
+        <div className="exam-preview-layout">
+          <aside className="exam-preview-rail">
+            <div className="exam-preview-scene"><ScenePlate id="prologue-night" className="exam-preview-art" /><div className="exam-preview-scene-shade" /><span>留白县名 · 未定科次</span></div>
+            <section className="exam-config-note"><span>provisional 配置</span><dl><div><dt>县名</dt><dd>{provisionalExamConfig.place}</dd></div><div><dt>科次</dt><dd>{provisionalExamConfig.examName}</dd></div><div><dt>预置关系</dt><dd>{state.relations.length} 条</dd></div></dl></section>
+            <ol className="exam-step-list" aria-label="P7a 十步链">
+              {provisionalExamConfig.steps.map((step, index) => {
+                const done = state.stage === 'settled' || index < activeStep
+                const current = state.stage !== 'settled' && index === activeStep
+                return <li key={step} className={`${done ? 'is-done' : ''} ${current ? 'is-current' : ''}`} aria-current={current ? 'step' : undefined}><span>{done ? <Check size={12} /> : String(index + 1).padStart(2, '0')}</span><b>{step}</b></li>
+              })}
+            </ol>
+          </aside>
+
+          <div className="exam-preview-content" ref={contentRef}>
+            <div className="exam-preview-toolbar">
+              <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={() => run({ kind: 'ai.toggled', enabled: !state.aiEnabled })}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只供叙事，不判定' : '骨架可通关'}</small></button>
+              <span className="exam-save-state"><FileCheck2 size={14} />{events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}</span>
+              <span className="exam-world-state"><Network size={14} />NPC 自主 {state.npcActions}</span>
+              <span className="exam-world-state"><Clock3 size={14} />平静 {state.quietPeriods}</span>
+            </div>
+
+            <AnimatePresence mode="wait" initial={false}>
+              {feedback && <motion.div key={`${feedback.kind}-${feedback.text}`} className={`exam-feedback is-${feedback.kind}`} role="status" initial={{ opacity: 0, y: reduceMotion ? 0 : -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }}>{feedback.text}</motion.div>}
+            </AnimatePresence>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.section key={state.stage} className="exam-stage" initial={{ opacity: 0, x: reduceMotion ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -10 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
+                <header><span className="eyebrow">{copy.eyebrow}</span><h3>{copy.title}</h3><p>{copy.body}</p></header>
+
+                {state.stage === 'idle' && (
+                  <div className="exam-empty-relations"><CircleUserRound size={30} /><div><b>0 条预置关系</b><p>人物、座师、同年与师友都还没有出现。开启后才会写入第一条 NPC 自主事件。</p></div><button type="button" className="primary-button" onClick={() => run({ kind: 'preview.started' })}>开启空白预览档<ArrowRight size={16} /></button></div>
+                )}
+
+                {(state.stage === 'blank' || state.stage === 'prepared' || state.stage === 'registered') && (
+                  <>
+                    <div className="exam-fact-strip">
+                      <article><BookOpen size={17} /><span>当前阶段</span><b>{state.stage === 'blank' ? '生活准备' : state.stage === 'prepared' ? '资格待报名' : '已报名'}</b></article>
+                      <article><Network size={17} /><span>关系</span><b>{state.relations.length} 条</b></article>
+                      <article><ScrollText size={17} /><span>事件</span><b>{events.length} 条</b></article>
+                    </div>
+                    <div className="exam-stage-actions">
+                      {state.stage === 'blank' && <button type="button" className="primary-button" onClick={() => run({ kind: 'life.prepared' })}>备好笔墨与盘缠<ArrowRight size={16} /></button>}
+                      {state.stage === 'blank' && <button type="button" className="outline-button" onClick={() => run({ kind: 'registration.submitted' })}>跳过准备，直接报名</button>}
+                      {state.stage === 'prepared' && <button type="button" className="primary-button" onClick={() => run({ kind: 'registration.submitted' })}>提交报名资格<ArrowRight size={16} /></button>}
+                      {state.stage === 'registered' && <button type="button" className="primary-button" onClick={() => run({ kind: 'exam.sat' })}>参加考试<ArrowRight size={16} /></button>}
+                      <button type="button" className="text-link" onClick={() => run({ kind: 'npc.acted' })}>让 NPC 自主一步</button>
+                      <button type="button" className="text-link" onClick={() => run({ kind: 'quiet.period' })}>留一日平静</button>
+                    </div>
+                  </>
+                )}
+
+                {state.stage === 'examined' && (
+                  <div className="exam-branch-area">
+                    <div className="exam-branch-grid" role="group" aria-label="选择 provisional 分支">
+                      {(Object.keys(provisionalExamConfig.branches) as ExamBranchId[]).map(id => {
+                        const branch = provisionalExamConfig.branches[id]
+                        const selected = selectedBranch === id
+                        return <button key={id} type="button" className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => setSelectedBranch(id)}><span>{branch.title}</span><p>{branch.result}</p><small>关系 · {branch.relation.kind} / {branch.relation.label}</small>{selected && <Check size={16} />}</button>
+                      })}
+                    </div>
+                    {branchConfig && (
+                      <motion.div className="exam-branch-confirm" initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
+                        <div><span>重大不可逆决定 · 需明确确认</span><b>{branchConfig.title}</b><p>{branchConfig.next}</p></div>
+                        <button type="button" className="primary-button" onClick={() => { if (run({ kind: 'branch.confirmed', branch: selectedBranch!, confirmed: true })) setSelectedBranch(null) }}>确认入卷<ArrowRight size={16} /></button>
+                      </motion.div>
+                    )}
+                  </div>
+                )}
+
+                {state.stage === 'settled' && state.branch && (
+                  <div className="exam-settled">
+                    <section className="exam-result-card"><span>放榜结果</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p><small>{provisionalExamConfig.branches[state.branch].next}</small></section>
+                    <section className="exam-relation-card"><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，可在下方事件流回放中找到。</p></section>
+                    <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
+                  </div>
+                )}
+              </motion.section>
+            </AnimatePresence>
+
+            <section className="exam-replay">
+              <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+            </section>
+          </div>
+        </div>
+      </motion.article>
+    </motion.section>
+  )
+}
