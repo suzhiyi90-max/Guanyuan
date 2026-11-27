@@ -1662,7 +1662,6 @@ async function openStateSurface(id) {
 
 async function closeStateSurface(id) {
   if (id === 'documentCompareRemembered') await page.locator('.document-close').click()
-  if (id === 'officialFreshCitationArchived') await page.locator('[aria-label="收起来文"]').click()
   if (id === 'evidenceFreshLocked' || id === 'evidenceArchiveOriginExpanded') await page.locator('[aria-label="收起并置"]').click()
   if (id === 'personAskCommitted') await page.locator('.side-drawer .drawer-header .icon-button').click()
   if (id === 'settlementSoilLocked') await page.locator('[aria-label="收起镇庄场景"]').click()
