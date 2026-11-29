@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 
 const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
 const out = process.env.P7A_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7a-imperial-exam`
@@ -84,12 +84,43 @@ try {
   assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'relation did not restore after reload')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up did not restore after reload')
 
+  await page.getByRole('button', { name: '便携存读档' }).click()
+  await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 JSON' }).click()
+  const download = await downloadPromise
+  const downloadPath = await download.path()
+  assert(downloadPath, 'portable export did not produce a file')
+  const exportedRaw = readFileSync(downloadPath, 'utf8')
+  const exported = JSON.parse(exportedRaw)
+  assert(exported.format === 'guanyuan.exam-preview' && exported.formatVersion === 1, 'portable export format invalid')
+  assert(exported.eventCount === 8 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
+
+  await page.locator('input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"broken"}') })
+  await page.locator('.exam-import-error[role="alert"]').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-import-error').innerText()).includes('format-invalid'), 'corrupt import was not rejected')
+  assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'rejected import changed current preview')
+
+  await page.locator('#exam-portable-paper').getByRole('button', { name: '收起' }).click()
+  await page.getByRole('button', { name: '重开预览档' }).click()
+  await page.getByRole('button', { name: '再点一次，确认重开' }).click()
+  await page.locator('.exam-empty-relations').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '便携存读档' }).click()
+  await page.locator('input[type="file"]').setInputFiles(downloadPath)
+  await page.locator('.exam-import-preview').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-import-preview').innerText()).includes('预检通过 · 尚未写入'), 'valid import preview missing')
+  await page.getByRole('button', { name: '确认导入' }).click()
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
+  assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'import did not restore follow-up')
+
+  await page.getByRole('button', { name: '便携存读档' }).click()
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
-    await page.locator('.exam-followup-card').scrollIntoViewIfNeeded()
+    await page.locator('#exam-portable-paper').scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     assert(!overflow, `horizontal overflow at ${width}px`)
-    await page.screenshot({ path: `${out}/p7a-settled-${width}.png`, fullPage: true })
+    await page.screenshot({ path: `${out}/p7a-portable-${width}.png`, fullPage: true })
   }
 
   console.log('P7a imperial exam preview contract PASS')

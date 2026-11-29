@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, FileCheck2, Network, RotateCcw, ScrollText, Sparkles, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Network, RotateCcw, ScrollText, Sparkles, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
@@ -15,6 +15,13 @@ import {
   type ExamCommand,
   type ExamEvent,
 } from '../game/imperial-exam-preview'
+import {
+  createExamPreviewEnvelope,
+  EXAM_PREVIEW_MAX_BYTES,
+  parseExamPreviewFile,
+  serializeExamPreviewEnvelope,
+  type ExamPreviewValidation,
+} from '../game/imperial-exam-portable'
 
 const STORAGE_KEY = 'guanyuan.exam-preview.v1'
 
@@ -28,6 +35,7 @@ const stageCopy = {
 } as const
 
 const stepIndexByStage = { idle: 0, blank: 1, prepared: 2, registered: 3, examined: 4, settled: 9 } as const
+const stageShort = { idle: '尚未开局', blank: '生活准备', prepared: '准备完成', registered: '已报名', examined: '待分支', settled: '已结算' } as const
 
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
@@ -38,6 +46,10 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
   const [replayOpen, setReplayOpen] = useState(true)
   const [resetConfirm, setResetConfirm] = useState(false)
+  const [portableOpen, setPortableOpen] = useState(false)
+  const [importPreview, setImportPreview] = useState<Extract<ExamPreviewValidation, { status: 'valid' }> | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
   const run = (command: ExamCommand) => {
@@ -63,6 +75,52 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     setFeedback(null)
     setResetConfirm(false)
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* storage failure leaves the in-memory reset visible */ }
+  }
+
+  const exportPreview = async () => {
+    try {
+      const envelope = await createExamPreviewEnvelope(events)
+      const blob = new Blob([serializeExamPreviewEnvelope(envelope)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = '观远-P7a-预览档.json'
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      setFeedback({ kind: 'accepted', text: `便携预览档已导出 · ${envelope.eventCount} 条事件 · 校验和已写入。` })
+    } catch {
+      setFeedback({ kind: 'save-error', text: '便携预览档导出失败，当前事件流未改变。' })
+    }
+  }
+
+  const readImport = async (file: File) => {
+    setImportError(null)
+    setImportPreview(null)
+    if (file.size > EXAM_PREVIEW_MAX_BYTES) {
+      setImportError('预检拒绝：file-too-large。文件超过预览档上限。')
+      return
+    }
+    const result = await parseExamPreviewFile(await file.text())
+    if (result.status === 'rejected') {
+      setImportError(`预检拒绝：${result.issue}。当前事件流未改变。`)
+      return
+    }
+    setImportPreview(result)
+  }
+
+  const confirmImport = () => {
+    if (!importPreview) return
+    setEvents([...importPreview.events])
+    setSelectedBranch(null)
+    setResetConfirm(false)
+    setImportPreview(null)
+    setPortableOpen(false)
+    setFeedback({ kind: 'accepted', text: `便携预览档已导入 · ${importPreview.events.length} 条事件 · 回放完成。` })
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeExamEvents(importPreview.events))
+    } catch {
+      setFeedback({ kind: 'save-error', text: '预览档已进入当前会话，但本机存档未写成。' })
+    }
   }
 
   const copy = stageCopy[state.stage]
@@ -98,6 +156,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             <div className="exam-preview-toolbar">
               <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={() => run({ kind: 'ai.toggled', enabled: !state.aiEnabled })}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只供叙事，不判定' : '骨架可通关'}</small></button>
               <span className="exam-save-state"><FileCheck2 size={14} />{events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}</span>
+              <button type="button" className="exam-portable-open" aria-expanded={portableOpen} aria-controls="exam-portable-paper" onClick={() => setPortableOpen(value => !value)}><Download size={14} />便携存读档</button>
               <span className="exam-world-state"><Network size={14} />NPC 自主 {state.npcActions}</span>
               <span className="exam-world-state"><Clock3 size={14} />平静 {state.quietPeriods}</span>
             </div>
@@ -174,6 +233,40 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
               {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
+
+            <AnimatePresence initial={false}>
+              {portableOpen && (
+                <motion.section id="exam-portable-paper" className="exam-portable-paper" aria-label="P7a 便携存读档" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
+                  <div className="exam-portable-inner">
+                    <header><div><span className="eyebrow">便携存读档 / 只搬运事件流</span><h3>把这张空白身世带走。</h3></div><button type="button" className="text-link" onClick={() => { setPortableOpen(false); setImportPreview(null); setImportError(null) }}>收起</button></header>
+                    <div className="exam-portable-grid">
+                      <article className="exam-portable-export">
+                        <Download size={20} />
+                        <h4>导出预览档</h4>
+                        <p>输出完整事件流、阶段、关系与后续行动结果，附 SHA-256 校验和。</p>
+                        <button type="button" className="primary-button" disabled={!events.length} onClick={() => void exportPreview()}>导出 JSON</button>
+                      </article>
+                      <article className="exam-portable-import">
+                        <Upload size={20} />
+                        <h4>导入预览档</h4>
+                        <p>先校验格式、事件序列与校验和；预检通过后才允许覆盖当前预览档。</p>
+                        <input ref={fileInputRef} type="file" accept=".json,application/json" aria-label="选择 P7a 便携预览档" onChange={event => { const file = event.target.files?.[0]; if (file) void readImport(file); event.currentTarget.value = '' }} />
+                        <button type="button" className="outline-button" onClick={() => fileInputRef.current?.click()}>选择 JSON 文件</button>
+                        {importError && <div className="exam-import-error" role="alert">{importError}</div>}
+                        {importPreview && (
+                          <div className="exam-import-preview" role="status">
+                            <header><Check size={15} /><b>预检通过 · 尚未写入</b></header>
+                            <dl><div><dt>事件</dt><dd>{importPreview.events.length} 条</dd></div><div><dt>阶段</dt><dd>{stageShort[importPreview.state.stage]}</dd></div><div><dt>分支</dt><dd>{importPreview.state.branch ? provisionalExamConfig.branches[importPreview.state.branch].title : '未选择'}</dd></div><div><dt>关系</dt><dd>{importPreview.state.relations.length} 条</dd></div></dl>
+                            <div><button type="button" className="text-link" onClick={() => setImportPreview(null)}>取消</button><button type="button" className="primary-button" onClick={confirmImport}>确认导入</button></div>
+                          </div>
+                        )}
+                      </article>
+                    </div>
+                    <footer>导入只替换 P7a 预览事件流，不读取、不写入、不删除 `guanyuan.save.v1`。</footer>
+                  </div>
+                </motion.section>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </motion.article>
