@@ -100,6 +100,7 @@ try {
     const branches = ['passed', 'retry', 'other']
     const results = branches.map(branch => {
       const schedule = branch === 'passed' ? 'review' : branch === 'retry' ? 'company' : 'rest'
+      const workMode = branch === 'passed' ? 'alone' : 'review'
       let events = dispatchExamCommand([], { kind: 'preview.started' }).events
       events = dispatchExamCommand(events, { kind: 'life.prepared' }).events
       events = dispatchExamCommand(events, { kind: 'registration.submitted' }).events
@@ -139,7 +140,10 @@ try {
       const repeatedSeal = dispatchExamCommand(sealed.events, { kind: 'chapter.sealed' })
       const nextDay = dispatchExamCommand(sealed.events, { kind: 'chapter.next-day' })
       const repeatedNextDay = dispatchExamCommand(nextDay.events, { kind: 'chapter.next-day' })
-      return { branch, schedule, stage: followed.state.stage, worldDay: letterReplied.state.worldDay, waitingSchedule: waited.state.waitingSchedule, npcDelta: waited.state.npcActions - examined.state.npcActions, quietDelta: waited.state.quietPeriods - examined.state.quietPeriods, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: letterReplied.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, beforeFollowUp: beforeFollowUp.rejected, aftermathNpc: responded.state.aftermathNpcActed, aftermathQuiet: rested.state.aftermathQuietPeriod, repeatedResponse: repeatedResponse.rejected, repeatedRest: repeatedRest.rejected, responseEvents: responded.events.length, restEvents: rested.events.length, early: early.rejected, earlyBranch: earlyBranch.rejected, earlySchedule: earlySchedule.rejected, repeatedWaiting: repeatedWaiting.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events, letterStatus: letterReplied.state.letter.status, letterWorldDay: letterReplied.state.worldDay, letterReceivedDay: letterReceived.state.letter.receivedDay, letterReadDay: letterRead.state.letter.readDay, letterReplyDay: letterReplied.state.letter.replyDay, letterReply: letterReplied.state.letter.reply, unreadDetail, earlyRead: earlyRead.rejected, earlyLetterReply: earlyLetterReply.rejected, repeatedWait: repeatedWait.rejected, repeatedRead: repeatedRead.rejected, chapterStatus: nextDay.state.chapter.status, chapterSealedDay: sealed.state.chapter.sealedDay, chapterNextDay: nextDay.state.chapter.nextDay, chapterWorldDay: nextDay.state.worldDay, chapterEvents: nextDay.events.length, prematureSeal: prematureSeal.rejected, prematureNextDay: prematureNextDay.rejected, repeatedSeal: repeatedSeal.rejected, repeatedNextDay: repeatedNextDay.rejected }
+      const prematureWork = dispatchExamCommand(sealed.events, { kind: 'chapter.worked', mode: workMode })
+      const worked = dispatchExamCommand(nextDay.events, { kind: 'chapter.worked', mode: workMode })
+      const repeatedWork = dispatchExamCommand(worked.events, { kind: 'chapter.worked', mode: workMode })
+      return { branch, schedule, stage: followed.state.stage, worldDay: letterReplied.state.worldDay, waitingSchedule: waited.state.waitingSchedule, npcDelta: waited.state.npcActions - examined.state.npcActions, quietDelta: waited.state.quietPeriods - examined.state.quietPeriods, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: letterReplied.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, beforeFollowUp: beforeFollowUp.rejected, aftermathNpc: responded.state.aftermathNpcActed, aftermathQuiet: rested.state.aftermathQuietPeriod, repeatedResponse: repeatedResponse.rejected, repeatedRest: repeatedRest.rejected, responseEvents: responded.events.length, restEvents: rested.events.length, early: early.rejected, earlyBranch: earlyBranch.rejected, earlySchedule: earlySchedule.rejected, repeatedWaiting: repeatedWaiting.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events, letterStatus: letterReplied.state.letter.status, letterWorldDay: letterReplied.state.worldDay, letterReceivedDay: letterReceived.state.letter.receivedDay, letterReadDay: letterRead.state.letter.readDay, letterReplyDay: letterReplied.state.letter.replyDay, letterReply: letterReplied.state.letter.reply, unreadDetail, earlyRead: earlyRead.rejected, earlyLetterReply: earlyLetterReply.rejected, repeatedWait: repeatedWait.rejected, repeatedRead: repeatedRead.rejected, chapterStatus: nextDay.state.chapter.status, chapterSealedDay: sealed.state.chapter.sealedDay, chapterNextDay: nextDay.state.chapter.nextDay, chapterWorldDay: nextDay.state.worldDay, chapterEvents: nextDay.events.length, prematureSeal: prematureSeal.rejected, prematureNextDay: prematureNextDay.rejected, repeatedSeal: repeatedSeal.rejected, repeatedNextDay: repeatedNextDay.rejected, workMode: worked.state.chapter.workMode, workDay: worked.state.chapter.workDay, workWorldDay: worked.state.worldDay, workOutcome: worked.state.chapter.workOutcome, workNpcDelta: worked.state.npcActions - nextDay.state.npcActions, workEvents: worked.events.length, prematureWork: prematureWork.rejected, repeatedWork: repeatedWork.rejected }
     })
     const rejected = dispatchExamCommand(dispatchExamCommand([], { kind: 'preview.started' }).events, { kind: 'registration.submitted' })
     const roundtrip = parseExamEvents(serializeExamEvents(dispatchExamCommand([], { kind: 'preview.started' }).events))
@@ -184,7 +188,7 @@ try {
     const wrongBranchPlan = dispatchExamCommand(other, { kind: 'branchplan.planned', branch: 'retry', plan: 'review' })
     return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false, legacyChapter: legacyChapter?.rejected ?? null, livelihood: { status: livelihoodPrepared.state.livelihood.status, plan: livelihoodPrepared.state.livelihood.plan, worldDay: livelihoodPrepared.state.worldDay, preparedDay: livelihoodPrepared.state.livelihood.preparedDay, outcome: livelihoodPrepared.state.livelihood.outcome, earlyPrepare: earlyLivelihoodPrepare.rejected, repeatedPlan: repeatedLivelihoodPlan.rejected, repeatedPrepare: repeatedLivelihoodPrepare.rejected, wrongBranch: wrongLivelihoodBranch?.rejected ?? null }, branchPlans, wrongBranchPlan: wrongBranchPlan.rejected }
   })
-  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 4 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents && item.letterStatus === 'replied' && item.letterWorldDay === 4 && item.letterReceivedDay === 4 && item.letterReadDay === 4 && item.letterReplyDay === 4 && item.letterReply && !item.unreadDetail.includes(item.letterReply) && item.earlyRead === 'letter-not-arrived' && item.earlyLetterReply === 'letter-unread' && item.repeatedWait === 'letter-not-in-transit' && item.repeatedRead === 'letter-not-arrived' && item.chapterStatus === 'sealed' && item.chapterSealedDay === 5 && item.chapterNextDay === 6 && item.chapterWorldDay === 6 && item.chapterEvents === 17 && item.prematureSeal === 'chapter-incomplete' && item.prematureNextDay === 'chapter-not-sealed' && item.repeatedSeal === 'chapter-already-sealed' && item.repeatedNextDay === 'chapter-next-day-already-spent'), 'not all three branches complete a delayed letter and seal into a real next day without leaking unread content')
+  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 4 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents && item.letterStatus === 'replied' && item.letterWorldDay === 4 && item.letterReceivedDay === 4 && item.letterReadDay === 4 && item.letterReplyDay === 4 && item.letterReply && !item.unreadDetail.includes(item.letterReply) && item.earlyRead === 'letter-not-arrived' && item.earlyLetterReply === 'letter-unread' && item.repeatedWait === 'letter-not-in-transit' && item.repeatedRead === 'letter-not-arrived' && item.chapterStatus === 'sealed' && item.chapterSealedDay === 5 && item.chapterNextDay === 6 && item.chapterWorldDay === 6 && item.chapterEvents === 17 && item.prematureSeal === 'chapter-incomplete' && item.prematureNextDay === 'chapter-not-sealed' && item.repeatedSeal === 'chapter-already-sealed' && item.repeatedNextDay === 'chapter-next-day-already-spent' && item.workMode === (item.branch === 'passed' ? 'alone' : 'review') && item.workDay === 7 && item.workWorldDay === 7 && item.workOutcome && item.workNpcDelta === (item.workMode === 'review' ? 1 : 0) && item.workEvents === 18 && item.prematureWork === 'chapter-next-day-required' && item.repeatedWork === 'chapter-work-already-completed'), 'not all three branches complete a delayed letter, seal into a next day, and produce one saved work result without leaking unread content')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
   assert(domain.legacyStage === 'settled' && domain.legacyDay === 1 && domain.legacyAftermath, 'legacy preview event stream no longer replays or continue')
@@ -303,6 +307,25 @@ try {
     await page.screenshot({ path: `${out}/p7a-next-day-${width}.png`, fullPage: true })
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.exam-work').waitFor({ state: 'visible' })
+  assert(await page.locator('.exam-work-options > button').count() === 2, 'second-stage first day did not offer both work modes')
+  await page.locator('.exam-work-options').getByRole('button', { name: /请同年过目/ }).click()
+  await page.getByRole('button', { name: '完成这一日' }).click()
+  await page.locator('.exam-chapter.is-worked').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-world-state').filter({ hasText: '世界第' }).innerText()).includes('世界第 8 日'), 'first work result did not advance the world day')
+  assert((await page.locator('.exam-world-state').filter({ hasText: 'NPC 自主' }).innerText()).includes('NPC 自主 5'), 'review mode did not append one NPC action')
+  assert((await page.locator('.exam-save-state').innerText()).includes('20 条'), 'first work result did not append one event')
+  assert((await page.locator('.exam-work-result').innerText()).includes('同年已看过这份成果'), 'review-mode relationship consequence missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('第一份成果 · 请关系方过目'), 'replay missing first work result')
+  assert(await page.locator('.exam-step-list li.is-done').count() === 10 && await page.locator('.exam-step-list li.is-current').count() === 0, 'completed work did not close the ten-step chain with AI off')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-chapter').scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `first work result horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-work-result-${width}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
 
   await page.getByRole('button', { name: '便携存读档' }).click()
   await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
@@ -317,8 +340,8 @@ try {
   assert(exported.events.some(event => event.kind === 'waiting.day.spent' && event.payload.schedule === 'company'), 'portable export missing waiting schedule event')
   assert(['letter.sent', 'letter.received', 'letter.read', 'letter.replied'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing letter chain')
   assert(['branchplan.planned', 'branchplan.prepared'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing branch plan')
-  assert(['chapter.sealed', 'chapter.next-day'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing chapter closure')
-  assert(exported.eventCount === 19 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
+  assert(['chapter.sealed', 'chapter.next-day', 'chapter.worked'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing chapter closure or first work result')
+  assert(exported.eventCount === 20 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"broken"}') })
   await page.locator('.exam-import-error[role="alert"]').waitFor({ state: 'visible' })
@@ -337,7 +360,9 @@ try {
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
   assert((await page.locator('.exam-result-card').innerText()).includes('候榜这一日 · 与同路考生核对路程'), 'import did not restore waiting schedule')
-  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 7 日'), 'import did not restore the next world day')
+  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 8 日'), 'import did not restore the first work result world day')
+  assert((await page.locator('.exam-chapter').getAttribute('data-work-day')) === '8', 'import did not restore first work result day')
+  assert((await page.locator('.exam-work-result').innerText()).includes('同年已看过这份成果'), 'import lost review-mode relationship consequence')
   assert((await page.locator('.exam-chapter').getAttribute('data-next-day')) === '7', 'import did not restore chapter next day')
   assert((await page.locator('.exam-nextday').innerText()).includes('第 6 日封卷'), 'import lost chapter seal provenance')
   assert((await page.locator('.exam-branch-plan.is-prepared').innerText()).includes('再试修改清单已留卷'), 'import did not restore retry plan')
@@ -351,7 +376,7 @@ try {
   await page.locator('.exam-recap').waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.activeElement?.id === 'exam-recap-title')
   const recapText = await page.locator('.exam-recap').innerText()
-  assert(['从空白到放榜', '放榜与关系', '考后往来', '下一轮安排', '再试修改清单已留卷', '旧卷与评点已收', '第一阶段封卷', '封卷后 · 进入下一日'].every(text => recapText.includes(text)), 'recap missing one or more life stages')
+  assert(['从空白到放榜', '放榜与关系', '考后往来', '下一轮安排', '再试修改清单已留卷', '旧卷与评点已收', '第一阶段封卷', '封卷后 · 进入下一日', '第一份成果', '请关系方过目', '同年已看过这份成果'].every(text => recapText.includes(text)), 'recap missing one or more life stages or the first work result')
   assert((await page.locator('.exam-save-state').innerText()) === recapEventCount, 'opening recap changed the event stream')
   await page.evaluate(() => { window.__recapPrintCalls = 0; window.print = () => { window.__recapPrintCalls += 1 } })
   await page.getByRole('button', { name: '打印复盘纸' }).click()
@@ -379,6 +404,7 @@ try {
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 平静一日'), 'imported relation timeline missing quiet day')
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('寄出书信 · 问后续安排'), 'imported relation timeline missing outgoing letter')
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('写回书信 · 我会继续准备'), 'imported relation timeline missing letter reply')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('第一份成果 · 请关系方过目'), 'imported relation timeline missing first work result')
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
     await page.locator('.exam-relation-archive').scrollIntoViewIfNeeded()

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
+import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, PenLine, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
@@ -17,6 +17,7 @@ import {
   type ExamBranchId,
   type ExamCommand,
   type ExamEvent,
+  type ExamWorkMode,
   type BranchPlanId,
   type LetterReplyId,
   type LetterTopicId,
@@ -52,6 +53,8 @@ const letterStatusCopy = { none: '尚未寄信', sent: '书信在途', received:
 const livelihoodPlanIds = Object.keys(provisionalExamConfig.branches.other.livelihood.options) as LivelihoodPlanId[]
 const livelihoodPlanIcons = { copywork: ScrollText, accounts: MessagesSquare, reading: BookOpen } as const
 const livelihoodStatusCopy = { none: '尚未定计', planned: '计划已定 · 待准备', prepared: '准备已入卷' } as const
+const workModeIds = Object.keys(provisionalExamConfig.chapter.work.options) as ExamWorkMode[]
+const workModeIcons = { alone: PenLine, review: MessagesSquare } as const
 
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
@@ -63,6 +66,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [replayOpen, setReplayOpen] = useState(true)
   const [resetConfirm, setResetConfirm] = useState(false)
   const [sealConfirm, setSealConfirm] = useState(false)
+  const [workChoice, setWorkChoice] = useState<ExamWorkMode | null>(null)
   const [portableOpen, setPortableOpen] = useState(false)
   const [importPreview, setImportPreview] = useState<Extract<ExamPreviewValidation, { status: 'valid' }> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -104,6 +108,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     setEvents([])
     setSelectedBranch(null)
     setSealConfirm(false)
+    setWorkChoice(null)
     setRecapOpen(false)
     setRelationArchiveOpen(false)
     setFeedback(null)
@@ -147,6 +152,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     setEvents([...importPreview.events])
     setSelectedBranch(null)
     setSealConfirm(false)
+    setWorkChoice(null)
     setRecapOpen(false)
     setRelationArchiveOpen(false)
     setResetConfirm(false)
@@ -210,6 +216,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const activeStep = state.stage === 'settled'
     ? state.chapter.nextDay !== null ? 9 : state.chapter.status === 'sealed' ? 8 : state.followUpCompleted ? 7 : 6
     : stepIndexByStage[state.stage]
+  const chainComplete = state.chapter.workDay !== null && !state.aiEnabled
+  const selectedWorkConfig = workChoice ? provisionalExamConfig.chapter.work.options[workChoice] : null
   const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
   const followUpConfig = state.branch ? provisionalExamConfig.branches[state.branch].followUp : null
   const aftermathConfig = state.branch ? provisionalExamConfig.branches[state.branch].aftermath : null
@@ -255,8 +263,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             <section className="exam-config-note"><span>provisional 配置</span><dl><div><dt>县名</dt><dd>{provisionalExamConfig.place}</dd></div><div><dt>科次</dt><dd>{provisionalExamConfig.examName}</dd></div><div><dt>预置关系</dt><dd>{state.relations.length} 条</dd></div></dl></section>
             <ol className="exam-step-list" aria-label="P7a 十步链">
               {provisionalExamConfig.steps.map((step, index) => {
-                const done = index < activeStep
-                const current = index === activeStep
+                const done = chainComplete || index < activeStep
+                const current = !chainComplete && index === activeStep
                 return <li key={step} className={`${done ? 'is-done' : ''} ${current ? 'is-current' : ''}`} aria-current={current ? 'step' : undefined}><span>{done ? <Check size={12} /> : String(index + 1).padStart(2, '0')}</span><b>{step}</b></li>
               })}
             </ol>
@@ -365,23 +373,41 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                           <button id="exam-archive-tab-life" type="button" role="tab" aria-selected={archiveTab === 'life'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'life' ? 0 : -1} onClick={() => setArchiveTab('life')}>完整履历</button>
                         </div>
                         <ol id="exam-archive-panel" role="tabpanel" aria-labelledby={`exam-archive-tab-${archiveTab}`} className="exam-archive-timeline">
-                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}{event.kind.startsWith('letter.') && <small>书信往来</small>}</li>)}
+                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}{event.kind.startsWith('letter.') && <small>书信往来</small>}{event.kind === 'chapter.worked' && <small>首日成果</small>}</li>)}
                         </ol>
                         <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
                       </motion.section>
                     ) : (
                       <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } if (recapReturnFocusRef.current) { recapButtonRef.current?.focus({ preventScroll: true }); recapReturnFocusRef.current = false } }}>
-                        <section className={`exam-chapter is-${state.chapter.status} ${state.chapter.nextDay !== null ? 'is-next-day' : ''}`} aria-label="第一阶段封卷与次日推进" data-sealed={state.chapter.status} data-next-day={state.chapter.nextDay ?? ''}>
-                          <header><span><BookCheck size={15} />第一阶段 / 封卷</span><b>{state.chapter.nextDay !== null ? '下一日已入卷' : state.chapter.status === 'sealed' ? '已封卷 · 待次日' : `${chapterDoneCount} / ${chapterCheckpoints.length} 已入卷`}</b></header>
+                        <section className={`exam-chapter is-${state.chapter.status} ${state.chapter.nextDay !== null ? 'is-next-day' : ''} ${state.chapter.workDay !== null ? 'is-worked' : ''}`} aria-label="第一阶段封卷与次日推进" data-sealed={state.chapter.status} data-next-day={state.chapter.nextDay ?? ''} data-work-day={state.chapter.workDay ?? ''}>
+                          <header><span><BookCheck size={15} />第一阶段 / 封卷</span><b>{state.chapter.workDay !== null ? '首日成果已入卷' : state.chapter.nextDay !== null ? '下一日已入卷' : state.chapter.status === 'sealed' ? '已封卷 · 待次日' : `${chapterDoneCount} / ${chapterCheckpoints.length} 已入卷`}</b></header>
                           <div className="exam-chapter-lead">
-                            <div><span className="eyebrow">世界第 {state.worldDay} 日 · {state.branch ? provisionalExamConfig.branches[state.branch].title : '尚未确定分支'}</span><h4>{state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayTitle : state.chapter.status === 'sealed' ? '旧事已入卷，明日仍可走。' : chapterReady ? provisionalExamConfig.chapter.sealedTitle : '先把未竟之事办完。'}</h4><p>{state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayBody : provisionalExamConfig.chapter.notice}</p></div>
+                            <div><span className="eyebrow">世界第 {state.worldDay} 日 · {state.branch ? provisionalExamConfig.branches[state.branch].title : '尚未确定分支'}</span><h4>{state.chapter.workDay !== null ? '第一份成果，已经留下。' : state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayTitle : state.chapter.status === 'sealed' ? '旧事已入卷，明日仍可走。' : chapterReady ? provisionalExamConfig.chapter.sealedTitle : '先把未竟之事办完。'}</h4><p>{state.chapter.workOutcome ?? (state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayBody : provisionalExamConfig.chapter.notice)}</p></div>
                             {state.chapter.nextDay !== null && <button type="button" className="outline-button" onClick={openRecap}>看第一阶段复盘<ScrollText size={14} /></button>}
                           </div>
                           <ol className="exam-chapter-checkpoints" aria-label="封卷条件">
                             {chapterCheckpoints.map((checkpoint, index) => <li key={checkpoint.id} className={checkpoint.done ? 'is-done' : ''}><span>{checkpoint.done ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><div><b>{checkpoint.label}</b><small>{checkpoint.detail}</small></div></li>)}
                           </ol>
                           {state.chapter.nextDay !== null ? (
-                            <div className="exam-nextday" role="status"><span>第 {state.chapter.sealedDay} 日封卷</span><i /><b>世界第 {state.chapter.nextDay} 日</b><p>{chapterPlanTitle ? `带着「${chapterPlanTitle}」进入下一日。` : '带着已经形成的关系与往来进入下一日。'}{chapterPlanOutcome ? ` ${chapterPlanOutcome}` : ''}</p></div>
+                            <>
+                              <div className="exam-nextday" role="status"><span>第 {state.chapter.sealedDay} 日封卷</span><i /><b>世界第 {state.chapter.nextDay} 日</b><p>{chapterPlanTitle ? `带着「${chapterPlanTitle}」进入下一日。` : '带着已经形成的关系与往来进入下一日。'}{chapterPlanOutcome ? ` ${chapterPlanOutcome}` : ''}</p></div>
+                              {state.chapter.workDay !== null ? (
+                                <div className="exam-work-result" role="status"><Check size={20} /><div><span>第二阶段首日 / 第 {state.chapter.workDay} 日已入卷</span><b>{state.chapter.workMode ? provisionalExamConfig.chapter.work.options[state.chapter.workMode].title : '第一份成果'}</b><p>{state.chapter.workOutcome}</p></div><button type="button" className="text-link" onClick={openRelationArchive}>回看关系时间线<ArrowRight size={12} /></button></div>
+                              ) : (
+                                <section className="exam-work" aria-label="第二阶段首日投入方式">
+                                  <header><span><PenLine size={15} />第二阶段首日 / 第一份成果</span><b>{provisionalExamConfig.chapter.work.title}</b></header>
+                                  <p>{provisionalExamConfig.chapter.work.notice}</p>
+                                  <div className="exam-work-options" role="group" aria-label="选择首日投入方式">
+                                    {workModeIds.map((mode, index) => {
+                                      const option = provisionalExamConfig.chapter.work.options[mode]
+                                      const Icon = workModeIcons[mode]
+                                      return <button key={mode} type="button" className={workChoice === mode ? 'selected' : ''} aria-pressed={workChoice === mode} onClick={() => setWorkChoice(mode)}><header><Icon size={17} /><span>{String(index + 1).padStart(2, '0')}</span></header><b>{mode === 'review' ? `请${state.relations[0]?.label ?? '关系方'}过目` : option.title}</b><p>{option.detail}</p><small>{option.badge}</small><em>{workChoice === mode ? '已选定' : '选这一日'}<ArrowRight size={13} /></em></button>
+                                    })}
+                                  </div>
+                                  <footer><span>{selectedWorkConfig ? `已选「${selectedWorkConfig.title}」；提交后真实推进世界日一日。` : '先选独自完成，或请已形成的关系过目。'}</span>{selectedWorkConfig && <button type="button" className="primary-button" onClick={() => { if (run({ kind: 'chapter.worked', mode: workChoice! })) setWorkChoice(null) }}>完成这一日<ArrowRight size={15} /></button>}</footer>
+                                </section>
+                              )}
+                            </>
                           ) : state.chapter.status === 'sealed' ? (
                             <div className="exam-chapter-actions"><span>封卷不会改写任何既有事件。</span><button type="button" className="primary-button" onClick={() => run({ kind: 'chapter.next-day' })}>进入下一日<ArrowRight size={15} /></button></div>
                           ) : (
