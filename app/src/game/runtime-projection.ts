@@ -5,7 +5,7 @@ import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
 import { executeCommand } from './commands'
 import { advanceDay, periods, spendAction } from './engine'
 import { createInitialGameState } from './initial-state'
-import type { GameState } from './model'
+import { AFTERMATH_CLOSED_EVENT, aftermathClosedOf, type GameState } from './model'
 import type { PreviewRuntimeEventKind } from './runtime-registry'
 import type { RiverPlan } from '../types'
 
@@ -249,6 +249,21 @@ export function reducePreviewRuntimeEvent(
       if (state.pendingEvent !== null) return rejectReplay('day-advance-world-event-pending')
       if (state.day >= 11) return rejectReplay('day-advance-after-final-day')
       return advanceDay(state)
+
+    case 'aftermath.closed':
+      if (state.day !== 11 || !state.outcome) return rejectReplay('aftermath-outcome-unavailable')
+      if (state.pendingEvent !== null) return rejectReplay('aftermath-world-event-pending')
+      if (aftermathClosedOf(state)) return rejectReplay('aftermath-already-closed')
+      return {
+        ...state,
+        handledEvents: [...state.handledEvents, AFTERMATH_CLOSED_EVENT],
+        log: {
+          ...state.log,
+          done: `汛后善后已结：${state.outcome.grade}题销、考语与河工长尾归档`,
+          stuck: '第一章已收束；后续人生待正式规则',
+          rumor: '县衙把章末册子归档，河工旧事仍会被人翻起',
+        },
+      }
 
     default: {
       const unhandled: never = event.kind

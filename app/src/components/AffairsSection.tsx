@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleDollarSign, Coins, FileSearch, Flag, Landmark, Layers, Link2, LockKeyhole, PackageOpen, Plus, RotateCcw, ScrollText, Stamp, UsersRound, Waves, X } from 'lucide-react'
 import { nextCheckpointOf, periods, taskProgressOf, taskStageOf, type GameState } from '../game/useGame'
+import { aftermathClosedOf } from '../game/model'
 import { worldEvents } from '../game/schedule'
 import { OfficeBoard } from './OfficeBoard'
 import { AudienceEchoPanel, RiskStrip } from './PowerLedger'
@@ -62,12 +63,14 @@ interface Props {
   onGoRiver: () => void
   onOpenCausality?: () => void
   onOpenBrief?: () => void
+  onCloseAftermath: () => void
   clockRequest?: { day: number, version: number } | null
   onOpenWorld?: () => void
 }
 
-export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, clockRequest, onOpenWorld }: Props) {
+export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld }: Props) {
   const stage = taskStageOf(state)
+  const aftermathClosed = aftermathClosedOf(state)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const progress = taskProgressOf(state)
   const checkpoint = nextCheckpointOf(state)
@@ -282,11 +285,12 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
             </div>
           )}
           {state.day >= 11 && (
-            <motion.section className="chapter-aftermath" aria-label="第一章汛后事务" initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .24 }}>
-              <header><span className="eyebrow">第一章已结 / 第十一日 · 汛后</span><Check size={17} /></header>
-              <h3>{state.outcome ? `验收 ${state.outcome.grade} · 题销已入卷` : '验收已结 · 题销已入卷'}</h3>
-              <p>{state.outcome?.symptom ?? '河工案卷已合，善后与考语长尾仍留在事务盘。'}</p>
+            <motion.section className={`chapter-aftermath ${aftermathClosed ? 'is-closed' : ''}`} aria-label="第一章汛后事务" data-closed={aftermathClosed} initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .24 }}>
+              <header><span className="eyebrow">{aftermathClosed ? '汛后善后 / 已办结' : '第一章已结 / 第十一日 · 汛后'}</span>{aftermathClosed ? <Check size={17} /> : <Flag size={17} />}</header>
+              <h3>{aftermathClosed ? '第一章已收束' : state.outcome ? `验收 ${state.outcome.grade} · 题销已入卷` : '验收已结 · 题销已入卷'}</h3>
+              <p>{aftermathClosed ? state.log.done : state.outcome?.symptom ?? '河工案卷已合，善后与考语长尾仍留在事务盘。'}</p>
               <div>
+                {!aftermathClosed && <button type="button" className="primary-button" onClick={onCloseAftermath}><Check size={15} />办理汛后善后<ArrowRight size={15} /></button>}
                 <button type="button" className="text-link" onClick={onOpenEpilogue}>回看章末四页<ArrowRight size={12} /></button>
                 {onOpenCausality && <button type="button" className="text-link" onClick={onOpenCausality}>展开因果纸<ArrowRight size={12} /></button>}
                 <button type="button" className="text-link" onClick={onOpenEvidence}>回看证据链<ArrowRight size={12} /></button>

@@ -1374,10 +1374,13 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .task-idle { margin-top: 22px; border-top: 1px solid #ddd0ba; padding-top: 20px; }
 .task-idle p { font: 12px/1.9 var(--serif); color: var(--ink-2); margin-bottom: 16px; }
 .chapter-aftermath { margin-top: 22px; padding: 16px 17px; border: 1px solid #b9c2b2; background: color-mix(in srgb, var(--celadon) 9%, var(--paper-0)); box-shadow: inset 3px 0 #778a7b66; }
+.chapter-aftermath:not(.is-closed) > header { color: var(--cinnabar-dark); }
 .chapter-aftermath > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--success); }
 .chapter-aftermath h3 { margin-top: 8px; font: 600 16px var(--serif); color: var(--ink-1); }
 .chapter-aftermath p { margin-top: 7px; font: 11px/1.8 var(--serif); color: var(--ink-2); }
-.chapter-aftermath > div { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
+.chapter-aftermath > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.chapter-aftermath > div > .primary-button { min-height: 42px; font-size: 10px; }
+.chapter-aftermath.is-closed { border-color: #778a7b88; box-shadow: inset 4px 0 #778a7b88; }
 .thread-list, .world-clock { background: #faf6ec; border: 1px solid #cdbfa8; padding: 20px; }
 .thread-list > header, .world-clock > header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
 .thread-list h3, .world-clock h3 { font: 600 15px var(--serif); }

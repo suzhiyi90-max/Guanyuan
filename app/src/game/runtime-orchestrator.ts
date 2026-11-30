@@ -37,6 +37,7 @@ export type PreviewRuntimeIntent =
   | { readonly kind: 'official.action'; readonly payload: { readonly key: string } }
   | { readonly kind: 'world.event.resolved'; readonly payload: { readonly eventId: string; readonly optionId: string } }
   | { readonly kind: 'day.advanced'; readonly payload: Record<string, never> }
+  | { readonly kind: 'aftermath.closed'; readonly payload: Record<string, never> }
 
 export interface PreviewRuntimeSession {
   readonly worldId: WorldId

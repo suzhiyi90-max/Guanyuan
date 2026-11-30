@@ -29,10 +29,17 @@ try {
   assert((await page.locator('.task-state').innerText()) === '已验收', 'task state did not become settled')
   assert((await page.locator('.world-clock h3').innerText()) === '汛后世界时钟', 'world clock did not roll over')
   assert(await page.locator('.world-day-rail button[aria-current="date"]').getAttribute('aria-label') === '查验第11日', 'day 11 is not current in world clock')
+  assert(await page.getByRole('button', { name: '办理汛后善后' }).isVisible(), 'day 11 aftermath command entry missing')
+  await page.getByRole('button', { name: '办理汛后善后' }).click()
+  await page.locator('.chapter-aftermath[data-closed="true"]').waitFor({ state: 'visible' })
+  assert((await page.locator('.chapter-aftermath').innerText()).includes('第一章已收束'), 'aftermath close receipt missing')
+  assert((await page.locator('.chapter-aftermath').innerText()).includes('汛后善后已结'), 'aftermath close log missing')
+  assert(await page.getByRole('button', { name: '办理汛后善后' }).count() === 0, 'closed aftermath still offers the command')
 
   await page.locator('.main-nav button:has-text("今日")').click()
   await page.locator('.today-docket').waitFor({ state: 'visible' })
   assert((await page.locator('.today-docket').innerText()).includes('汛后善后'), 'today docket missing day 11 aftermath')
+  assert((await page.locator('.docket-done').innerText()).includes('汛后善后'), 'today docket did not mark aftermath closed')
   assert((await page.locator('.aside-topline small').innerText()).includes('第十一日'), 'today aside missing day 11 label')
   await page.locator('.main-nav button:has-text("事务")').click()
   await page.locator('.chapter-aftermath').waitFor({ state: 'visible' })
@@ -43,8 +50,12 @@ try {
     const { savePreviewRuntimeSession } = await import('/src/persistence/runtime-save-orchestrator.ts')
     const { restorePreviewRuntimeSession } = await import('/src/persistence/runtime-restore-orchestrator.ts')
     const session = createRuntimeSmokeFixture('day10')
+    const earlyClose = dispatchPreviewRuntimeIntent(session, { kind: 'aftermath.closed', payload: {} }, `v1a-early-close-${Date.now()}`)
     const advanced = dispatchPreviewRuntimeIntent(session, { kind: 'day.advanced', payload: {} }, `v1a-rollover-${Date.now()}`)
     if (advanced.status === 'rejected') throw new Error(`day-advance-rejected:${advanced.reason}`)
+    const closed = dispatchPreviewRuntimeIntent(advanced.session, { kind: 'aftermath.closed', payload: {} }, `v1a-close-${Date.now()}`)
+    if (closed.status === 'rejected') throw new Error(`aftermath-close-rejected:${closed.reason}`)
+    const repeatedClose = dispatchPreviewRuntimeIntent(closed.session, { kind: 'aftermath.closed', payload: {} }, `v1a-repeat-close-${Date.now()}`)
     const worlds = new Map()
     const repository = {
       async loadWorld(worldId) { return { status: 'success', value: worlds.get(worldId) ?? null } },
@@ -61,19 +72,28 @@ try {
       async listWorlds() { return { status: 'success', value: [...worlds.values()].map(row => ({ worldId: row.worldId, streamHead: row.streamHead, savedAt: row.savedAt, packageKind: row.packageChain.packageKind, checksum: row.packageChain.checksum })) } },
       async deleteWorld(worldId) { return { status: 'success', value: worlds.delete(worldId) } },
     }
-    const saved = await savePreviewRuntimeSession(advanced.session, repository)
+    const saved = await savePreviewRuntimeSession(closed.session, repository)
     if (saved.status !== 'saved') throw new Error(`save-rejected:${saved.issue}`)
-    const restored = await restorePreviewRuntimeSession(advanced.session.worldId, repository)
+    const restored = await restorePreviewRuntimeSession(closed.session.worldId, repository)
     if (restored.status !== 'restored') throw new Error(`restore-rejected:${restored.issue}`)
     return {
       day: restored.session.state.day,
       periodIndex: restored.session.state.periodIndex,
       grade: restored.session.state.outcome?.grade ?? null,
-      sameOutcome: JSON.stringify(restored.session.state.outcome) === JSON.stringify(advanced.session.state.outcome),
+      sameOutcome: JSON.stringify(restored.session.state.outcome) === JSON.stringify(closed.session.state.outcome),
+      closed: restored.session.state.handledEvents.includes('aftermath-closed'),
+      closeLog: restored.session.state.log.done,
+      earlyRejected: earlyClose.status === 'rejected',
+      earlyUnchanged: earlyClose.session.state === session.state,
+      repeatedRejected: repeatedClose.status === 'rejected',
+      repeatedUnchanged: repeatedClose.session.state === closed.session.state,
     }
   })
   assert(persistence.day === 11 && persistence.periodIndex === 0, 'saved day 11 state did not restore at morning')
   assert(persistence.grade === '合龙' && persistence.sameOutcome, 'outcome changed across save/load')
+  assert(persistence.closed && persistence.closeLog.includes('汛后善后已结'), 'closed aftermath did not restore from save')
+  assert(persistence.earlyRejected && persistence.earlyUnchanged, 'early aftermath close was not rejected atomically')
+  assert(persistence.repeatedRejected && persistence.repeatedUnchanged, 'repeated aftermath close was not rejected atomically')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })

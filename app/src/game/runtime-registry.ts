@@ -20,6 +20,7 @@ export type PreviewRuntimeEventKind =
   | 'official.action'
   | 'world.event.resolved'
   | 'day.advanced'
+  | 'aftermath.closed'
   | 'candidate.validated'
   | 'ai.generated-event.resolved'
 
@@ -122,6 +123,7 @@ const definitions: readonly {
   { kind: 'official.action', validate: officialActionPayload },
   { kind: 'world.event.resolved', validate: worldEventPayload },
   { kind: 'day.advanced', validate: emptyPayload },
+  { kind: 'aftermath.closed', validate: emptyPayload },
   { kind: 'ai.generated-event.resolved', validate: generatedEventResolutionPayload },
 ]
 
