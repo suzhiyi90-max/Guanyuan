@@ -563,6 +563,15 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-recovery-foot > span { margin-right: auto; color: var(--ink-3); font: 8px/1.7 var(--serif); }
 .exam-recovery-foot > button { min-height: 42px; font-size: 9px; }
 .exam-recovery button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.exam-storage-conflict { margin-bottom: 14px; padding: 14px 15px; border: 1px solid #a33a2b55; border-left: 4px solid var(--cinnabar); background: #a33a2b08; }
+.exam-storage-conflict > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cinnabar-dark); font: 600 8px/1.5 var(--serif); letter-spacing: .08em; }
+.exam-storage-conflict > header > span { display: inline-flex; align-items: center; gap: 7px; }
+.exam-storage-conflict > header b { color: var(--ink-3); font: 600 8px var(--sans); white-space: nowrap; }
+.exam-storage-conflict h4 { margin-top: 9px; color: var(--ink-0); font: 600 18px/1.45 var(--serif); }
+.exam-storage-conflict p { margin-top: 6px; color: var(--ink-2); font: 8.5px/1.8 var(--serif); }
+.exam-storage-conflict > div { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 11px; padding-top: 10px; border-top: 1px dashed #cbb99c; }
+.exam-storage-conflict button { min-height: 40px; font-size: 9px; }
+.exam-storage-conflict button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .exam-preview-layout { min-height: 0; flex: 1; display: grid; grid-template-columns: 286px minmax(0, 1fr); }
 .exam-preview-rail { min-height: 0; overflow: auto; padding: 16px; border-right: 1px solid #d8cab3; background: color-mix(in srgb, var(--paper-scroll) 80%, #e9decb); }
 .exam-preview-scene { position: relative; height: 176px; overflow: hidden; border: 1px solid #a59578; }
@@ -944,6 +953,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-step-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .exam-preview-content { overflow: visible; padding: 15px 14px 24px; }
   .exam-preview-toolbar { gap: 7px 10px; }
+  .exam-storage-conflict { padding: 12px; }
+  .exam-storage-conflict > header { align-items: flex-start; }
+  .exam-storage-conflict > div { align-items: stretch; flex-direction: column; }
+  .exam-storage-conflict button { width: 100%; }
   .exam-recovery { padding: 12px; }
   .exam-recovery-paper { padding: 15px; }
   .exam-recovery-paper h3 { font-size: 21px; }

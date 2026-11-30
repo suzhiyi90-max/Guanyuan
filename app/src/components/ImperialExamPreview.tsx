@@ -66,6 +66,12 @@ function readInitialPreview(): { events: ExamEvent[]; corruptRaw: string | null 
   }
 }
 
+interface ExternalPreviewChange {
+  raw: string | null
+  events: ExamEvent[] | null
+  summary: string
+}
+
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const [initialPreview] = useState(readInitialPreview)
@@ -75,6 +81,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [recoveryConfirm, setRecoveryConfirm] = useState(false)
   const [corruptExported, setCorruptExported] = useState(false)
   const [recoveryError, setRecoveryError] = useState<string | null>(null)
+  const [externalChange, setExternalChange] = useState<ExternalPreviewChange | null>(null)
+  const [externalConfirm, setExternalConfirm] = useState<'load' | 'overwrite' | null>(null)
   const state = useMemo(() => projectExamPreview(events), [events])
   const [feedback, setFeedback] = useState<{ kind: 'accepted' | 'rejected' | 'save-error'; text: string } | null>(null)
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
@@ -97,6 +105,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const archiveFocusPendingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const recoveryHeadingRef = useRef<HTMLHeadingElement>(null)
+  const eventsRef = useRef(events)
+  eventsRef.current = events
 
   useEffect(() => {
     if (corruptRaw === null) return
@@ -104,7 +114,29 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     recoveryHeadingRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
   }, [corruptRaw, reduceMotion])
 
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== STORAGE_KEY) return
+      if (event.newValue === serializeExamEvents(eventsRef.current)) return
+      const parsed = parseExamEvents(event.newValue)
+      if (!parsed) {
+        setExternalChange({ raw: event.newValue, events: null, summary: `无法回放 · ${event.newValue?.length ?? 0} 字符` })
+      } else {
+        const projected = projectExamPreview(parsed)
+        const branch = projected.branch ? provisionalExamConfig.branches[projected.branch].title : '未选择分支'
+        setExternalChange({ raw: event.newValue, events: parsed, summary: `世界第 ${projected.worldDay} 日 · ${stageShort[projected.stage]} · ${branch} · ${parsed.length} 条事件` })
+      }
+      setExternalConfirm(null)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
   const run = (command: ExamCommand) => {
+    if (externalChange) {
+      setFeedback({ kind: 'rejected', text: '另一标签页更新了预览档；请先选择载入那一边，或确认保留当前。状态未改变。' })
+      return false
+    }
     const result = dispatchExamCommand(events, command)
     if (result.rejected) {
       setFeedback({ kind: 'rejected', text: `命令层拒绝：${result.rejected}。状态未改变。` })
@@ -126,6 +158,10 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   }
 
   const reset = () => {
+    if (externalChange) {
+      setFeedback({ kind: 'rejected', text: '另一标签页更新了预览档；请先处理冲突，当前档案未改变。' })
+      return
+    }
     if (!resetConfirm) { setResetConfirm(true); return }
     setEvents([])
     setSelectedBranch(null)
@@ -165,6 +201,44 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     setCorruptExported(false)
     setRecoveryError(null)
     setFeedback({ kind: 'accepted', text: '损坏预览档已导出并清除，当前为空预览档。' })
+  }
+
+  const loadExternalChange = () => {
+    if (!externalChange?.events) return
+    setEvents([...externalChange.events])
+    setSelectedBranch(null)
+    setSealConfirm(false)
+    setWorkChoice(null)
+    setRecapOpen(false)
+    setRelationArchiveOpen(false)
+    setResetConfirm(false)
+    setExternalChange(null)
+    setExternalConfirm(null)
+    setFeedback({ kind: 'accepted', text: '已载入另一标签页的预览档；当前事件流与那一边一致。' })
+  }
+
+  const overwriteExternalChange = () => {
+    if (!externalChange) return
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeExamEvents(eventsRef.current))
+    } catch {
+      setFeedback({ kind: 'save-error', text: '当前预览档未能写入；外部更新仍保留，冲突未解决。' })
+      return
+    }
+    setExternalChange(null)
+    setExternalConfirm(null)
+    setFeedback({ kind: 'accepted', text: '已保留当前预览档并覆盖那一边；其他标签页会收到同一份事件流。' })
+  }
+
+  const exportExternalChange = () => {
+    if (!externalChange?.raw) return
+    const blob = new Blob([externalChange.raw], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `观远-P7a-外部预览档-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   const exportPreview = async () => {
@@ -211,6 +285,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     }
     setEvents(importedEvents)
     setCorruptRaw(null)
+    setExternalChange(null)
+    setExternalConfirm(null)
     setSelectedBranch(null)
     setSealConfirm(false)
     setWorkChoice(null)
@@ -365,6 +441,20 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
           </aside>
 
           <div className="exam-preview-content" ref={contentRef}>
+            {externalChange && (
+              <section className="exam-storage-conflict" role="alert" aria-labelledby="exam-storage-conflict-title">
+                <header><span><RotateCcw size={15} />另一标签页更新了预览档</span><b>当前写入已阻断</b></header>
+                <h4 id="exam-storage-conflict-title">先决定保留哪一边。</h4>
+                <p>{externalChange.summary}。未处理前，当前页不会追加事件或覆盖本机档。</p>
+                <div>
+                  {externalChange.events && externalConfirm === null && <button type="button" className="primary-button" onClick={() => setExternalConfirm('load')}>载入那一边<RotateCcw size={14} /></button>}
+                  {externalConfirm === null && <button type="button" className="outline-button" onClick={() => setExternalConfirm('overwrite')}>保留当前并覆盖</button>}
+                  {externalChange.raw && externalConfirm === null && <button type="button" className="text-link" onClick={exportExternalChange}>导出外部档</button>}
+                  {externalConfirm === 'load' && <><button type="button" className="outline-button" onClick={() => setExternalConfirm(null)}>取消</button><button type="button" className="primary-button" onClick={loadExternalChange}>确认载入</button></>}
+                  {externalConfirm === 'overwrite' && <><button type="button" className="outline-button" onClick={() => setExternalConfirm(null)}>取消</button><button type="button" className="primary-button" onClick={overwriteExternalChange}>确认覆盖</button></>}
+                </div>
+              </section>
+            )}
             <div className="exam-preview-toolbar">
               <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={() => run({ kind: 'ai.toggled', enabled: !state.aiEnabled })}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只供叙事，不判定' : '骨架可通关'}</small></button>
               <span className="exam-save-state"><FileCheck2 size={14} />{events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}</span>
