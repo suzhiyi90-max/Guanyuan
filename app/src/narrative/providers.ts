@@ -112,8 +112,13 @@ export interface ProviderSecrets {
   key: string
 }
 
+export interface ProviderPrompt {
+  system: (ctx: NarrationContext) => string
+  user: (ctx: NarrationContext) => string
+}
+
 /** 统一请求体：system 走厂家各自的字段，user 只放一句意图指令。 */
-export function createProvider(profile: NarratorProfile, secrets: ProviderSecrets): NarratorProvider {
+export function createProvider(profile: NarratorProfile, secrets: ProviderSecrets, prompt?: ProviderPrompt): NarratorProvider {
   const base = trimBase(profile.baseURL)
   const key = secrets.key
   const caps = declaredCaps[profile.family]
@@ -124,10 +129,10 @@ export function createProvider(profile: NarratorProfile, secrets: ProviderSecret
 
   async function* stream(ctx: NarrationContext, signal: AbortSignal): AsyncIterable<NarratorChunk> {
     requireKey()
-    const system = systemPrompt(ctx)
+    const system = prompt?.system(ctx) ?? systemPrompt(ctx)
     const temperature = temperatureFor(ctx.intent)
     const maxTokens = Math.max(512, Math.ceil(ctx.maxChars * 2.4))
-    const user = `按形状写这一笔：${ctx.intent}。语气${ctx.tone}。只输出 JSON。`
+    const user = prompt?.user(ctx) ?? `按形状写这一笔：${ctx.intent}。语气${ctx.tone}。只输出 JSON。`
     yield { type: 'meta', model: profile.model }
 
     if (profile.family === 'anthropic') {

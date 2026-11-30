@@ -5,6 +5,9 @@ import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
 import { ExamRecap } from './ExamRecap'
+import { NarratorConfig } from './NarratorConfig'
+import { NarrationStage } from './NarrationStage'
+import { useExamNarrator } from '../game/useExamNarrator'
 import {
   dispatchExamCommand,
   examChapterCheckpoints,
@@ -108,6 +111,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [externalChange, setExternalChange] = useState<ExternalPreviewChange | null>(null)
   const [externalConfirm, setExternalConfirm] = useState<'load' | 'overwrite' | null>(null)
   const state = useMemo(() => projectExamPreview(events), [events])
+  const narrator = useExamNarrator(events, state)
   const [feedback, setFeedback] = useState<{ kind: 'accepted' | 'rejected' | 'save-error'; text: string } | null>(null)
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
   const [replayOpen, setReplayOpen] = useState(true)
@@ -193,6 +197,11 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
       }
     }
     return true
+  }
+
+  const toggleAi = () => {
+    const enabled = !state.aiEnabled
+    if (run({ kind: 'ai.toggled', enabled }) && !enabled) narrator.cancel()
   }
 
   const reset = () => {
@@ -514,7 +523,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
               </section>
             )}
             <div className="exam-preview-toolbar">
-              <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={() => run({ kind: 'ai.toggled', enabled: !state.aiEnabled })}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只供叙事，不判定' : '骨架可通关'}</small></button>
+              <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={toggleAi}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只选旧事 · 本地成句' : '骨架可通关'}</small></button>
               <span className="exam-save-state"><FileCheck2 size={14} />{events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}</span>
               <button type="button" className="exam-portable-open" aria-expanded={portableOpen} aria-controls="exam-portable-paper" onClick={() => setPortableOpen(value => !value)}><Download size={14} />便携存读档</button>
               <span className="exam-world-state"><Clock3 size={14} />世界第 {state.worldDay} 日</span>
@@ -525,6 +534,19 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             <AnimatePresence mode="wait" initial={false}>
               {feedback && <motion.div key={`${feedback.kind}-${feedback.text}`} className={`exam-feedback is-${feedback.kind}`} role="status" initial={{ opacity: 0, y: reduceMotion ? 0 : -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }}>{feedback.text}</motion.div>}
             </AnimatePresence>
+
+            {state.aiEnabled && (
+              <section className="exam-narration" aria-label="P7a 只读 AI 选笔叙事">
+                <header><span><Sparkles size={15} />AI 选笔 / 只读旁白</span><b>{narrator.ready ? '笔墨已备' : '先备笔'}</b></header>
+                <p>AI 只能选择一条既有事件与回看角度，正文由本地按原事件生成；候选越界、断网或超时都不写事件、不推进世界日。</p>
+                <NarratorConfig defaultOpen={!narrator.ready} />
+                {narrator.run.phase !== 'idle' && <NarrationStage run={narrator.run} onSkip={narrator.skip} onCancel={narrator.cancel} />}
+                {narrator.run.phase === 'settled' && narrator.narration && (
+                  <div className="exam-narration-source" role="status"><span>本地成句 · 来源事件 {narrator.narration.sourceSeq}</span><b>{narrator.narration.title}</b><button type="button" className="text-link" onClick={() => openReplayEvent(narrator.narration!.sourceSeq)}>回查原事件<ArrowRight size={12} /></button></div>
+                )}
+                <footer><button type="button" className="primary-button" disabled={!narrator.ready || !events.length || Boolean(externalChange) || ['archive', 'draft', 'ink'].includes(narrator.run.phase)} onClick={narrator.awaitInk}>候一段旁白<Sparkles size={14} /></button><span>不写事件 · 不判成败 · 不暴露模型名</span></footer>
+              </section>
+            )}
 
             <AnimatePresence mode="wait" initial={false}>
               <motion.section key={state.stage} className="exam-stage" initial={{ opacity: 0, x: reduceMotion ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -10 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
