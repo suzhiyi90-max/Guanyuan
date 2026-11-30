@@ -15,6 +15,7 @@ import {
   type ExamBranchId,
   type ExamCommand,
   type ExamEvent,
+  type WaitingScheduleId,
 } from '../game/imperial-exam-preview'
 import {
   createExamPreviewEnvelope,
@@ -31,12 +32,14 @@ const stageCopy = {
   blank: { eyebrow: '第一步 / 生活准备', title: '先备笔墨与盘缠。', body: '报名之前，生活准备必须入卷。你也可以故意跳过，看看命令层怎样拒绝。' },
   prepared: { eyebrow: '第二步 / 报名资格', title: '资格校验，不预写结果。', body: '使用 provisional 配置校验报名条件；县名与科次仍留白，不冒充史实。' },
   registered: { eyebrow: '第三步 / 参加考试', title: '入场以后，才有放榜。', body: '考试只推进骨架阶段，不生成史实题目、分数或录取概率。' },
-  examined: { eyebrow: '第四步 / 候榜与放榜', title: '等世界走到放榜日。', body: '考完不等于放榜。候榜时世界仍可推进，街市消息不会提前泄露结果；正式放榜日后才能选择分支。' },
+  examined: { eyebrow: '第四步 / 候榜与放榜', title: '这一日，怎么过？', body: '考完不等于放榜。温读、往来或休息都会写入事件流并推进世界日；街市消息不会提前泄露结果，正式放榜日后才能选择分支。' },
   settled: { eyebrow: '骨架闭环 / 关系已形成', title: '路已走出第一步。', body: '功名与关系都由事件生成；正式科举、县名与参数仍等 P1 裁决。' },
 } as const
 
 const stepIndexByStage = { idle: 0, blank: 1, prepared: 2, registered: 3, examined: 4, settled: 9 } as const
 const stageShort = { idle: '尚未开局', blank: '生活准备', prepared: '准备完成', registered: '已报名', examined: '待分支', settled: '已结算' } as const
+const waitingScheduleIds = Object.keys(provisionalExamConfig.waitingSchedules.options) as WaitingScheduleId[]
+const waitingScheduleIcons = { review: BookOpen, company: MessagesSquare, rest: Sunrise } as const
 
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
@@ -180,6 +183,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const aftermathComplete = aftermathDone === 2
   const resultsReleased = state.worldDay >= state.resultReleaseDay
   const daysToResults = Math.max(0, state.resultReleaseDay - state.worldDay)
+  const waitingConfig = state.waitingSchedule ? provisionalExamConfig.waitingSchedules.options[state.waitingSchedule] : null
   const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath')
   const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
@@ -256,7 +260,20 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                         <button type="button" className={resultsReleased ? 'outline-button' : 'primary-button'} onClick={() => run({ kind: 'results.checked' })}>{resultsReleased ? '查阅正式放榜' : '追问是否放榜'}<ArrowRight size={15} /></button>
                       </div>
                       <div className="exam-day-seam" aria-hidden="true"><span>考试日</span><i /><b>放榜日 · 第 {state.resultReleaseDay} 日</b></div>
-                      {!resultsReleased && <div className="exam-waiting-actions"><button type="button" className="primary-button" onClick={() => run({ kind: 'quiet.period' })}>候榜一日 · 世界继续<ArrowRight size={15} /></button><button type="button" className="text-link" onClick={() => run({ kind: 'npc.acted' })}>听同路考生说句话</button></div>}
+                      {!resultsReleased && (
+                        <section className="exam-waiting-schedule" aria-label="候榜生活日程">
+                          <header><span>候榜一日 / 三选一</span><b>{provisionalExamConfig.waitingSchedules.notice}</b></header>
+                          <div className="exam-waiting-schedule-grid">
+                            {waitingScheduleIds.map((id, index) => {
+                              const option = provisionalExamConfig.waitingSchedules.options[id]
+                              const Icon = waitingScheduleIcons[id]
+                              return <button key={id} type="button" onClick={() => run({ kind: 'waiting.day.spent', schedule: id })}><header><Icon size={17} /><span>{String(index + 1).padStart(2, '0')}</span></header><b>{option.title}</b><p>{option.detail}</p><small>{option.badge}</small><em>选这一日<ArrowRight size={13} /></em></button>
+                            })}
+                          </div>
+                          <footer><span>三者都只推进到放榜日，不预览分支结果；选定后不能反悔。</span></footer>
+                        </section>
+                      )}
+                      {resultsReleased && waitingConfig && <div className="exam-waiting-outcome" role="status"><Check size={17} /><div><span>候榜日程 · 已入卷</span><b>{waitingConfig.title}</b><p>{waitingConfig.outcome}</p></div></div>}
                     </section>
                     <div className="exam-branch-grid" role="group" aria-label="选择 provisional 分支" aria-describedby="exam-results-status">
                       {(Object.keys(provisionalExamConfig.branches) as ExamBranchId[]).map(id => {
@@ -301,7 +318,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       </motion.section>
                     ) : (
                       <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } }}>
-                        <section className="exam-result-card"><span>放榜结果 · 世界第 {state.worldDay} 日</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p><small>{provisionalExamConfig.branches[state.branch].next}</small></section>
+                        <section className="exam-result-card"><span>放榜结果 · 世界第 {state.worldDay} 日</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p>{waitingConfig && <small>候榜这一日 · {waitingConfig.title}</small>}<small>{provisionalExamConfig.branches[state.branch].next}</small></section>
                         <button ref={relationCardRef} type="button" autoFocus={relationReturnFocusRef.current} className="exam-relation-card" onClick={openRelationArchive}><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，打开档案可回看形成与后续往来。</p><em>打开关系档案<ArrowRight size={12} /></em></button>
                         {followUpConfig && (
                           <section className={`exam-followup-card ${state.followUpCompleted ? 'is-complete' : ''}`} aria-label="分支后续行动">
@@ -351,7 +368,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
 
             <AnimatePresence initial={false}>
@@ -363,7 +380,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       <article className="exam-portable-export">
                         <Download size={20} />
                         <h4>导出预览档</h4>
-                        <p>输出完整事件流、阶段、关系、后续行动与考后关系日，附 SHA-256 校验和。</p>
+                        <p>输出完整事件流、候榜日程、阶段、关系与后续后果，附 SHA-256 校验和。</p>
                         <button type="button" className="primary-button" disabled={!events.length} onClick={() => void exportPreview()}>导出 JSON</button>
                       </article>
                       <article className="exam-portable-import">

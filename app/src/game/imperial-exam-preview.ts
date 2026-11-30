@@ -7,6 +7,32 @@ export const provisionalExamConfig = {
     waitDaysBeforeResults: 1,
     notice: '候榜一日仅为预览节奏，不是史实考期或放榜时限。',
   },
+  waitingSchedules: {
+    notice: '候榜一日只是 provisional 生活取舍，不是史实考期或生活规范。',
+    options: {
+      review: {
+        title: '温读旧卷',
+        detail: '把赴考前的旧卷与笔记再读一遍，不猜题、不预写放榜结果。',
+        outcome: '旧卷与笔记已温读；这一日没有新增关系，也没有提前泄露结果。',
+        effect: 'study',
+        badge: '独处 · 读',
+      },
+      company: {
+        title: '与同路考生核对路程',
+        detail: '找同路考生核对返程与住处，只增进往来，不形成正式关系。',
+        outcome: '同路考生核对了返程与住处；NPC 自主多走一步，正式关系仍未提前形成。',
+        effect: 'npc',
+        badge: '往来 · NPC 自主',
+      },
+      rest: {
+        title: '在客栈歇一日',
+        detail: '把行李留在客房，安静等消息；世界会继续走到放榜日。',
+        outcome: '你在客栈歇了一日，世界推进到放榜日，没有新关系或额外消息。',
+        effect: 'quiet',
+        badge: '休息 · 世界推进',
+      },
+    },
+  },
   steps: [
     '空白关系',
     '生活准备',
@@ -57,6 +83,7 @@ export const provisionalExamConfig = {
 } as const
 
 export type ExamBranchId = keyof typeof provisionalExamConfig.branches
+export type WaitingScheduleId = keyof typeof provisionalExamConfig.waitingSchedules.options
 export type ExamStage = 'idle' | 'blank' | 'prepared' | 'registered' | 'examined' | 'settled'
 
 export interface ExamRelation {
@@ -69,6 +96,7 @@ export interface ExamState {
   stage: ExamStage
   worldDay: number
   resultReleaseDay: number
+  waitingSchedule: WaitingScheduleId | null
   branch: ExamBranchId | null
   relations: ExamRelation[]
   log: string[]
@@ -85,6 +113,7 @@ export type ExamEventKind =
   | 'life.prepared'
   | 'registration.submitted'
   | 'exam.sat'
+  | 'waiting.day.spent'
   | 'npc.acted'
   | 'quiet.period'
   | 'ai.toggled'
@@ -102,6 +131,7 @@ export type ExamCommand =
   | { kind: 'life.prepared' }
   | { kind: 'registration.submitted' }
   | { kind: 'exam.sat' }
+  | { kind: 'waiting.day.spent'; schedule: WaitingScheduleId }
   | { kind: 'results.checked' }
   | { kind: 'npc.acted' }
   | { kind: 'quiet.period' }
@@ -120,6 +150,7 @@ export function createInitialExamState(): ExamState {
     stage: 'idle',
     worldDay: 1,
     resultReleaseDay: 1,
+    waitingSchedule: null,
     branch: null,
     relations: [],
     log: [],
@@ -158,6 +189,23 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
       const resultReleaseDay = legacyReleaseDay ? state.worldDay : event.payload.resultReleaseDay
       if (typeof resultReleaseDay !== 'number' || !Number.isSafeInteger(resultReleaseDay) || resultReleaseDay < state.worldDay) throw new Error('exam-result-release-day-invalid')
       return { ...state, stage: 'examined', resultReleaseDay, log: [...state.log, `考试已结束；世界第${state.worldDay}日，正式放榜日在第${resultReleaseDay}日。`] }
+    }
+    case 'waiting.day.spent': {
+      if (state.stage !== 'examined') throw new Error('exam-waiting-schedule-stage-invalid')
+      if (state.waitingSchedule !== null) throw new Error('exam-waiting-schedule-already-spent')
+      if (state.worldDay >= state.resultReleaseDay) throw new Error('exam-results-already-released')
+      if (state.worldDay + 1 !== state.resultReleaseDay) throw new Error('exam-waiting-schedule-window-invalid')
+      const schedule = event.payload.schedule as WaitingScheduleId
+      const option = provisionalExamConfig.waitingSchedules.options[schedule]
+      if (!option) throw new Error('exam-waiting-schedule-invalid')
+      return {
+        ...state,
+        worldDay: state.worldDay + 1,
+        waitingSchedule: schedule,
+        npcActions: state.npcActions + (option.effect === 'npc' ? 1 : 0),
+        quietPeriods: state.quietPeriods + (option.effect === 'quiet' ? 1 : 0),
+        log: [...state.log, `候榜日程：${option.title}`, option.outcome],
+      }
     }
     case 'npc.acted':
       if (state.stage === 'idle' || (state.stage === 'settled' && (!state.followUpCompleted || !state.branch))) throw new Error('exam-npc-action-stage-invalid')
@@ -230,6 +278,15 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { resultReleaseDay: state.worldDay + provisionalExamConfig.previewPacing.waitDaysBeforeResults })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'waiting.day.spent') {
+    if (state.stage !== 'examined') return reject('exam-not-finished')
+    if (state.waitingSchedule !== null) return reject('waiting-already-spent')
+    if (state.worldDay >= state.resultReleaseDay) return reject('results-already-released')
+    if (state.worldDay + 1 !== state.resultReleaseDay) return reject('waiting-schedule-window-invalid')
+    if (!provisionalExamConfig.waitingSchedules.options[command.schedule]) return reject('waiting-schedule-invalid')
+    const next = append(events, command.kind, { schedule: command.schedule })
+    return { events: next, state: projectExamPreview(next) }
+  }
   if (command.kind === 'results.checked') {
     if (state.stage !== 'examined') return reject('exam-not-finished')
     if (state.worldDay < state.resultReleaseDay) return reject('results-not-released')
@@ -274,6 +331,10 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
     case 'life.prepared': return '生活准备入卷'
     case 'registration.submitted': return '报名资格通过'
     case 'exam.sat': return '参加考试 · 进入候榜'
+    case 'waiting.day.spent': {
+      const schedule = provisionalExamConfig.waitingSchedules.options[event.payload.schedule as WaitingScheduleId]
+      return schedule ? `候榜日程 · ${schedule.title}` : '候榜日程'
+    }
     case 'npc.acted': return event.payload.phase === 'aftermath' ? `关系后续日 · ${state?.relations[0]?.label ?? '关系方'}回话` : 'NPC 自主一步'
     case 'quiet.period': return event.payload.phase === 'aftermath' ? '关系后续日 · 平静一日' : '世界推进一日'
     case 'ai.toggled': return `AI 叙事${event.payload.enabled ? '开启' : '关闭'}`
@@ -295,6 +356,10 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
       const releaseDay = event.payload.resultReleaseDay
       return typeof releaseDay === 'number' ? `考试结束，正式放榜日在世界第${releaseDay}日；候榜期间不预写结果。` : '考试结束，进入 provisional 放榜分流。'
     }
+    case 'waiting.day.spent': {
+      const schedule = provisionalExamConfig.waitingSchedules.options[event.payload.schedule as WaitingScheduleId]
+      return schedule?.outcome ?? '候榜日程已写入事件流。'
+    }
     case 'npc.acted': return event.payload.phase === 'aftermath'
       ? config?.aftermath.npc.outcome ?? '关系方自主回话，后果已写入事件流。'
       : 'NPC 自主事件入卷，不直接形成关系，也不提前泄露放榜结果。'
@@ -311,7 +376,7 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
 }
 
 const eventKinds: readonly ExamEventKind[] = [
-  'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat',
+  'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat', 'waiting.day.spent',
   'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',
 ]
 
@@ -327,6 +392,7 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
         || !item.payload || typeof item.payload !== 'object' || Array.isArray(item.payload)) return null
       const payload = item.payload as Record<string, unknown>
       if (item.kind === 'ai.toggled' && typeof payload.enabled !== 'boolean') return null
+      if (item.kind === 'waiting.day.spent' && !provisionalExamConfig.waitingSchedules.options[payload.schedule as WaitingScheduleId]) return null
       if ((item.kind === 'npc.acted' || item.kind === 'quiet.period') && payload.phase !== undefined && payload.phase !== 'aftermath') return null
       if (item.kind === 'exam.sat' && payload.resultReleaseDay !== undefined
         && (typeof payload.resultReleaseDay !== 'number' || !Number.isSafeInteger(payload.resultReleaseDay) || payload.resultReleaseDay < 1)) return null

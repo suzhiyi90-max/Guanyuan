@@ -593,8 +593,25 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-day-seam > i::before { left: 0; }
 .exam-day-seam > i::after { right: 0; }
 .exam-day-seam > b { color: #866225; font-weight: 600; }
-.exam-waiting-actions { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding-top: 11px; border-top: 1px dashed #b58a4266; }
-.exam-waiting-actions .primary-button { min-height: 38px; font-size: 9px; }
+.exam-waiting-schedule { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #b58a4266; }
+.exam-waiting-schedule > header { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; color: #866225; font: 600 8px/1.6 var(--serif); letter-spacing: .08em; }
+.exam-waiting-schedule > header b { max-width: 520px; color: var(--ink-3); font: 400 7.5px/1.6 var(--serif); text-align: right; }
+.exam-waiting-schedule-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+.exam-waiting-schedule-grid > button { min-width: 0; min-height: 196px; display: flex; flex-direction: column; padding: 13px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--ink-2); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+.exam-waiting-schedule-grid > button > header { display: flex; align-items: center; justify-content: space-between; color: var(--indigo); }
+.exam-waiting-schedule-grid > button > header > span { color: #b0a188; font: 7px var(--sans); }
+.exam-waiting-schedule-grid > button > b { margin-top: 11px; color: var(--ink-0); font: 600 15px/1.5 var(--serif); }
+.exam-waiting-schedule-grid > button > p { flex: 1; margin-top: 7px; color: var(--ink-2); font: 8.5px/1.8 var(--serif); }
+.exam-waiting-schedule-grid > button > small { margin-top: 9px; color: #866225; font: 7.5px/1.5 var(--serif); }
+.exam-waiting-schedule-grid > button > em { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--cinnabar-dark); font: normal 8px/1.5 var(--serif); }
+.exam-waiting-schedule-grid > button:hover { border-color: #a33a2b77; background: #fffaf0; box-shadow: 0 8px 20px #56482e10; transform: translateY(-2px); }
+.exam-waiting-schedule-grid > button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.exam-waiting-schedule > footer { margin-top: 9px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.exam-waiting-outcome { display: flex; align-items: flex-start; gap: 10px; margin-top: 13px; padding: 11px 12px; border: 1px solid #778a7b66; background: #778a7b0b; color: var(--success); }
+.exam-waiting-outcome > svg { flex: 0 0 auto; margin-top: 1px; }
+.exam-waiting-outcome span { color: var(--success); font: 7.5px var(--serif); letter-spacing: .08em; }
+.exam-waiting-outcome b { display: block; margin-top: 4px; color: var(--ink-0); font: 600 13px var(--serif); }
+.exam-waiting-outcome p { margin-top: 4px; color: var(--ink-2); font: 8px/1.75 var(--serif); }
 .exam-waiting-paper.is-released { border-color: #778a7b66; border-left-color: #778a7b; background: color-mix(in srgb, #fbf6eb 92%, #778a7b); }
 .exam-waiting-paper.is-released > header, .exam-waiting-paper.is-released .exam-day-seam > b { color: var(--success); }
 .exam-waiting-paper.is-released .exam-day-seam > i { background: #778a7b77; }
@@ -713,6 +730,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-preview-content { padding: 17px; }
   .exam-branch-grid { grid-template-columns: minmax(0, 1fr); }
   .exam-branch-grid > button { min-height: 0; }
+  .exam-waiting-schedule-grid { grid-template-columns: minmax(0, 1fr); }
+  .exam-waiting-schedule-grid > button { min-height: 0; }
+  .exam-waiting-schedule > header { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .exam-waiting-schedule > header b { text-align: left; }
   .exam-aftermath-actions { grid-template-columns: minmax(0, 1fr); }
   .exam-aftermath-lead { align-items: flex-start; flex-direction: column; gap: 8px; }
   .exam-empty-relations { grid-template-columns: auto minmax(0, 1fr); }
@@ -732,8 +753,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-fact-strip { grid-template-columns: minmax(0, 1fr); }
   .exam-waiting-main { align-items: flex-start; flex-direction: column; gap: 12px; }
   .exam-waiting-main > button { width: 100%; }
-  .exam-waiting-actions { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .exam-waiting-actions .primary-button { width: 100%; }
+  .exam-waiting-schedule { padding-top: 10px; }
   .exam-portable-grid { grid-template-columns: minmax(0, 1fr); }
   .exam-relation-archive { padding: 14px; }
   .exam-archive-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
