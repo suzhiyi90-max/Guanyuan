@@ -599,6 +599,9 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-ai-toggle[aria-pressed='true'] { border-color: #778a7b88; color: var(--success); background: #778a7b09; }
 .exam-ai-toggle:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .exam-save-state, .exam-world-state { display: inline-flex; align-items: center; gap: 5px; }
+.exam-save-state.is-error { color: #866225; }
+.exam-save-state > button { min-height: 28px; padding: 2px 7px; border: 1px solid #b58a4288; background: #b58a4212; color: #866225; font: 8px var(--serif); cursor: pointer; }
+.exam-save-state > button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .exam-portable-open { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 8px; border: 1px solid #b9a98d; background: #fbf6eb; color: var(--indigo); font: 8px var(--serif); cursor: pointer; }
 .exam-portable-open:hover { border-color: #a33a2b77; color: var(--cinnabar-dark); }
 .exam-portable-open:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }

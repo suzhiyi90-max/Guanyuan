@@ -99,10 +99,13 @@ interface ExternalPreviewChange {
   summary: string
 }
 
+type SaveStatus = 'empty' | 'saved' | 'error'
+
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const [initialPreview] = useState(readInitialPreview)
   const [events, setEvents] = useState<ExamEvent[]>(initialPreview.events)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialPreview.corruptRaw ? 'error' : initialPreview.events.length ? 'saved' : 'empty')
   const [corruptRaw, setCorruptRaw] = useState<string | null>(initialPreview.corruptRaw)
   const dialogRef = useOverlayDialog<HTMLElement>(corruptRaw !== null ? '#exam-recovery-title' : undefined)
   const [recoveryConfirm, setRecoveryConfirm] = useState(false)
@@ -167,6 +170,16 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   }, [])
 
   useEffect(() => {
+    if (saveStatus !== 'error' || !events.length) return
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
+  }, [events.length, saveStatus])
+
+  useEffect(() => {
     if (!eventFrames.length) { setSelectedEventSeq(null); return }
     if (!eventFrames.some(frame => frame.event.seq === selectedEventSeq)) setSelectedEventSeq(eventFrames.at(-1)?.event.seq ?? null)
   }, [eventFrames, selectedEventSeq])
@@ -174,6 +187,23 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   useEffect(() => {
     if (filteredEventFrames.length && !filteredEventFrames.some(frame => frame.event.seq === selectedEventSeq)) setSelectedEventSeq(filteredEventFrames[0].event.seq)
   }, [filteredEventFrames, selectedEventSeq])
+
+  const persistEvents = (nextEvents: ExamEvent[]) => {
+    try {
+      if (nextEvents.length) localStorage.setItem(STORAGE_KEY, serializeExamEvents(nextEvents))
+      else localStorage.removeItem(STORAGE_KEY)
+      setSaveStatus(nextEvents.length ? 'saved' : 'empty')
+      return true
+    } catch {
+      setSaveStatus('error')
+      return false
+    }
+  }
+
+  const retrySave = () => {
+    if (persistEvents(eventsRef.current)) setFeedback({ kind: 'accepted', text: '预览档已写入本机；当前事件流已保存。' })
+    else setFeedback({ kind: 'save-error', text: '仍未写入；当前事件只保留在本页，可先导出便携档。' })
+  }
 
   const run = (command: ExamCommand) => {
     if (externalChange) {
@@ -185,18 +215,17 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
       setFeedback({ kind: 'rejected', text: `命令层拒绝：${result.rejected}。状态未改变。` })
       return false
     }
-    setEvents([...result.events])
+    const nextEvents = [...result.events]
+    const changed = result.events !== events
+    setEvents(nextEvents)
+    if (changed && !persistEvents(nextEvents)) {
+      setFeedback({ kind: 'save-error', text: '事件已进入当前会话，但本机预览存档未写成；可重试或先导出便携档。' })
+      return true
+    }
     const latestEvent = result.events.at(-1)
-    setFeedback({ kind: 'accepted', text: result.events.length === events.length
+    setFeedback({ kind: 'accepted', text: !changed
       ? '查阅完成；没有新事实写入。'
       : latestEvent ? examEventDetail(latestEvent, result.state) : '命令已接受，事件流已追加并完成回放。' })
-    if (result.events !== events) {
-      try {
-        localStorage.setItem(STORAGE_KEY, serializeExamEvents(result.events))
-      } catch {
-        setFeedback({ kind: 'save-error', text: '事件已进入当前会话，但本机预览存档未写成。' })
-      }
-    }
     return true
   }
 
@@ -211,6 +240,10 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
       return
     }
     if (!resetConfirm) { setResetConfirm(true); return }
+    if (!persistEvents([])) {
+      setFeedback({ kind: 'save-error', text: '本机预览档未能清除；当前档案未改变。' })
+      return
+    }
     setEvents([])
     setSelectedBranch(null)
     setSealConfirm(false)
@@ -219,7 +252,6 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     setRelationArchiveOpen(false)
     setFeedback(null)
     setResetConfirm(false)
-    try { localStorage.removeItem(STORAGE_KEY) } catch { /* storage failure leaves the in-memory reset visible */ }
   }
 
   const exportCorruptPreview = () => {
@@ -237,9 +269,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
   const recoverWithReset = () => {
     if (!recoveryConfirm) { setRecoveryConfirm(true); return }
-    try {
-      localStorage.removeItem(STORAGE_KEY)
-    } catch {
+    if (!persistEvents([])) {
       setRecoveryError('本机坏档未能清除；原文件仍保留，请稍后重试。')
       return
     }
@@ -254,6 +284,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const loadExternalChange = () => {
     if (!externalChange?.events) return
     setEvents([...externalChange.events])
+    setSaveStatus(externalChange.events.length ? 'saved' : 'empty')
     setSelectedBranch(null)
     setSealConfirm(false)
     setWorkChoice(null)
@@ -267,9 +298,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
   const overwriteExternalChange = () => {
     if (!externalChange) return
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeExamEvents(eventsRef.current))
-    } catch {
+    if (!persistEvents(eventsRef.current)) {
       setFeedback({ kind: 'save-error', text: '当前预览档未能写入；外部更新仍保留，冲突未解决。' })
       return
     }
@@ -324,9 +353,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const confirmImport = () => {
     if (!importPreview) return
     const importedEvents = [...importPreview.events]
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeExamEvents(importedEvents))
-    } catch {
+    if (!persistEvents(importedEvents)) {
       if (corruptRaw !== null) setRecoveryError('便携档预检通过，但本机写入失败；损坏预览档仍保留。')
       else setFeedback({ kind: 'save-error', text: '便携预览档导入未写入，当前事件流未改变。' })
       return
@@ -544,7 +571,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             )}
             <div className="exam-preview-toolbar">
               <button type="button" className="exam-ai-toggle" aria-pressed={state.aiEnabled} onClick={toggleAi}><Sparkles size={14} />AI 叙事 · {state.aiEnabled ? '开' : '关'}<small>{state.aiEnabled ? '只选旧事 · 本地成句' : '骨架可通关'}</small></button>
-              <span className="exam-save-state"><FileCheck2 size={14} />{events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}</span>
+              <span className={`exam-save-state is-${saveStatus}`} data-save-status={saveStatus} role="status">{saveStatus === 'error' ? <RotateCcw size={14} /> : <FileCheck2 size={14} />}{saveStatus === 'error' ? `尚未写入 · ${events.length} 条仅在当前页` : events.length ? `事件流已存本机 · ${events.length} 条` : '尚未开局'}{saveStatus === 'error' && <button type="button" onClick={retrySave}>重试保存</button>}</span>
               <button type="button" className="exam-portable-open" aria-expanded={portableOpen} aria-controls="exam-portable-paper" onClick={() => setPortableOpen(value => !value)}><Download size={14} />便携存读档</button>
               <span className="exam-world-state"><Clock3 size={14} />世界第 {state.worldDay} 日</span>
               <span className="exam-world-state"><Network size={14} />NPC 自主 {state.npcActions}</span>
