@@ -1,0 +1,47 @@
+import { Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
+import { provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
+
+const outcomeCopy = {
+  accepted: { label: '已行动', icon: UserRound },
+  deferred: { label: '延迟 / 拒绝', icon: Hourglass },
+  quiet: { label: '平静时段', icon: Sunrise },
+} as const
+
+function TickRecord({ tick }: { tick: NpcWorldTick }) {
+  const outcome = outcomeCopy[tick.outcome]
+  const Icon = outcome.icon
+  return (
+    <article className="npc-autonomy-tick" data-outcome={tick.outcome}>
+      <header><span><Icon size={14} />{outcome.label}</span><b>世界第 {tick.day} 日 · {tick.period}</b></header>
+      <h4>{tick.intention ? `${tick.intention.actorName} · ${tick.schedule?.action}` : '没有新的 NPC 行动'}</h4>
+      {tick.intention && <p className="npc-autonomy-actor">{tick.intention.actorRole} · {tick.schedule?.place}</p>}
+      <dl>
+        {tick.intention && <div><dt>动机</dt><dd>{tick.intention.motive}</dd></div>}
+        <div><dt>成本</dt><dd>NPC {tick.cost.actorPeriods} 时段 · 玩家 {tick.cost.playerPeriods} 时段</dd></div>
+        {tick.intention && <div><dt>风险</dt><dd>{tick.intention.risk}</dd></div>}
+        {tick.reason && <div><dt>延迟原因</dt><dd>{tick.reason}</dd></div>}
+        <div><dt>结果</dt><dd>{tick.result}</dd></div>
+      </dl>
+    </article>
+  )
+}
+
+export function NpcAutonomyPaper({ ticks }: { ticks: readonly NpcWorldTick[] }) {
+  const latest = ticks.at(-1) ?? null
+  return (
+    <section className="npc-autonomy-paper" aria-label="NPC 自主最小调度" aria-live="polite">
+      <header><span><ScrollText size={15} />世界自主</span><b>L1 · 关系圈</b></header>
+      <div className="npc-autonomy-lead"><h3>你不点，日子也走。</h3><p>{provisionalNpcAutonomyConfig.notice}</p></div>
+      {latest ? <TickRecord tick={latest} /> : (
+        <div className="npc-autonomy-empty"><Clock3 size={18} /><p>尚未跨日。推进到次日后，NPC 会按自己的日程留下动机、成本、风险与结果。</p></div>
+      )}
+      {ticks.length > 0 && (
+        <details className="npc-autonomy-history">
+          <summary>回放 {ticks.length} 次世界 tick</summary>
+          <ol>{ticks.map(tick => <li key={tick.id}><span>第 {tick.day} 日</span><div><b>{tick.intention ? `${tick.intention.actorName} · ${tick.schedule?.action}` : '平静时段'}</b><p>{tick.result}</p></div><small>{outcomeCopy[tick.outcome].label}</small></li>)}</ol>
+        </details>
+      )}
+      <footer><ShieldAlert size={13} />只读投影 · 事实来自事件流 · 降级不丢日程</footer>
+    </section>
+  )
+}

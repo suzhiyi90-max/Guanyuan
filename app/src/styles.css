@@ -4713,6 +4713,39 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .docket-row.is-done b { font-weight: 400; }
 .today-docket > footer { padding: 6px 12px 8px; border-top: 1px solid #d8c9b2; font: 7.5px var(--serif); color: var(--ink-3); }
 .desk-sheet .today-docket { margin-top: 2px; }
+.npc-autonomy-paper { min-width: 0; margin: 0 0 14px; border: 1px solid #b9c2b2; background: #f3efe3; box-shadow: inset 3px 0 #778a7b66; }
+.npc-autonomy-paper > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px dashed #cbb99c; color: var(--success); font: 600 9px/1.5 var(--serif); letter-spacing: .08em; }
+.npc-autonomy-paper > header > span { display: inline-flex; align-items: center; gap: 6px; }
+.npc-autonomy-paper > header b { color: var(--indigo); font: 600 8px var(--sans); white-space: nowrap; }
+.npc-autonomy-lead { padding: 10px 11px 0; }
+.npc-autonomy-lead h3 { color: var(--ink-0); font: 600 16px/1.45 var(--serif); }
+.npc-autonomy-lead p { margin-top: 5px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.npc-autonomy-tick { margin: 10px 10px 0; padding: 10px; border: 1px solid #d1c2a9; background: #fbf6eb; }
+.npc-autonomy-tick > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--indigo); font: 7.5px/1.5 var(--serif); }
+.npc-autonomy-tick > header > span { display: inline-flex; align-items: center; gap: 5px; }
+.npc-autonomy-tick > header b { color: var(--ink-3); font: 600 7px var(--sans); white-space: nowrap; }
+.npc-autonomy-tick h4 { margin-top: 8px; color: var(--ink-0); font: 600 12px/1.5 var(--serif); }
+.npc-autonomy-actor { margin-top: 3px; color: var(--ink-3); font: 7.5px/1.5 var(--serif); }
+.npc-autonomy-tick dl { display: grid; gap: 6px; margin: 9px 0 0; }
+.npc-autonomy-tick dl > div { min-width: 0; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; }
+.npc-autonomy-tick dt { color: var(--ink-3); font: 7.5px/1.6 var(--serif); }
+.npc-autonomy-tick dd { margin: 0; color: var(--ink-2); font: 8px/1.65 var(--serif); overflow-wrap: anywhere; }
+.npc-autonomy-tick[data-outcome='deferred'] { border-left: 3px solid #b58a42; }
+.npc-autonomy-tick[data-outcome='accepted'] { border-left: 3px solid var(--success); }
+.npc-autonomy-tick[data-outcome='quiet'] { border-left: 3px solid var(--indigo); }
+.npc-autonomy-empty { display: flex; align-items: flex-start; gap: 8px; margin: 10px 10px 0; padding: 10px; border: 1px dashed #cbb99c; color: var(--ink-3); }
+.npc-autonomy-empty svg { flex: 0 0 auto; margin-top: 1px; }
+.npc-autonomy-empty p { font: 8px/1.7 var(--serif); }
+.npc-autonomy-history { margin: 10px 10px 0; border-top: 1px dashed #cbb99c; }
+.npc-autonomy-history > summary { padding: 8px 0 2px; color: var(--indigo); font: 8px/1.6 var(--serif); cursor: pointer; }
+.npc-autonomy-history > summary:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.npc-autonomy-history ol { list-style: none; display: grid; gap: 4px; margin: 7px 0 0; padding: 0; }
+.npc-autonomy-history li { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: start; gap: 6px; padding: 6px; border-left: 2px solid #778a7b66; background: #778a7b06; }
+.npc-autonomy-history li > span { color: #9b8b72; font: 7px var(--sans); }
+.npc-autonomy-history li b { color: var(--ink-1); font: 600 8px/1.5 var(--serif); }
+.npc-autonomy-history li p { margin-top: 2px; color: var(--ink-3); font: 7.5px/1.55 var(--serif); }
+.npc-autonomy-history li small { color: var(--cinnabar-dark); font: 7px var(--serif); white-space: nowrap; }
+.npc-autonomy-paper > footer { display: flex; align-items: center; gap: 5px; margin: 10px 10px 0; padding: 8px 0 9px; border-top: 1px dashed #cbb99c; color: var(--ink-3); font: 7px/1.6 var(--serif); }
 
 /* ============================================================
    FE-040 文书三体 · C-57 详文 / 禀帖 / 揭（拟稿，不入卷）

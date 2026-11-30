@@ -17,6 +17,7 @@ import { officialAvailableOf, periods } from './engine'
 import type { RiverPlan } from '../types'
 import { createInitialGameState } from './initial-state'
 import type { GameState, LedgerReportChoice } from './model'
+import type { NpcWorldTick } from './npc-autonomy'
 import { rebuildPreviewRuntimeProjection } from './runtime-projection'
 import { createPreviewRuntimeRegistry, type PreviewRuntimeEventKind } from './runtime-registry'
 
@@ -36,7 +37,7 @@ export type PreviewRuntimeIntent =
   | { readonly kind: 'banquet.choice'; readonly payload: { readonly choice: 'attend' | 'delegate' | 'audit' } }
   | { readonly kind: 'official.action'; readonly payload: { readonly key: string } }
   | { readonly kind: 'world.event.resolved'; readonly payload: { readonly eventId: string; readonly optionId: string } }
-  | { readonly kind: 'day.advanced'; readonly payload: Record<string, never> }
+  | { readonly kind: 'day.advanced'; readonly payload: Record<string, never> | { readonly tick: NpcWorldTick } }
   | { readonly kind: 'aftermath.closed'; readonly payload: Record<string, never> }
 
 export interface PreviewRuntimeSession {

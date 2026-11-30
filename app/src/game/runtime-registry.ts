@@ -5,6 +5,7 @@ import {
   type EventRegistry,
   type EventSchemaValidator,
 } from '../domain/event-registry'
+import { isNpcWorldTick } from './npc-autonomy'
 
 export type PreviewRuntimeEventKind =
   | 'goal.selected'
@@ -50,6 +51,11 @@ function stringList(value: unknown, minimum = 0): value is string[] {
 
 function emptyPayload(value: unknown): boolean {
   return isRecord(value) && hasExactKeys(value, [])
+}
+
+function dayAdvancedPayload(value: unknown): boolean {
+  if (emptyPayload(value)) return true
+  return isRecord(value) && hasExactKeys(value, ['tick']) && isNpcWorldTick(value.tick)
 }
 
 function oneString(key: string): EventSchemaValidator {
@@ -122,7 +128,7 @@ const definitions: readonly {
   { kind: 'banquet.choice', validate: banquetChoicePayload },
   { kind: 'official.action', validate: officialActionPayload },
   { kind: 'world.event.resolved', validate: worldEventPayload },
-  { kind: 'day.advanced', validate: emptyPayload },
+  { kind: 'day.advanced', validate: dayAdvancedPayload },
   { kind: 'aftermath.closed', validate: emptyPayload },
   { kind: 'ai.generated-event.resolved', validate: generatedEventResolutionPayload },
 ]

@@ -6,6 +6,7 @@ import { executeCommand } from './commands'
 import { advanceDay, periods, spendAction } from './engine'
 import { createInitialGameState } from './initial-state'
 import { AFTERMATH_CLOSED_EVENT, aftermathClosedOf, type GameState } from './model'
+import { isNpcWorldTick } from './npc-autonomy'
 import type { PreviewRuntimeEventKind } from './runtime-registry'
 import type { RiverPlan } from '../types'
 
@@ -248,7 +249,13 @@ export function reducePreviewRuntimeEvent(
     case 'day.advanced':
       if (state.pendingEvent !== null) return rejectReplay('day-advance-world-event-pending')
       if (state.day >= 11) return rejectReplay('day-advance-after-final-day')
-      return advanceDay(state)
+      {
+        const next = advanceDay(state)
+        if (!('tick' in payload)) return next
+        const tick = payload.tick
+        if (!isNpcWorldTick(tick) || tick.day !== next.day) return rejectReplay('day-advance-npc-tick-invalid')
+        return next
+      }
 
     case 'aftermath.closed':
       if (state.day !== 11 || !state.outcome) return rejectReplay('aftermath-outcome-unavailable')

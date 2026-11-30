@@ -921,6 +921,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     period,
     log: state.log,
     state,
+    worldTicks: game.worldTicks,
     scene,
     handlers: powerHandlers,
     onOpenPower: () => setOverlay('power'),

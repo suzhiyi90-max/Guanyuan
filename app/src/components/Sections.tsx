@@ -12,6 +12,7 @@ import { OutcomeSlip } from './CausalityPaper'
 import { StreetScene } from './StreetScene'
 import { readView, useViewMemory } from '../viewMemory'
 import { TodayDocket } from './TodayDocket'
+import { NpcAutonomyPaper } from './NpcAutonomyPaper'
 import { FirstRunSlip } from './FirstRun'
 import { RecentlyRead, type RecentSpot } from './RecentlyRead'
 import { ReadAcross, type ReadAcrossTarget } from './ReadAcross'
@@ -35,6 +36,7 @@ import { DecencyLine } from './DecencyLine'
 import { GrowthPreview } from './GrowthPreview'
 import { revealDepthOf, sharedHistoryOf, specialtyOf } from '../game/people'
 import type { GameState } from '../game/useGame'
+import type { NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
 import type { PowerContext, PowerHandlers } from '../power'
 import type { GameLog, Period, SceneId } from '../types'
@@ -46,7 +48,7 @@ const deskSections = [
   { id: 'log', label: '日志' },
 ] as const
 
-export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean }) {
+export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, worldTicks, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, worldTicks: readonly NpcWorldTick[], scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean }) {
   // 场合决定有效身份：在签押房是正印官，在东堤是河工主持人，在夜书房只是私第里的官。
   const powerContext: PowerContext = scene === 'river' ? 'river' : scene === 'study' ? 'study' : 'seat'
   const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
@@ -107,6 +109,7 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
         <button className="paper-action secondary" onClick={onOpenAffairs}><ClipboardList size={17} /><span>{taskStarted ? '事务 · 抢护执行与检查点' : '事务 · 几条线同时在走'}</span><ChevronRight size={17} /></button>
       </section>
       <div id={`${idPrefix}-anchor-docket`} data-desk-section="docket"><TodayDocket state={state} handlers={{ onOpenDoc, onOpenReview, onOpenPlan, onOpenBanquet, onOpenAffairs }} /></div>
+      <NpcAutonomyPaper ticks={worldTicks} />
       <OutcomeSlip state={state} onOpen={onOpenCausality} />
       <PowerBrief key={powerContext} state={state} context={powerContext} handlers={handlers} onOpen={onOpenPower} />
       {pendingEventTitle && <motion.section className="official-letter is-world" onClick={onOpenWorld} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenWorld()} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>

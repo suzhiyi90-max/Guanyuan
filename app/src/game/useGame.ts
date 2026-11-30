@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { people } from '../data'
 import { goalReckoningOf, officialAvailableOf, periods, verdictOf } from './engine'
 import type { OfficialActionId, RiverPlan, TaskStage, ToastMessage } from '../types'
 import { aftermathClosedOf, type GameState, type LedgerReportChoice } from './model'
+import { isNpcWorldTick, planNpcWorldTick, type NpcWorldTick } from './npc-autonomy'
 export type { GameState } from './model'
 import type { CommandResult } from './commands'
 import {
@@ -122,6 +123,11 @@ export function useGuanyuanGame() {
   const [retryNonce, setRetryNonce] = useState(0)
   const retryPendingRef = useRef(false)
   const retryTimerRef = useRef(0)
+  const worldTicks = useMemo<NpcWorldTick[]>(() => (runtimeRef.current?.ledger.events ?? []).flatMap(event => {
+    if (event.kind !== 'day.advanced') return []
+    const tick = (event.payload as Record<string, unknown>).tick
+    return isNpcWorldTick(tick) ? [tick] : []
+  }), [state, startup])
 
   // 启动期间不创建可交互的新世界：先列档、验链、重放，再一次性发布 session。
   useEffect(() => {
@@ -444,9 +450,12 @@ export function useGuanyuanGame() {
     asCommandResult(commitIntent({ kind: 'official.action', payload: { key } }))
   ), [commitIntent])
 
-  const continueNextDay = useCallback(() => (
-    asCommandResult(commitIntent({ kind: 'day.advanced', payload: {} }))
-  ), [commitIntent])
+  const continueNextDay = useCallback(() => {
+    const current = runtimeRef.current!.state
+    if (current.day >= 11) return asCommandResult(commitIntent({ kind: 'day.advanced', payload: {} }))
+    const tick = planNpcWorldTick(current, current.day + 1, 'L1')
+    return asCommandResult(commitIntent({ kind: 'day.advanced', payload: { tick } }))
+  }, [commitIntent])
 
   const closeAftermath = useCallback(() => (
     asCommandResult(commitIntent({ kind: 'aftermath.closed', payload: {} }))
@@ -499,6 +508,7 @@ export function useGuanyuanGame() {
     restored,
     resumed,
     startup,
+    worldTicks,
     chooseSavedWorld,
     deleteSavedWorld,
     activeWorldId: runtimeRef.current?.worldId ?? null,
