@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
+import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
 import { ExamRecap } from './ExamRecap'
 import {
   dispatchExamCommand,
+  examChapterCheckpoints,
   examEventDetail,
   examEventLabel,
   parseExamEvents,
@@ -61,6 +62,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
   const [replayOpen, setReplayOpen] = useState(true)
   const [resetConfirm, setResetConfirm] = useState(false)
+  const [sealConfirm, setSealConfirm] = useState(false)
   const [portableOpen, setPortableOpen] = useState(false)
   const [importPreview, setImportPreview] = useState<Extract<ExamPreviewValidation, { status: 'valid' }> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -101,6 +103,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     if (!resetConfirm) { setResetConfirm(true); return }
     setEvents([])
     setSelectedBranch(null)
+    setSealConfirm(false)
     setRecapOpen(false)
     setRelationArchiveOpen(false)
     setFeedback(null)
@@ -143,6 +146,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     if (!importPreview) return
     setEvents([...importPreview.events])
     setSelectedBranch(null)
+    setSealConfirm(false)
     setRecapOpen(false)
     setRelationArchiveOpen(false)
     setResetConfirm(false)
@@ -203,7 +207,9 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   }
 
   const copy = stageCopy[state.stage]
-  const activeStep = stepIndexByStage[state.stage]
+  const activeStep = state.stage === 'settled'
+    ? state.chapter.nextDay !== null ? 9 : state.chapter.status === 'sealed' ? 8 : state.followUpCompleted ? 7 : 6
+    : stepIndexByStage[state.stage]
   const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
   const followUpConfig = state.branch ? provisionalExamConfig.branches[state.branch].followUp : null
   const aftermathConfig = state.branch ? provisionalExamConfig.branches[state.branch].aftermath : null
@@ -224,7 +230,12 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     : state.branchPlan.branch === 'retry' && state.branchPlan.plan
       ? provisionalExamConfig.branches.retry.nextPlan.options[state.branchPlan.plan as keyof typeof provisionalExamConfig.branches.retry.nextPlan.options]
       : null
-  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath' || event.kind.startsWith('letter.'))
+  const chapterCheckpoints = examChapterCheckpoints(state)
+  const chapterDoneCount = chapterCheckpoints.filter(checkpoint => checkpoint.done).length
+  const chapterReady = chapterDoneCount === chapterCheckpoints.length
+  const chapterPlanOutcome = state.branch === 'other' ? state.livelihood.outcome : state.branchPlan.outcome
+  const chapterPlanTitle = state.branch === 'other' ? livelihoodConfig?.title : branchPlanOptionConfig?.title
+  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath' || event.kind.startsWith('letter.') || event.kind.startsWith('chapter.'))
   const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
   return (
@@ -244,8 +255,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             <section className="exam-config-note"><span>provisional 配置</span><dl><div><dt>县名</dt><dd>{provisionalExamConfig.place}</dd></div><div><dt>科次</dt><dd>{provisionalExamConfig.examName}</dd></div><div><dt>预置关系</dt><dd>{state.relations.length} 条</dd></div></dl></section>
             <ol className="exam-step-list" aria-label="P7a 十步链">
               {provisionalExamConfig.steps.map((step, index) => {
-                const done = state.stage === 'settled' || index < activeStep
-                const current = state.stage !== 'settled' && index === activeStep
+                const done = index < activeStep
+                const current = index === activeStep
                 return <li key={step} className={`${done ? 'is-done' : ''} ${current ? 'is-current' : ''}`} aria-current={current ? 'step' : undefined}><span>{done ? <Check size={12} /> : String(index + 1).padStart(2, '0')}</span><b>{step}</b></li>
               })}
             </ol>
@@ -360,6 +371,23 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       </motion.section>
                     ) : (
                       <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } if (recapReturnFocusRef.current) { recapButtonRef.current?.focus({ preventScroll: true }); recapReturnFocusRef.current = false } }}>
+                        <section className={`exam-chapter is-${state.chapter.status} ${state.chapter.nextDay !== null ? 'is-next-day' : ''}`} aria-label="第一阶段封卷与次日推进" data-sealed={state.chapter.status} data-next-day={state.chapter.nextDay ?? ''}>
+                          <header><span><BookCheck size={15} />第一阶段 / 封卷</span><b>{state.chapter.nextDay !== null ? '下一日已入卷' : state.chapter.status === 'sealed' ? '已封卷 · 待次日' : `${chapterDoneCount} / ${chapterCheckpoints.length} 已入卷`}</b></header>
+                          <div className="exam-chapter-lead">
+                            <div><span className="eyebrow">世界第 {state.worldDay} 日 · {state.branch ? provisionalExamConfig.branches[state.branch].title : '尚未确定分支'}</span><h4>{state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayTitle : state.chapter.status === 'sealed' ? '旧事已入卷，明日仍可走。' : chapterReady ? provisionalExamConfig.chapter.sealedTitle : '先把未竟之事办完。'}</h4><p>{state.chapter.nextDay !== null ? provisionalExamConfig.chapter.nextDayBody : provisionalExamConfig.chapter.notice}</p></div>
+                            {state.chapter.nextDay !== null && <button type="button" className="outline-button" onClick={openRecap}>看第一阶段复盘<ScrollText size={14} /></button>}
+                          </div>
+                          <ol className="exam-chapter-checkpoints" aria-label="封卷条件">
+                            {chapterCheckpoints.map((checkpoint, index) => <li key={checkpoint.id} className={checkpoint.done ? 'is-done' : ''}><span>{checkpoint.done ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><div><b>{checkpoint.label}</b><small>{checkpoint.detail}</small></div></li>)}
+                          </ol>
+                          {state.chapter.nextDay !== null ? (
+                            <div className="exam-nextday" role="status"><span>第 {state.chapter.sealedDay} 日封卷</span><i /><b>世界第 {state.chapter.nextDay} 日</b><p>{chapterPlanTitle ? `带着「${chapterPlanTitle}」进入下一日。` : '带着已经形成的关系与往来进入下一日。'}{chapterPlanOutcome ? ` ${chapterPlanOutcome}` : ''}</p></div>
+                          ) : state.chapter.status === 'sealed' ? (
+                            <div className="exam-chapter-actions"><span>封卷不会改写任何既有事件。</span><button type="button" className="primary-button" onClick={() => run({ kind: 'chapter.next-day' })}>进入下一日<ArrowRight size={15} /></button></div>
+                          ) : (
+                            <div className="exam-chapter-actions"><span>{chapterReady ? '四项都已入卷，可以封存第一阶段。' : '尚有事未完成；补齐后按钮才会开放。'}</span>{chapterReady && !sealConfirm && <button type="button" className="primary-button" onClick={() => setSealConfirm(true)}>封存第一阶段<BookCheck size={15} /></button>}{chapterReady && sealConfirm && <><button type="button" className="outline-button" onClick={() => setSealConfirm(false)}>再想一想</button><button type="button" className="primary-button" onClick={() => { if (run({ kind: 'chapter.sealed' })) setSealConfirm(false) }}>确认封卷<Check size={15} /></button></>}</div>
+                          )}
+                        </section>
                         <section className="exam-result-card"><span>放榜结果 · 世界第 {state.worldDay} 日</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p>{waitingConfig && <small>候榜这一日 · {waitingConfig.title}</small>}<small>{provisionalExamConfig.branches[state.branch].next}</small></section>
                         <button ref={relationCardRef} type="button" autoFocus={relationReturnFocusRef.current} className="exam-relation-card" onClick={openRelationArchive}><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，打开档案可回看形成与后续往来。</p><em>打开关系档案<ArrowRight size={12} /></em></button>
                         {followUpConfig && (
@@ -497,7 +525,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}{event.kind.startsWith('chapter.') && <small>封卷</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
 
             <AnimatePresence initial={false}>

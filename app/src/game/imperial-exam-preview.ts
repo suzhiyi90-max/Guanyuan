@@ -7,6 +7,12 @@ export const provisionalExamConfig = {
     waitDaysBeforeResults: 1,
     notice: '候榜一日仅为预览节奏，不是史实考期或放榜时限。',
   },
+  chapter: {
+    notice: '封卷只确认第一阶段已经发生的分支、关系、往来与计划；下一日只推进 provisional 世界日，不预写官职、收入或下一次考试。',
+    sealedTitle: '这一阶段，可以收了。',
+    nextDayTitle: '带着旧卷，进入下一日。',
+    nextDayBody: '世界继续推进一日，已经形成的关系与准备仍留在原处。今天不预写新的结果，只把昨日带好。',
+  },
   waitingSchedules: {
     notice: '候榜一日只是 provisional 生活取舍，不是史实考期或生活规范。',
     options: {
@@ -167,6 +173,19 @@ export interface ExamBranchPlanState {
   outcome: string | null
 }
 
+export interface ExamChapterState {
+  status: 'open' | 'sealed'
+  sealedDay: number | null
+  nextDay: number | null
+}
+
+export interface ExamChapterCheckpoint {
+  id: 'followup' | 'aftermath' | 'letter' | 'plan'
+  label: string
+  detail: string
+  done: boolean
+}
+
 export interface ExamState {
   stage: ExamStage
   worldDay: number
@@ -177,6 +196,7 @@ export interface ExamState {
   letter: ExamLetterState
   livelihood: ExamLivelihoodState
   branchPlan: ExamBranchPlanState
+  chapter: ExamChapterState
   log: string[]
   npcActions: number
   quietPeriods: number
@@ -205,6 +225,8 @@ export type ExamEventKind =
   | 'livelihood.prepared'
   | 'branchplan.planned'
   | 'branchplan.prepared'
+  | 'chapter.sealed'
+  | 'chapter.next-day'
 
 export interface ExamEvent {
   seq: number
@@ -232,6 +254,8 @@ export type ExamCommand =
   | { kind: 'livelihood.prepared' }
   | { kind: 'branchplan.planned'; branch: BranchPlanBranch; plan: BranchPlanId }
   | { kind: 'branchplan.prepared' }
+  | { kind: 'chapter.sealed' }
+  | { kind: 'chapter.next-day' }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -250,6 +274,7 @@ export function createInitialExamState(): ExamState {
     letter: { status: 'none', topic: null, sentDay: null, receivedDay: null, readDay: null, replyChoice: null, replyDay: null, reply: null },
     livelihood: { status: 'none', plan: null, preparedDay: null, outcome: null },
     branchPlan: { status: 'none', branch: null, plan: null, preparedDay: null, outcome: null },
+    chapter: { status: 'open', sealedDay: null, nextDay: null },
     log: [],
     npcActions: 0,
     quietPeriods: 0,
@@ -268,6 +293,20 @@ function branchPlanOption(branch: ExamBranchId | null, plan: BranchPlanId | null
   if (branch === 'passed') return provisionalExamConfig.branches.passed.nextPlan.options[plan as keyof typeof provisionalExamConfig.branches.passed.nextPlan.options] ?? null
   if (branch === 'retry') return provisionalExamConfig.branches.retry.nextPlan.options[plan as keyof typeof provisionalExamConfig.branches.retry.nextPlan.options] ?? null
   return null
+}
+
+export function examChapterCheckpoints(state: ExamState): ExamChapterCheckpoint[] {
+  const planDone = state.branch === 'other' ? state.livelihood.status === 'prepared' : state.branchPlan.status === 'prepared'
+  return [
+    { id: 'followup', label: '分支后续行动', detail: state.followUpCompleted ? '已入卷' : '尚未完成', done: state.followUpCompleted },
+    { id: 'aftermath', label: '考后关系日', detail: `${Number(state.aftermathNpcActed) + Number(state.aftermathQuietPeriod)} / 2 已入卷`, done: state.aftermathNpcActed && state.aftermathQuietPeriod },
+    { id: 'letter', label: '书信往来', detail: state.letter.status === 'replied' ? '回信已寄出' : '尚未完成', done: state.letter.status === 'replied' },
+    { id: 'plan', label: state.branch === 'other' ? '生计准备' : '下一轮准备', detail: planDone ? '准备已入卷' : '尚未完成', done: planDone },
+  ]
+}
+
+function chapterReady(state: ExamState): boolean {
+  return examChapterCheckpoints(state).every(checkpoint => checkpoint.done)
 }
 
 function applyEvent(state: ExamState, event: ExamEvent): ExamState {
@@ -432,6 +471,20 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
         log: [...state.log, `${branch === 'passed' ? '候补' : '再试'}准备：${option.preparation}`, event.payload.outcome],
       }
     }
+    case 'chapter.sealed': {
+      if (state.stage !== 'settled' || !state.branch || !chapterReady(state)) throw new Error('exam-chapter-incomplete')
+      if (state.chapter.status !== 'open') throw new Error('exam-chapter-already-sealed')
+      const sealedDay = event.payload.sealedDay
+      if (typeof sealedDay !== 'number' || !Number.isSafeInteger(sealedDay) || sealedDay !== state.worldDay) throw new Error('exam-chapter-sealed-day-invalid')
+      return { ...state, chapter: { ...state.chapter, status: 'sealed', sealedDay }, log: [...state.log, `第一阶段已封卷：世界第${sealedDay}日，分支、关系、往来与下一轮准备均已入卷。`] }
+    }
+    case 'chapter.next-day': {
+      if (state.stage !== 'settled' || state.chapter.status !== 'sealed') throw new Error('exam-chapter-not-sealed')
+      if (state.chapter.nextDay !== null) throw new Error('exam-chapter-next-day-already-spent')
+      const nextDay = event.payload.nextDay
+      if (typeof nextDay !== 'number' || !Number.isSafeInteger(nextDay) || nextDay !== state.worldDay + 1) throw new Error('exam-chapter-next-day-invalid')
+      return { ...state, worldDay: nextDay, quietPeriods: state.quietPeriods + 1, chapter: { ...state.chapter, nextDay }, log: [...state.log, provisionalExamConfig.chapter.nextDayBody, `世界进入第${nextDay}日；第一阶段仍保持封卷。`] }
+    }
   }
 }
 
@@ -559,6 +612,19 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { branch, plan, preparedDay: state.worldDay + 1, outcome: option.outcome })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'chapter.sealed') {
+    if (state.stage !== 'settled' || !state.branch) return reject('branch-not-settled')
+    if (state.chapter.status !== 'open') return reject('chapter-already-sealed')
+    if (!chapterReady(state)) return reject('chapter-incomplete')
+    const next = append(events, command.kind, { sealedDay: state.worldDay })
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'chapter.next-day') {
+    if (state.chapter.status !== 'sealed') return reject('chapter-not-sealed')
+    if (state.chapter.nextDay !== null) return reject('chapter-next-day-already-spent')
+    const next = append(events, command.kind, { nextDay: state.worldDay + 1 })
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -608,6 +674,8 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
       const plan = branchPlanOption(branch, event.payload.plan as BranchPlanId)
       return plan ? `${branch === 'passed' ? '候补' : '再试'}准备 · ${plan.title}` : '分支准备'
     }
+    case 'chapter.sealed': return '第一阶段封卷'
+    case 'chapter.next-day': return '封卷后 · 进入下一日'
   }
 }
 
@@ -660,6 +728,8 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
       return plan ? `${branch === 'passed' ? '候补' : '再试'}计划已定：${plan.detail}` : '分支计划已写入事件流。'
     }
     case 'branchplan.prepared': return typeof event.payload.outcome === 'string' ? event.payload.outcome : '分支准备已入卷。'
+    case 'chapter.sealed': return typeof event.payload.sealedDay === 'number' ? `第一阶段在世界第${event.payload.sealedDay}日封卷；既有分支、关系、往来与计划保持不变。` : '第一阶段已封卷。'
+    case 'chapter.next-day': return provisionalExamConfig.chapter.nextDayBody
   }
 }
 
@@ -669,6 +739,7 @@ const eventKinds: readonly ExamEventKind[] = [
   'letter.sent', 'letter.received', 'letter.read', 'letter.replied',
   'livelihood.planned', 'livelihood.prepared',
   'branchplan.planned', 'branchplan.prepared',
+  'chapter.sealed', 'chapter.next-day',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {
@@ -702,6 +773,8 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
       if (item.kind === 'branchplan.prepared' && ((payload.branch !== 'passed' && payload.branch !== 'retry') || !branchPlanOption(payload.branch as ExamBranchId, payload.plan as BranchPlanId)
         || typeof payload.preparedDay !== 'number' || !Number.isSafeInteger(payload.preparedDay) || payload.preparedDay < 1
         || typeof payload.outcome !== 'string' || !payload.outcome.trim())) return null
+      if (item.kind === 'chapter.sealed' && (typeof payload.sealedDay !== 'number' || !Number.isSafeInteger(payload.sealedDay) || payload.sealedDay < 1)) return null
+      if (item.kind === 'chapter.next-day' && (typeof payload.nextDay !== 'number' || !Number.isSafeInteger(payload.nextDay) || payload.nextDay < 1)) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
     }
     projectExamPreview(events)

@@ -59,8 +59,8 @@ export function ExamRecap({ state, events, onClose }: { state: ExamState; events
       id: 'next',
       index: '04',
       title: '下一轮安排',
-      note: '候补、再试或生计计划只汇总已经定下并准备完成的方向。',
-      events: events.filter(event => event.kind.startsWith('livelihood.') || event.kind.startsWith('branchplan.')),
+      note: '候补、再试或生计计划只汇总已经定下并准备完成的方向；封卷与次日也留在这里。',
+      events: events.filter(event => event.kind.startsWith('livelihood.') || event.kind.startsWith('branchplan.') || event.kind.startsWith('chapter.')),
       empty: '尚未定下下一轮计划。',
     },
   ]
@@ -87,7 +87,7 @@ export function ExamRecap({ state, events, onClose }: { state: ExamState; events
 
       <div className="exam-recap-summary">
         <article><span>候榜这一日</span><b>{waiting?.title ?? '旧档未记录'}</b><p>{waiting?.outcome ?? '不补写缺失日程。'}</p></article>
-        <article><span>下一轮安排</span><b>{planTitle ?? planStatus}</b><p>{planOutcome ?? (planTitle ? '方向已定，准备尚未入卷。' : '尚未形成可回看的计划结果。')}</p></article>
+        <article><span>下一轮安排</span><b>{planTitle ?? planStatus}</b><p>{planOutcome ?? (planTitle ? '方向已定，准备尚未入卷。' : '尚未形成可回看的计划结果。')}{state.chapter.status === 'sealed' ? ` 第一阶段已在第 ${state.chapter.sealedDay} 日封卷${state.chapter.nextDay !== null ? `，并进入第 ${state.chapter.nextDay} 日。` : '，尚未进入次日。'}` : ''}</p></article>
         <article><span>事件留痕</span><b>{events.length} 条</b><p>本纸只汇总关键节点；完整记录仍在事件流回放中。</p></article>
       </div>
 
@@ -95,7 +95,7 @@ export function ExamRecap({ state, events, onClose }: { state: ExamState; events
         {groups.map(group => (
           <section key={group.id} className="exam-recap-chapter" aria-labelledby={`exam-recap-${group.id}`}>
             <header><span>{group.index}</span><div><h3 id={`exam-recap-${group.id}`}>{group.title}</h3><p>{group.note}</p></div></header>
-            {group.events.length ? <ol>{group.events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续行动</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>考后往来</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}</li>)}</ol> : <p className="exam-recap-empty"><BookOpen size={15} />{group.empty}</p>}
+            {group.events.length ? <ol>{group.events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续行动</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>考后往来</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}{event.kind.startsWith('chapter.') && <small>封卷</small>}</li>)}</ol> : <p className="exam-recap-empty"><BookOpen size={15} />{group.empty}</p>}
           </section>
         ))}
       </div>
