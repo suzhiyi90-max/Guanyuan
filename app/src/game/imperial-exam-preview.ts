@@ -233,6 +233,23 @@ export function examEventLabel(event: ExamEvent): string {
   }
 }
 
+export function examEventDetail(event: ExamEvent): string {
+  switch (event.kind) {
+    case 'preview.started': return '空白预览档开启，未预置任何关系。'
+    case 'life.prepared': return '笔墨、盘缠与报名资格各自留位。'
+    case 'registration.submitted': return '报名资格校验通过，尚未参加考试。'
+    case 'exam.sat': return '考试结束，进入 provisional 放榜分流。'
+    case 'npc.acted': return 'NPC 自主事件入卷，不直接形成关系。'
+    case 'quiet.period': return '平静时段，没有新关系或世界事件。'
+    case 'ai.toggled': return `AI 叙事已${event.payload.enabled ? '开启' : '关闭'}，不参与骨架判定。`
+    case 'branch.confirmed': {
+      const branch = provisionalExamConfig.branches[event.payload.branch as ExamBranchId]
+      return branch ? `${branch.result} 关系形成：${branch.relation.kind} · ${branch.relation.label}。` : '分支事件缺少有效配置。'
+    }
+    case 'followup.completed': return '分支后续行动完成，后果已写入事件流。'
+  }
+}
+
 const eventKinds: readonly ExamEventKind[] = [
   'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat',
   'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Network, RotateCcw, ScrollText, Sparkles, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
@@ -6,6 +6,7 @@ import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
 import {
   dispatchExamCommand,
+  examEventDetail,
   examEventLabel,
   parseExamEvents,
   projectExamPreview,
@@ -49,7 +50,13 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [portableOpen, setPortableOpen] = useState(false)
   const [importPreview, setImportPreview] = useState<Extract<ExamPreviewValidation, { status: 'valid' }> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [relationArchiveOpen, setRelationArchiveOpen] = useState(false)
+  const [archiveTab, setArchiveTab] = useState<'relation' | 'life'>('relation')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const relationCardRef = useRef<HTMLButtonElement>(null)
+  const relationReturnFocusRef = useRef(false)
+  const archiveHeadingRef = useRef<HTMLHeadingElement>(null)
+  const archiveFocusPendingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
 
   const run = (command: ExamCommand) => {
@@ -123,10 +130,48 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     }
   }
 
+  const openRelationArchive = () => {
+    setArchiveTab('relation')
+    archiveFocusPendingRef.current = true
+    setRelationArchiveOpen(true)
+  }
+
+  const registerArchiveHeading = (node: HTMLHeadingElement | null) => {
+    archiveHeadingRef.current = node
+    if (node && archiveFocusPendingRef.current) {
+      archiveFocusPendingRef.current = false
+      requestAnimationFrame(() => {
+        node.focus({ preventScroll: true })
+        node.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
+      })
+    }
+  }
+
+  const closeRelationArchive = () => {
+    relationReturnFocusRef.current = true
+    setRelationArchiveOpen(false)
+  }
+
+  const openFullReplay = () => {
+    setRelationArchiveOpen(false)
+    setReplayOpen(true)
+    requestAnimationFrame(() => document.getElementById('exam-replay-list')?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }))
+  }
+
+  const handleArchiveKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'relation' : event.key === 'End' ? 'life' : archiveTab === 'relation' ? 'life' : 'relation'
+    setArchiveTab(next)
+    requestAnimationFrame(() => document.getElementById(`exam-archive-tab-${next}`)?.focus())
+  }
+
   const copy = stageCopy[state.stage]
   const activeStep = stepIndexByStage[state.stage]
   const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
   const followUpConfig = state.branch ? provisionalExamConfig.branches[state.branch].followUp : null
+  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed')
+  const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
   return (
     <motion.section className="overlay-backdrop exam-preview-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
@@ -210,21 +255,48 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                 )}
 
                 {state.stage === 'settled' && state.branch && (
-                  <div className="exam-settled">
-                    <section className="exam-result-card"><span>放榜结果</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p><small>{provisionalExamConfig.branches[state.branch].next}</small></section>
-                    <section className="exam-relation-card"><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，可在下方事件流回放中找到。</p></section>
-                    {followUpConfig && (
-                      <section className={`exam-followup-card ${state.followUpCompleted ? 'is-complete' : ''}`} aria-label="分支后续行动">
-                        <header><span>{state.followUpCompleted ? '后续行动 · 已入卷' : '下一步 · 有后果的一步'}</span>{state.followUpCompleted ? <Check size={17} /> : <ArrowRight size={17} />}</header>
-                        <h4>{followUpConfig.action}</h4>
-                        <p>{state.followUpCompleted ? followUpConfig.outcome : followUpConfig.detail}</p>
-                        {state.followUpCompleted
-                          ? <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回看后续事件<ArrowRight size={12} /></button>
-                          : <button type="button" className="primary-button" onClick={() => run({ kind: 'followup.completed' })}>完成这一步<ArrowRight size={16} /></button>}
-                      </section>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {relationArchiveOpen ? (
+                      <motion.section key="relation-archive" className="exam-relation-archive" role="region" aria-labelledby="relation-archive-title" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeRelationArchive() } }} initial={{ opacity: 0, x: reduceMotion ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -10 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
+                        <header className="exam-archive-head">
+                          <button type="button" className="text-link" onClick={closeRelationArchive}>返回结算页</button>
+                          <span className="eyebrow">provisional 关系档案 / 只读回放</span>
+                          <h4 ref={registerArchiveHeading} id="relation-archive-title" tabIndex={-1}>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4>
+                          <p>未命名关系，只由分支事件生成。这里回看它如何形成、后来发生过什么，不补写人物身份或史实。</p>
+                        </header>
+                        <div className="exam-archive-summary">
+                          <article><span>来源分支</span><b>{provisionalExamConfig.branches[state.branch].title}</b></article>
+                          <article><span>关系类型</span><b>{state.relations[0]?.kind}</b></article>
+                          <article><span>后续行动</span><b>{state.followUpCompleted ? '已入卷' : '尚未完成'}</b></article>
+                          <article><span>可回看事件</span><b>{relationEvents.length} 条</b></article>
+                        </div>
+                        <div className="exam-archive-tabs" role="tablist" aria-label="关系档案视图" onKeyDown={handleArchiveKeys}>
+                          <button id="exam-archive-tab-relation" type="button" role="tab" aria-selected={archiveTab === 'relation'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'relation' ? 0 : -1} onClick={() => setArchiveTab('relation')}>关系时间线</button>
+                          <button id="exam-archive-tab-life" type="button" role="tab" aria-selected={archiveTab === 'life'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'life' ? 0 : -1} onClick={() => setArchiveTab('life')}>完整履历</button>
+                        </div>
+                        <ol id="exam-archive-panel" role="tabpanel" aria-labelledby={`exam-archive-tab-${archiveTab}`} className="exam-archive-timeline">
+                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event)}</b><p>{examEventDetail(event)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}</li>)}
+                        </ol>
+                        <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
+                      </motion.section>
+                    ) : (
+                      <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } }}>
+                        <section className="exam-result-card"><span>放榜结果</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p><small>{provisionalExamConfig.branches[state.branch].next}</small></section>
+                        <button ref={relationCardRef} type="button" autoFocus={relationReturnFocusRef.current} className="exam-relation-card" onClick={openRelationArchive}><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，打开档案可回看形成与后续往来。</p><em>打开关系档案<ArrowRight size={12} /></em></button>
+                        {followUpConfig && (
+                          <section className={`exam-followup-card ${state.followUpCompleted ? 'is-complete' : ''}`} aria-label="分支后续行动">
+                            <header><span>{state.followUpCompleted ? '后续行动 · 已入卷' : '下一步 · 有后果的一步'}</span>{state.followUpCompleted ? <Check size={17} /> : <ArrowRight size={17} />}</header>
+                            <h4>{followUpConfig.action}</h4>
+                            <p>{state.followUpCompleted ? followUpConfig.outcome : followUpConfig.detail}</p>
+                            {state.followUpCompleted
+                              ? <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回看后续事件<ArrowRight size={12} /></button>
+                              : <button type="button" className="primary-button" onClick={() => run({ kind: 'followup.completed' })}>完成这一步<ArrowRight size={16} /></button>}
+                          </section>
+                        )}
+                        <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
+                      </motion.div>
                     )}
-                    <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
-                  </div>
+                  </AnimatePresence>
                 )}
               </motion.section>
             </AnimatePresence>

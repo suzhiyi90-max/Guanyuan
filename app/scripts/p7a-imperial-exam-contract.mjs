@@ -84,6 +84,19 @@ try {
   assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'relation did not restore after reload')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up did not restore after reload')
 
+  await page.locator('.exam-relation-card').click()
+  await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
+  await page.waitForFunction(() => document.activeElement?.id === 'relation-archive-title')
+  assert((await page.locator('#relation-archive-title').innerText()).includes('同路 · 同年'), 'relation archive title missing')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('确认分支 · 落第再试'), 'relation timeline missing branch event')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('完成分支后续行动'), 'relation timeline missing follow-up event')
+  await page.getByRole('tab', { name: '完整履历' }).click()
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('开启空白预览档'), 'full biography timeline missing origin')
+  await page.keyboard.press('Escape')
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  const focusAfterArchiveClose = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 240) ?? 'none')
+  assert(await page.locator('.exam-relation-card').evaluate(node => node === document.activeElement), `archive close did not return focus to relation card: ${focusAfterArchiveClose}`)
+
   await page.getByRole('button', { name: '便携存读档' }).click()
   await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
   const downloadPromise = page.waitForEvent('download')
@@ -114,13 +127,14 @@ try {
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'import did not restore follow-up')
 
-  await page.getByRole('button', { name: '便携存读档' }).click()
+  await page.locator('.exam-relation-card').click()
+  await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
-    await page.locator('#exam-portable-paper').scrollIntoViewIfNeeded()
+    await page.locator('.exam-relation-archive').scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     assert(!overflow, `horizontal overflow at ${width}px`)
-    await page.screenshot({ path: `${out}/p7a-portable-${width}.png`, fullPage: true })
+    await page.screenshot({ path: `${out}/p7a-relation-archive-${width}.png`, fullPage: true })
   }
 
   console.log('P7a imperial exam preview contract PASS')

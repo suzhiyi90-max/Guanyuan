@@ -600,6 +600,31 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-result-card > span, .exam-relation-card > span { color: var(--cinnabar-dark); font: 8px var(--serif); letter-spacing: .1em; }
 .exam-result-card h4, .exam-relation-card h4 { margin-top: 7px; font: 600 19px var(--serif); color: var(--ink-0); }
 .exam-result-card p, .exam-relation-card p { margin-top: 8px; color: var(--ink-2); font: 9px/1.85 var(--serif); }
+.exam-relation-card { color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+.exam-relation-card em { display: inline-flex; align-items: center; gap: 5px; margin-top: 11px; color: var(--cinnabar-dark); font: normal 8px var(--serif); }
+.exam-relation-card:hover { border-color: #a33a2b77; background: #fffaf0; box-shadow: 0 8px 20px #56482e10; transform: translateY(-1px); }
+.exam-relation-card:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.exam-relation-archive { margin-top: 20px; padding: 18px; border: 1px solid #cbb99c; background: #faf4e6; }
+.exam-archive-head { position: relative; padding-bottom: 13px; border-bottom: 1px dashed #cbb99c; }
+.exam-archive-head > .text-link { position: absolute; right: 0; top: 0; }
+.exam-archive-head h4 { margin-top: 8px; font: 600 23px var(--serif); color: var(--ink-0); outline: none; }
+.exam-archive-head p { max-width: 760px; margin-top: 7px; color: var(--ink-2); font: 9px/1.85 var(--serif); }
+.exam-archive-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 13px; }
+.exam-archive-summary > article { padding: 10px; border: 1px solid #d1c2a9; background: #fbf6eb; }
+.exam-archive-summary span, .exam-archive-summary b { display: block; }
+.exam-archive-summary span { color: var(--ink-3); font: 7.5px var(--serif); }
+.exam-archive-summary b { margin-top: 5px; color: var(--ink-1); font: 600 10px var(--serif); }
+.exam-archive-tabs { display: flex; gap: 4px; margin-top: 15px; border-bottom: 1px solid #d8cab3; }
+.exam-archive-tabs > button { min-height: 36px; padding: 0 13px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-3); font: 9px var(--serif); cursor: pointer; }
+.exam-archive-tabs > button[aria-selected='true'] { color: var(--cinnabar-dark); border-bottom-color: var(--cinnabar); }
+.exam-archive-tabs > button:focus-visible { outline: 1px solid var(--cinnabar); outline-offset: -2px; }
+.exam-archive-timeline { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 5px; }
+.exam-archive-timeline > li { display: grid; grid-template-columns: 25px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 11px; border-left: 2px solid #778a7b77; background: #778a7b06; }
+.exam-archive-timeline > li > span { color: #9b8b72; font: 7px var(--sans); padding-top: 2px; }
+.exam-archive-timeline b { color: var(--ink-1); font: 600 9px var(--serif); }
+.exam-archive-timeline p { margin-top: 4px; color: var(--ink-2); font: 8px/1.75 var(--serif); }
+.exam-archive-timeline small { color: var(--cinnabar-dark); font: 7px var(--serif); white-space: nowrap; }
+.exam-archive-actions { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbb99c; }
 .exam-result-card small { display: block; margin-top: 9px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .exam-followup-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 18px; padding: 15px 16px; border: 1px solid #a33a2b55; border-left: 3px solid #a33a2b88; background: #a33a2b07; }
 .exam-followup-card > header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; color: var(--cinnabar-dark); font: 8px var(--serif); letter-spacing: .08em; }
@@ -663,6 +688,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-preview-toolbar { gap: 7px 10px; }
   .exam-fact-strip { grid-template-columns: minmax(0, 1fr); }
   .exam-portable-grid { grid-template-columns: minmax(0, 1fr); }
+  .exam-relation-archive { padding: 14px; }
+  .exam-archive-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exam-archive-timeline > li { grid-template-columns: 25px minmax(0, 1fr); }
+  .exam-archive-timeline small { grid-column: 2; }
   .exam-settled { grid-template-columns: minmax(0, 1fr); }
   .exam-followup-card { grid-template-columns: minmax(0, 1fr); }
   .exam-followup-card > button { grid-column: 1; grid-row: auto; width: 100%; }
