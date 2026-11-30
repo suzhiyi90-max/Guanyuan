@@ -923,6 +923,11 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-replay-detail > header b { color: var(--cinnabar-dark); font: 600 8px var(--serif); white-space: nowrap; }
 .exam-replay-detail h4 { margin-top: 12px; color: var(--ink-0); font: 600 17px/1.5 var(--serif); }
 .exam-replay-detail > p:not(.exam-replay-empty) { margin-top: 9px; color: var(--ink-1); font: 600 10px/1.95 var(--serif); }
+.exam-replay-detail-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 13px; padding-top: 10px; border-top: 1px dashed #cbb99c; }
+.exam-replay-detail-nav > button { min-height: 34px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--indigo); font: 8px var(--serif); cursor: pointer; }
+.exam-replay-detail-nav > button:disabled { cursor: default; opacity: .42; }
+.exam-replay-detail-nav > button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.exam-replay-detail-nav > span { color: var(--ink-3); font: 7.5px var(--sans); text-align: center; }
 .exam-replay-detail > footer { display: flex; align-items: center; gap: 6px; margin-top: 13px; padding-top: 10px; border-top: 1px dashed #cbb99c; color: var(--ink-3); font: 7.5px/1.6 var(--serif); }
 .exam-replay .exam-replay-empty { border-left-color: #c8b89d; background: transparent; color: var(--ink-3); }
 .exam-recap-event-link, .exam-archive-event-link { justify-self: end; white-space: nowrap; font-size: 7.5px; }

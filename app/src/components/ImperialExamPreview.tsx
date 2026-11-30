@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, PenLine, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
+import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, PenLine, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
@@ -129,6 +129,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const eventFrames = useMemo(() => examEventFrames(events), [events])
   const filteredEventFrames = useMemo(() => eventFrames.filter(frame => replayFilter === 'all' || replayGroupOf(frame.event) === replayFilter), [eventFrames, replayFilter])
   const selectedEventFrame = eventFrames.find(frame => frame.event.seq === selectedEventSeq) ?? null
+  const selectedFilteredIndex = filteredEventFrames.findIndex(frame => frame.event.seq === selectedEventSeq)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const relationCardRef = useRef<HTMLButtonElement>(null)
   const recapButtonRef = useRef<HTMLButtonElement>(null)
@@ -404,6 +405,25 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
       if (predicate(events[index])) { openReplayEvent(events[index].seq); return }
     }
     openFullReplay()
+  }
+
+  const moveReplaySelection = (index: number, focus = true) => {
+    const frame = filteredEventFrames[Math.max(0, Math.min(filteredEventFrames.length - 1, index))]
+    if (!frame) return
+    setSelectedEventSeq(frame.event.seq)
+    if (focus) requestAnimationFrame(() => document.getElementById(`exam-event-${frame.event.seq}`)?.focus({ preventScroll: true }))
+  }
+
+  const handleReplayKeys = (event: KeyboardEvent<HTMLOListElement>) => {
+    if (!(event.target instanceof HTMLButtonElement)) return
+    const current = filteredEventFrames.findIndex(frame => frame.event.seq === selectedEventSeq)
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)) event.preventDefault()
+    if (event.key === 'ArrowDown') moveReplaySelection(current < 0 ? 0 : current + 1)
+    else if (event.key === 'ArrowUp') moveReplaySelection(current < 0 ? 0 : current - 1)
+    else if (event.key === 'Home') moveReplaySelection(0)
+    else if (event.key === 'End') moveReplaySelection(filteredEventFrames.length - 1)
+    else if (event.key === 'PageDown') moveReplaySelection(current + 5)
+    else if (event.key === 'PageUp') moveReplaySelection(current - 5)
   }
 
   const handleArchiveKeys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -836,19 +856,24 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                   </div>
                   {filteredEventFrames.length ? (
                     <div className="exam-replay-grid">
-                      <ol id="exam-replay-list">
-                        {filteredEventFrames.map(frame => {
+                      <ol id="exam-replay-list" aria-label="事件列表，使用上下方向键巡览" onKeyDown={handleReplayKeys}>
+                        {filteredEventFrames.map((frame, index) => {
                           const group = replayGroupOf(frame.event)
                           const selected = frame.event.seq === selectedEventSeq
-                          return <li key={frame.event.seq}><button id={`exam-event-${frame.event.seq}`} type="button" data-event-seq={frame.event.seq} className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => setSelectedEventSeq(frame.event.seq)}><span>{String(frame.event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(frame.event, frame.state)}</b><small>世界第 {frame.day} 日 · {replayGroupLabels[group]}</small></div><ArrowRight size={13} /></button></li>
+                          return <li key={frame.event.seq} aria-posinset={index + 1} aria-setsize={filteredEventFrames.length}><button id={`exam-event-${frame.event.seq}`} type="button" data-event-seq={frame.event.seq} className={selected ? 'selected' : ''} aria-pressed={selected} aria-controls="exam-replay-detail" tabIndex={selected ? 0 : -1} onClick={() => setSelectedEventSeq(frame.event.seq)}><span>{String(frame.event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(frame.event, frame.state)}</b><small>世界第 {frame.day} 日 · {replayGroupLabels[group]}</small></div><ArrowRight size={13} /></button></li>
                         })}
                       </ol>
-                      <aside className="exam-replay-detail" aria-live="polite" aria-label="所选事件只读详情">
+                      <aside id="exam-replay-detail" className="exam-replay-detail" aria-live="polite" aria-label="所选事件只读详情">
                         {selectedEventFrame ? (
                           <>
                             <header><span>事件 {String(selectedEventFrame.event.seq).padStart(2, '0')} · 世界第 {selectedEventFrame.day} 日</span><b>{replayGroupLabels[replayGroupOf(selectedEventFrame.event)]}</b></header>
                             <h4>{examEventLabel(selectedEventFrame.event, selectedEventFrame.state)}</h4>
                             <p>{examEventDetail(selectedEventFrame.event, selectedEventFrame.state)}</p>
+                            <nav className="exam-replay-detail-nav" aria-label="事件巡览">
+                              <button type="button" disabled={selectedFilteredIndex <= 0} onClick={() => moveReplaySelection(selectedFilteredIndex - 1, false)}><ChevronLeft size={13} />上一条</button>
+                              <span>{selectedFilteredIndex + 1} / {filteredEventFrames.length}</span>
+                              <button type="button" disabled={selectedFilteredIndex < 0 || selectedFilteredIndex >= filteredEventFrames.length - 1} onClick={() => moveReplaySelection(selectedFilteredIndex + 1, false)}>下一条<ChevronRight size={13} /></button>
+                            </nav>
                             <footer><ScrollText size={13} />只读回放 · 按事件发生当时的认知投影</footer>
                           </>
                         ) : <p className="exam-replay-empty">选择一条事件，查看当时可知的详情。</p>}
