@@ -3,6 +3,10 @@ export const provisionalExamConfig = {
   notice: '县名、科次、资格与分支文案均为单一预览配置，不是史实结论，也不写正式 genesis。',
   place: '留白县名',
   examName: '未定科次',
+  previewPacing: {
+    waitDaysBeforeResults: 1,
+    notice: '候榜一日仅为预览节奏，不是史实考期或放榜时限。',
+  },
   steps: [
     '空白关系',
     '生活准备',
@@ -51,6 +55,8 @@ export interface ExamRelation {
 
 export interface ExamState {
   stage: ExamStage
+  worldDay: number
+  resultReleaseDay: number
   branch: ExamBranchId | null
   relations: ExamRelation[]
   log: string[]
@@ -82,6 +88,7 @@ export type ExamCommand =
   | { kind: 'life.prepared' }
   | { kind: 'registration.submitted' }
   | { kind: 'exam.sat' }
+  | { kind: 'results.checked' }
   | { kind: 'npc.acted' }
   | { kind: 'quiet.period' }
   | { kind: 'ai.toggled'; enabled: boolean }
@@ -97,6 +104,8 @@ export interface ExamDispatchResult {
 export function createInitialExamState(): ExamState {
   return {
     stage: 'idle',
+    worldDay: 1,
+    resultReleaseDay: 1,
     branch: null,
     relations: [],
     log: [],
@@ -127,20 +136,25 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
     case 'registration.submitted':
       if (state.stage !== 'prepared') throw new Error('exam-registration-preparation-required')
       return { ...state, stage: 'registered', log: [...state.log, '报名资格校验通过（provisional），尚未参加考试。'] }
-    case 'exam.sat':
+    case 'exam.sat': {
       if (state.stage !== 'registered') throw new Error('exam-sit-registration-required')
-      return { ...state, stage: 'examined', log: [...state.log, '考试已结束，进入 provisional 放榜分流。'] }
+      const legacyReleaseDay = event.payload.resultReleaseDay === undefined
+      const resultReleaseDay = legacyReleaseDay ? state.worldDay : event.payload.resultReleaseDay
+      if (typeof resultReleaseDay !== 'number' || !Number.isSafeInteger(resultReleaseDay) || resultReleaseDay < state.worldDay) throw new Error('exam-result-release-day-invalid')
+      return { ...state, stage: 'examined', resultReleaseDay, log: [...state.log, `考试已结束；世界第${state.worldDay}日，正式放榜日在第${resultReleaseDay}日。`] }
+    }
     case 'npc.acted':
       if (state.stage === 'idle' || state.stage === 'settled') throw new Error('exam-npc-action-stage-invalid')
       return { ...state, npcActions: state.npcActions + 1, log: [...state.log, 'NPC 自主：同路考生分享了一条备考信息，不改已入卷事实。'] }
     case 'quiet.period':
       if (state.stage === 'idle' || state.stage === 'settled') throw new Error('exam-quiet-period-stage-invalid')
-      return { ...state, quietPeriods: state.quietPeriods + 1, log: [...state.log, '平静时段：没有新关系，也没有世界事件，只把时间向前挪了一步。'] }
+      return { ...state, worldDay: state.worldDay + 1, quietPeriods: state.quietPeriods + 1, log: [...state.log, `平静时段：世界推进到第${state.worldDay + 1}日，没有新关系，也没有提前泄露放榜结果。`] }
     case 'ai.toggled':
       if (typeof event.payload.enabled !== 'boolean') throw new Error('exam-ai-toggle-invalid')
       return { ...state, aiEnabled: event.payload.enabled, log: [...state.log, `AI 叙事已${event.payload.enabled ? '开启' : '关闭'}；骨架通关不依赖 AI。`] }
     case 'branch.confirmed': {
       if (state.stage !== 'examined') throw new Error('exam-branch-stage-invalid')
+      if (state.worldDay < state.resultReleaseDay) throw new Error('exam-results-not-released')
       if (event.payload.confirmed !== true) throw new Error('exam-branch-confirmation-required')
       const branch = event.payload.branch as ExamBranchId
       const config = provisionalExamConfig.branches[branch]
@@ -187,8 +201,13 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
   }
   if (command.kind === 'exam.sat') {
     if (state.stage !== 'registered') return reject('registration-required')
-    const next = append(events, command.kind)
+    const next = append(events, command.kind, { resultReleaseDay: state.worldDay + provisionalExamConfig.previewPacing.waitDaysBeforeResults })
     return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'results.checked') {
+    if (state.stage !== 'examined') return reject('exam-not-finished')
+    if (state.worldDay < state.resultReleaseDay) return reject('results-not-released')
+    return { events, state }
   }
   if (command.kind === 'npc.acted' || command.kind === 'quiet.period') {
     if (state.stage === 'settled') return reject('preview-settled')
@@ -202,6 +221,7 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
   }
   if (command.kind === 'branch.confirmed') {
     if (state.stage !== 'examined') return reject('exam-not-finished')
+    if (state.worldDay < state.resultReleaseDay) return reject('results-not-released')
     if (!provisionalExamConfig.branches[command.branch]) return reject('branch-invalid')
     if (command.confirmed !== true) return reject('branch-confirmation-required')
     const next = append(events, command.kind, { branch: command.branch, confirmed: true })
@@ -221,9 +241,9 @@ export function examEventLabel(event: ExamEvent): string {
     case 'preview.started': return '开启空白预览档'
     case 'life.prepared': return '生活准备入卷'
     case 'registration.submitted': return '报名资格通过'
-    case 'exam.sat': return '参加考试'
+    case 'exam.sat': return '参加考试 · 进入候榜'
     case 'npc.acted': return 'NPC 自主一步'
-    case 'quiet.period': return '留一日平静'
+    case 'quiet.period': return '世界推进一日'
     case 'ai.toggled': return `AI 叙事${event.payload.enabled ? '开启' : '关闭'}`
     case 'branch.confirmed': {
       const branch = provisionalExamConfig.branches[event.payload.branch as ExamBranchId]
@@ -238,9 +258,12 @@ export function examEventDetail(event: ExamEvent): string {
     case 'preview.started': return '空白预览档开启，未预置任何关系。'
     case 'life.prepared': return '笔墨、盘缠与报名资格各自留位。'
     case 'registration.submitted': return '报名资格校验通过，尚未参加考试。'
-    case 'exam.sat': return '考试结束，进入 provisional 放榜分流。'
-    case 'npc.acted': return 'NPC 自主事件入卷，不直接形成关系。'
-    case 'quiet.period': return '平静时段，没有新关系或世界事件。'
+    case 'exam.sat': {
+      const releaseDay = event.payload.resultReleaseDay
+      return typeof releaseDay === 'number' ? `考试结束，正式放榜日在世界第${releaseDay}日；候榜期间不预写结果。` : '考试结束，进入 provisional 放榜分流。'
+    }
+    case 'npc.acted': return 'NPC 自主事件入卷，不直接形成关系，也不提前泄露放榜结果。'
+    case 'quiet.period': return '世界日推进一日，没有新关系或额外世界事件。'
     case 'ai.toggled': return `AI 叙事已${event.payload.enabled ? '开启' : '关闭'}，不参与骨架判定。`
     case 'branch.confirmed': {
       const branch = provisionalExamConfig.branches[event.payload.branch as ExamBranchId]
@@ -267,6 +290,8 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
         || !item.payload || typeof item.payload !== 'object' || Array.isArray(item.payload)) return null
       const payload = item.payload as Record<string, unknown>
       if (item.kind === 'ai.toggled' && typeof payload.enabled !== 'boolean') return null
+      if (item.kind === 'exam.sat' && payload.resultReleaseDay !== undefined
+        && (typeof payload.resultReleaseDay !== 'number' || !Number.isSafeInteger(payload.resultReleaseDay) || payload.resultReleaseDay < 1)) return null
       if (item.kind === 'branch.confirmed' && (payload.confirmed !== true || !provisionalExamConfig.branches[payload.branch as ExamBranchId])) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
     }
