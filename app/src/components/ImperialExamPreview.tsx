@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Network, RotateCcw, ScrollText, Sparkles, Upload, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, MessagesSquare, Network, RotateCcw, ScrollText, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
@@ -66,7 +66,10 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
       return false
     }
     setEvents([...result.events])
-    setFeedback({ kind: 'accepted', text: '命令已接受，事件流已追加并完成回放。' })
+    const latestEvent = result.events.at(-1)
+    setFeedback({ kind: 'accepted', text: result.events.length === events.length
+      ? '查阅完成；没有新事实写入。'
+      : latestEvent ? examEventDetail(latestEvent, result.state) : '命令已接受，事件流已追加并完成回放。' })
     if (result.events !== events) {
       try {
         localStorage.setItem(STORAGE_KEY, serializeExamEvents(result.events))
@@ -172,9 +175,12 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const activeStep = stepIndexByStage[state.stage]
   const branchConfig = selectedBranch ? provisionalExamConfig.branches[selectedBranch] : null
   const followUpConfig = state.branch ? provisionalExamConfig.branches[state.branch].followUp : null
+  const aftermathConfig = state.branch ? provisionalExamConfig.branches[state.branch].aftermath : null
+  const aftermathDone = Number(state.aftermathNpcActed) + Number(state.aftermathQuietPeriod)
+  const aftermathComplete = aftermathDone === 2
   const resultsReleased = state.worldDay >= state.resultReleaseDay
   const daysToResults = Math.max(0, state.resultReleaseDay - state.worldDay)
-  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed')
+  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath')
   const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
   return (
@@ -282,14 +288,14 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                           <article><span>来源分支</span><b>{provisionalExamConfig.branches[state.branch].title}</b></article>
                           <article><span>关系类型</span><b>{state.relations[0]?.kind}</b></article>
                           <article><span>后续行动</span><b>{state.followUpCompleted ? '已入卷' : '尚未完成'}</b></article>
-                          <article><span>可回看事件</span><b>{relationEvents.length} 条</b></article>
+                          <article><span>考后关系日</span><b>{aftermathDone} / 2 已入卷</b></article>
                         </div>
                         <div className="exam-archive-tabs" role="tablist" aria-label="关系档案视图" onKeyDown={handleArchiveKeys}>
                           <button id="exam-archive-tab-relation" type="button" role="tab" aria-selected={archiveTab === 'relation'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'relation' ? 0 : -1} onClick={() => setArchiveTab('relation')}>关系时间线</button>
                           <button id="exam-archive-tab-life" type="button" role="tab" aria-selected={archiveTab === 'life'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'life' ? 0 : -1} onClick={() => setArchiveTab('life')}>完整履历</button>
                         </div>
                         <ol id="exam-archive-panel" role="tabpanel" aria-labelledby={`exam-archive-tab-${archiveTab}`} className="exam-archive-timeline">
-                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event)}</b><p>{examEventDetail(event)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}</li>)}
+                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}</li>)}
                         </ol>
                         <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
                       </motion.section>
@@ -307,6 +313,34 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                               : <button type="button" className="primary-button" onClick={() => run({ kind: 'followup.completed' })}>完成这一步<ArrowRight size={16} /></button>}
                           </section>
                         )}
+                        {state.followUpCompleted && aftermathConfig && (
+                          <section className={`exam-aftermath ${aftermathComplete ? 'is-complete' : ''}`} aria-label="考后关系后续日">
+                            <header><span>考后关系后续日 / 只写已经形成的关系</span><b>{aftermathDone} / 2 已入卷</b></header>
+                            <div className="exam-aftermath-lead">
+                              <div><span className="eyebrow">世界第 {state.worldDay} 日 · {state.relations[0]?.kind} / {state.relations[0]?.label}</span><h4>{aftermathComplete ? '这一日的往来，已经留下。' : '路已定下，关系还会回话。'}</h4><p>{aftermathComplete ? '两条后果都进入了关系档案。后续人生仍待正式规则，这里不预写官职、收入或下一次考试。' : '先听关系方回话，还是留一日平静，由你决定。两条各发生一次，都会写入同一条事件流。'}</p></div>
+                              <button type="button" className="text-link" onClick={openRelationArchive}>回看关系时间线<ArrowRight size={12} /></button>
+                            </div>
+                            <div className="exam-aftermath-actions">
+                              <article className={state.aftermathNpcActed ? 'is-complete' : ''}>
+                                <header><MessagesSquare size={16} /><span>关系方自主</span>{state.aftermathNpcActed ? <Check size={15} /> : <b>01</b>}</header>
+                                <h5>{aftermathConfig.npc.title}</h5>
+                                <p>{state.aftermathNpcActed ? aftermathConfig.npc.outcome : aftermathConfig.npc.detail}</p>
+                                {state.aftermathNpcActed
+                                  ? <small><Check size={12} />已入卷 · 不新增关系</small>
+                                  : <button type="button" className="outline-button" onClick={() => run({ kind: 'npc.acted' })}>让{state.relations[0]?.label}回话<ArrowRight size={14} /></button>}
+                              </article>
+                              <article className={state.aftermathQuietPeriod ? 'is-complete' : ''}>
+                                <header><Sunrise size={16} /><span>世界继续</span>{state.aftermathQuietPeriod ? <Check size={15} /> : <b>02</b>}</header>
+                                <h5>{aftermathConfig.quiet.title}</h5>
+                                <p>{state.aftermathQuietPeriod ? aftermathConfig.quiet.outcome : aftermathConfig.quiet.detail}</p>
+                                {state.aftermathQuietPeriod
+                                  ? <small><Check size={12} />已入卷 · 世界推进一日</small>
+                                  : <button type="button" className="outline-button" onClick={() => run({ kind: 'quiet.period' })}>留一日平静<ArrowRight size={14} /></button>}
+                              </article>
+                            </div>
+                            <footer><span>{aftermathComplete ? '本页可回看、可带走；正式后续仍受 P1 与 P7b 闸门约束。' : '重复提交会由命令层拒绝，已入卷事件不会被覆盖。'}</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放这两步<ArrowRight size={12} /></button></footer>
+                          </section>
+                        )}
                         <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
                       </motion.div>
                     )}
@@ -317,7 +351,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
 
             <AnimatePresence initial={false}>
@@ -329,7 +363,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       <article className="exam-portable-export">
                         <Download size={20} />
                         <h4>导出预览档</h4>
-                        <p>输出完整事件流、阶段、关系与后续行动结果，附 SHA-256 校验和。</p>
+                        <p>输出完整事件流、阶段、关系、后续行动与考后关系日，附 SHA-256 校验和。</p>
                         <button type="button" className="primary-button" disabled={!events.length} onClick={() => void exportPreview()}>导出 JSON</button>
                       </article>
                       <article className="exam-portable-import">

@@ -75,6 +75,15 @@ try {
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up outcome missing')
   assert((await page.locator('.exam-replay').innerText()).includes('完成分支后续行动'), 'replay missing follow-up event')
 
+  await page.locator('.exam-aftermath').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-aftermath').innerText()).includes('0 / 2 已入卷'), 'aftermath did not open after follow-up')
+  await page.locator('.exam-aftermath').getByRole('button', { name: '让同年回话' }).click()
+  await page.locator('.exam-aftermath-actions article.is-complete').waitFor({ state: 'visible' })
+  await page.locator('.exam-feedback').filter({ hasText: '同年循着旧卷来回话' }).waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-feedback').innerText()).includes('同年循着旧卷来回话'), 'relationship response outcome missing')
+  assert((await page.locator('.exam-world-state').filter({ hasText: 'NPC 自主' }).innerText()).includes('NPC 自主 3'), 'relationship response did not append NPC autonomy')
+  assert((await page.locator('.exam-aftermath').innerText()).includes('1 / 2 已入卷'), 'aftermath progress did not update')
+
   const domain = await page.evaluate(async () => {
     const {
       dispatchExamCommand,
@@ -93,9 +102,14 @@ try {
       const waited = dispatchExamCommand(events, { kind: 'quiet.period' })
       const checked = dispatchExamCommand(waited.events, { kind: 'results.checked' })
       const settled = dispatchExamCommand(checked.events, { kind: 'branch.confirmed', branch, confirmed: true })
+      const beforeFollowUp = dispatchExamCommand(settled.events, { kind: 'npc.acted' })
       const followed = dispatchExamCommand(settled.events, { kind: 'followup.completed' })
       const repeated = dispatchExamCommand(followed.events, { kind: 'followup.completed' })
-      return { branch, stage: followed.state.stage, worldDay: followed.state.worldDay, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: followed.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, early: early.rejected, earlyBranch: earlyBranch.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events }
+      const responded = dispatchExamCommand(followed.events, { kind: 'npc.acted' })
+      const rested = dispatchExamCommand(responded.events, { kind: 'quiet.period' })
+      const repeatedResponse = dispatchExamCommand(responded.events, { kind: 'npc.acted' })
+      const repeatedRest = dispatchExamCommand(rested.events, { kind: 'quiet.period' })
+      return { branch, stage: followed.state.stage, worldDay: rested.state.worldDay, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: rested.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, beforeFollowUp: beforeFollowUp.rejected, aftermathNpc: responded.state.aftermathNpcActed, aftermathQuiet: rested.state.aftermathQuietPeriod, repeatedResponse: repeatedResponse.rejected, repeatedRest: repeatedRest.rejected, responseEvents: responded.events.length, restEvents: rested.events.length, early: early.rejected, earlyBranch: earlyBranch.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events }
     })
     const rejected = dispatchExamCommand(dispatchExamCommand([], { kind: 'preview.started' }).events, { kind: 'registration.submitted' })
     const roundtrip = parseExamEvents(serializeExamEvents(dispatchExamCommand([], { kind: 'preview.started' }).events))
@@ -105,12 +119,14 @@ try {
     legacy = dispatchExamCommand(legacy, { kind: 'exam.sat' }).events
     const legacyParsed = parseExamEvents(JSON.stringify(legacy.map(event => event.kind === 'exam.sat' ? { ...event, payload: {} } : event)))
     const legacySettled = legacyParsed ? dispatchExamCommand(legacyParsed, { kind: 'branch.confirmed', branch: 'retry', confirmed: true }) : null
-    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null }
+    const legacyFollowed = legacySettled ? dispatchExamCommand(legacySettled.events, { kind: 'followup.completed' }) : null
+    const legacyAftermath = legacyFollowed ? dispatchExamCommand(legacyFollowed.events, { kind: 'npc.acted' }) : null
+    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false }
   })
-  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 2 && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && !item.checked && !item.readChangedEvents), 'not all three branches wait, reject early results, settle and complete one follow-up')
+  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 3 && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && !item.checked && !item.readChangedEvents), 'not all three branches wait, reject early results, settle and continue one bounded relationship day')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
-  assert(domain.legacyStage === 'settled' && domain.legacyDay === 1, 'legacy preview event stream no longer replays')
+  assert(domain.legacyStage === 'settled' && domain.legacyDay === 1 && domain.legacyAftermath, 'legacy preview event stream no longer replays or continue')
 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
@@ -119,6 +135,7 @@ try {
   assert((await page.locator('.exam-result-card').innerText()).includes('世界第 3 日'), 'world day did not restore after reload')
   assert((await page.locator('.exam-relation-card').innerText()).includes('同年'), 'relation did not restore after reload')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'follow-up did not restore after reload')
+  assert((await page.locator('.exam-aftermath').innerText()).includes('1 / 2 已入卷'), 'relationship response did not restore after reload')
 
   await page.locator('.exam-relation-card').click()
   await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
@@ -126,12 +143,21 @@ try {
   assert((await page.locator('#relation-archive-title').innerText()).includes('同路 · 同年'), 'relation archive title missing')
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('确认分支 · 落第再试'), 'relation timeline missing branch event')
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('完成分支后续行动'), 'relation timeline missing follow-up event')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 同年回话'), 'relation timeline missing aftermath response')
   await page.getByRole('tab', { name: '完整履历' }).click()
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('开启空白预览档'), 'full biography timeline missing origin')
   await page.keyboard.press('Escape')
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   const focusAfterArchiveClose = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 240) ?? 'none')
   assert(await page.locator('.exam-relation-card').evaluate(node => node === document.activeElement), `archive close did not return focus to relation card: ${focusAfterArchiveClose}`)
+
+  await page.locator('.exam-aftermath').getByRole('button', { name: '留一日平静' }).click()
+  await page.locator('.exam-aftermath.is-complete').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-aftermath').innerText()).includes('2 / 2 已入卷'), 'quiet day did not complete the aftermath')
+  assert((await page.locator('.exam-world-state').filter({ hasText: '世界第' }).innerText()).includes('世界第 4 日'), 'quiet day did not advance the world')
+  await page.locator('.exam-feedback').filter({ hasText: '世界过去一日' }).waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-feedback').innerText()).includes('世界过去一日'), 'quiet day outcome missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('关系后续日 · 平静一日'), 'replay missing aftermath quiet day')
 
   await page.getByRole('button', { name: '便携存读档' }).click()
   await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
@@ -143,7 +169,7 @@ try {
   const exportedRaw = readFileSync(downloadPath, 'utf8')
   const exported = JSON.parse(exportedRaw)
   assert(exported.format === 'guanyuan.exam-preview' && exported.formatVersion === 1, 'portable export format invalid')
-  assert(exported.eventCount === 9 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
+  assert(exported.eventCount === 11 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"broken"}') })
   await page.locator('.exam-import-error[role="alert"]').waitFor({ state: 'visible' })
@@ -161,16 +187,28 @@ try {
   await page.getByRole('button', { name: '确认导入' }).click()
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
-  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 3 日'), 'import did not restore world day')
+  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 4 日'), 'import did not restore world day')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'import did not restore follow-up')
+  assert((await page.locator('.exam-aftermath').innerText()).includes('2 / 2 已入卷'), 'import did not restore the relationship day')
 
   await page.locator('.exam-relation-card').click()
   await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 同年回话'), 'imported relation timeline missing response')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 平静一日'), 'imported relation timeline missing quiet day')
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
     await page.locator('.exam-relation-archive').scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     assert(!overflow, `relation archive horizontal overflow at ${width}px`)
+  }
+  await page.getByRole('button', { name: '回结算页', exact: true }).click()
+  await page.locator('.exam-aftermath.is-complete').waitFor({ state: 'visible' })
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-aftermath').scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `relationship day horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-aftermath-${width}.png`, fullPage: true })
   }
 
   console.log('P7a imperial exam preview contract PASS')
