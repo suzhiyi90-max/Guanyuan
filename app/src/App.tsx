@@ -103,7 +103,7 @@ type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; se
 export default function App() {
   const game = useGuanyuanGame()
   if (game.startup.status !== 'ready') {
-    return <RuntimeStartupGate startup={game.startup} onSelect={game.chooseSavedWorld} onRetry={game.retryStartup} />
+    return <RuntimeStartupGate startup={game.startup} onSelect={game.chooseSavedWorld} onRetry={game.retryStartup} onStartFresh={game.startFreshWithoutArchive} onListWorlds={game.listSavedWorlds} onDeleteWorld={game.deleteSavedWorld} />
   }
   return <GameApp game={game} />
 }

@@ -53,6 +53,10 @@ function asCommandResult(result: PreviewRuntimeDispatchResult): CommandResult {
   }
 }
 
+function startupError(issue: string): RuntimeStartupView {
+  return { status: 'error', issue, lastCheckedAt: new Date().toISOString() }
+}
+
 /** Adapter shared by the React hook and its contract test: only committed/duplicate results advance the visible projection. */
 export async function dispatchGeneratedEventForGame(
   session: PreviewRuntimeSession,
@@ -116,13 +120,15 @@ export function useGuanyuanGame() {
   const [resumed, setResumed] = useState(false)
   const [startup, setStartup] = useState<StartupState>({ status: 'loading' })
   const [retryNonce, setRetryNonce] = useState(0)
+  const retryPendingRef = useRef(false)
+  const retryTimerRef = useRef(0)
 
   // 启动期间不创建可交互的新世界：先列档、验链、重放，再一次性发布 session。
   useEffect(() => {
     let cancelled = false
     const repository = createIndexedDbSaveRepository()
     repositoryRef.current = repository
-    setStartup({ status: 'loading' })
+    setStartup(previous => previous.status === 'loading' && previous.retrying ? previous : { status: 'loading' })
 
     const development = Boolean((import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } }).env?.DEV)
     const requested = development && typeof window !== 'undefined'
@@ -141,6 +147,7 @@ export function useGuanyuanGame() {
       persistenceEnabledRef.current = true
       void restoreSingleSavedRuntimeWorld(repository).then(result => {
         if (cancelled) return
+        retryPendingRef.current = false
         if (result.status === 'restored') {
           runtimeRef.current = result.session
           setState(result.session.state)
@@ -157,21 +164,44 @@ export function useGuanyuanGame() {
         } else if (result.status === 'selection-required') {
           setStartup(result)
         } else {
-          setStartup({ status: 'error', issue: result.issue })
+          setStartup(startupError(result.issue))
         }
       }).catch(() => {
-        if (!cancelled) setStartup({ status: 'error', issue: 'save-repository-storage-error' })
+        retryPendingRef.current = false
+        if (!cancelled) setStartup(startupError('save-repository-storage-error'))
       })
     }
 
     return () => {
       cancelled = true
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = 0
       if (repositoryRef.current === repository) repositoryRef.current = null
       ;(repository as SaveRepository & { close?: () => void }).close?.()
     }
   }, [retryNonce])
 
-  const retryStartup = useCallback(() => setRetryNonce(value => value + 1), [])
+  const retryStartup = useCallback(() => {
+    if (retryPendingRef.current) return
+    retryPendingRef.current = true
+    setStartup(previous => previous.status === 'error'
+      ? { status: 'loading', retrying: true, lastCheckedAt: previous.lastCheckedAt, issue: previous.issue }
+      : { status: 'loading', retrying: true })
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = 0
+      setRetryNonce(value => value + 1)
+    }, 600)
+  }, [])
+
+  const startFreshWithoutArchive = useCallback(() => {
+    if (archiveOperationRef.current !== null) return
+    const session = createInitialRuntimeSession()
+    runtimeRef.current = session
+    setState(session.state)
+    setRestored(false)
+    setResumed(false)
+    setStartup({ status: 'ready' })
+  }, [])
 
   const listSavedWorlds = useCallback(async (): Promise<SaveRepositoryResult<readonly SaveWorldSummary[]>> => {
     const repository = repositoryRef.current
@@ -253,14 +283,14 @@ export function useGuanyuanGame() {
         if (preserveActiveSession) {
           setToast({ id: Date.now(), title: '档案未能恢复', detail: `校验未通过（${issue}）。当前人生保持不变，可选择其他档案。` })
         } else {
-          setStartup({ status: 'error', issue })
+          setStartup(startupError(issue))
         }
       }
     } catch {
       if (preserveActiveSession) {
         setToast({ id: Date.now(), title: '档案恢复中断', detail: '本机存档读取发生异常；当前人生保持不变。' })
       } else {
-        setStartup({ status: 'error', issue: 'save-repository-storage-error' })
+        setStartup(startupError('save-repository-storage-error'))
       }
     } finally {
       if (archiveOperationRef.current === 'restore') archiveOperationRef.current = null
@@ -473,6 +503,7 @@ export function useGuanyuanGame() {
     deleteSavedWorld,
     activeWorldId: runtimeRef.current?.worldId ?? null,
     retryStartup,
+    startFreshWithoutArchive,
     listSavedWorlds,
     exportPortableSavePackage,
     preparePortableImport,
