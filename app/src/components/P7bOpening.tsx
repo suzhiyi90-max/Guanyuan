@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ArrowRight, Check, Clock3, FileCheck2, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
+import { useOverlayDialog } from './Overlays'
+import { FolioSlip } from './FolioSlip'
+import {
+  createP7bOpening,
+  loadP7bOpening,
+  p7bOpeningConfig,
+  type P7bOpeningReceipt,
+} from '../game/p7b-opening'
+
+type OpeningView =
+  | { readonly status: 'loading' }
+  | { readonly status: 'missing' }
+  | { readonly status: 'incomplete'; readonly worldId: string }
+  | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'error'; readonly reason: string }
+
+export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+  const reduceMotion = useReducedMotion()
+  const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
+  const [view, setView] = useState<OpeningView>({ status: 'loading' })
+  const [displayName, setDisplayName] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const reload = useCallback(async () => {
+    setView({ status: 'loading' })
+    setError(null)
+    const result = await loadP7bOpening()
+    if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
+    else if (result.status === 'incomplete') setView({ status: 'incomplete', worldId: result.worldId })
+    else if (result.status === 'missing') setView({ status: 'missing' })
+    else setView({ status: 'error', reason: result.reason })
+  }, [])
+
+  useEffect(() => { void reload() }, [reload])
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (pending || !displayName.trim()) return
+    setPending(true)
+    setError(null)
+    const result = await createP7bOpening(displayName)
+    if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
+    else setError(result.reason)
+    setPending(false)
+  }
+
+  const receipt = view.status === 'ready' ? view.receipt : null
+
+  return (
+    <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+      <motion.article ref={dialogRef} className="p7b-opening-paper" role="dialog" aria-modal="true" aria-labelledby="p7b-opening-title" tabIndex={-1} initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }} transition={{ type: 'spring', stiffness: 230, damping: 28 }}>
+        <header className="p7b-opening-head">
+          <div><span className="eyebrow">P7b / 正式开局 · canonical genesis</span><h2 id="p7b-opening-title" tabIndex={-1}>嘉靖二年，从沛县起卷。</h2><p>本节点只建立正式世界与玩家，可玩科举交接仍待后续契约与美术；县治、县界、河段、设施、地图与官员辖权继续留白。</p></div>
+          <div className="p7b-opening-head-actions">
+            {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} />}
+            <button type="button" className="icon-button" onClick={onClose} aria-label="收起正式开局卷"><X size={20} /></button>
+          </div>
+        </header>
+
+        <div className="p7b-opening-body">
+          <div className="p7b-opening-grid">
+            <section className="p7b-opening-card is-approved" aria-labelledby="p7b-approved-title">
+              <header><Landmark size={18} /><div><span>已裁定 / 可写入</span><h3 id="p7b-approved-title">这一局从哪里开始</h3></div></header>
+              <dl>
+                <div><dt>历史坐标</dt><dd>{p7bOpeningConfig.historicalCoordinate.display}</dd></div>
+                <div><dt>开局县名</dt><dd>{p7bOpeningConfig.location.display}</dd></div>
+                <div><dt>预置关系</dt><dd>0 条</dd></div>
+                <div><dt>开局世界时</dt><dd>第 1 日 · 晨</dd></div>
+              </dl>
+              <p>正式 genesis 只建立世界与玩家人物，不预置座师、同年、师友、官员或人情债。</p>
+            </section>
+
+            <section className="p7b-opening-card is-blank" aria-labelledby="p7b-blank-title">
+              <header><ScrollText size={18} /><div><span>仍留白 / 不写入</span><h3 id="p7b-blank-title">不知道的，先空着</h3></div></header>
+              <ul>{p7bOpeningConfig.blanks.map(item => <li key={item}><Check size={13} />{item}</li>)}</ul>
+              <p>不拼造县域、不画地图、不分配辖权；正式美术仍由 owner 生成。</p>
+            </section>
+          </div>
+
+          <section className="p7b-exam-note" aria-label="provisional 科举参数">
+            <header><Clock3 size={16} /><b>科举参数 · provisional</b><span>不是正式史实</span></header>
+            <p>科次：{p7bOpeningConfig.exam.examName}；候榜节奏：{p7bOpeningConfig.exam.previewPacing.waitDaysBeforeResults} 日。数值仍集中在单一 provisional 配置，正式来源后补后可整体替换。</p>
+          </section>
+
+          {view.status === 'loading' && <section className="p7b-opening-status" role="status"><RotateCcw size={18} /><div><b>正在检阅正式开局卷…</b><p>读取本机 W6 预约、账本与玩家绑定，不创建新世界。</p></div></section>}
+
+          {view.status === 'error' && <section className="p7b-opening-status is-error" role="alert"><RotateCcw size={18} /><div><b>正式开局卷未能检阅</b><p>{view.reason}。当前没有改写或删除任何旧卷。</p><button type="button" className="outline-button" onClick={() => void reload()}>重新检阅</button></div></section>}
+
+          {(view.status === 'missing' || view.status === 'incomplete') && (
+            <form className="p7b-opening-form" onSubmit={event => void submit(event)}>
+              <div><span className="eyebrow">新档 / 空白关系</span><h3>{view.status === 'incomplete' ? '继续完成这一卷。' : '给读书人一个姓名。'}</h3><p>{view.status === 'incomplete' ? `预约 ${view.worldId} 尚未完成；继续会复用同一预约，不另开卷。` : '姓名由你输入；出生、家境、教育经历等未裁定字段保持未知。'}</p></div>
+              <label htmlFor="p7b-player-name">玩家姓名</label>
+              <input id="p7b-player-name" name="displayName" value={displayName} maxLength={40} autoComplete="off" onChange={event => setDisplayName(event.target.value)} disabled={pending} placeholder="例如：陈生" />
+              {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。旧卷未改写。</div>}
+              <footer><span>只写 `world.initialized` 与 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || !displayName.trim()}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
+            </form>
+          )}
+
+          {receipt && (
+            <section className="p7b-opening-receipt" data-world-id={receipt.worldId} aria-labelledby="p7b-receipt-title">
+              <header><FileCheck2 size={20} /><div><span>正式 genesis / 已持久化</span><h3 id="p7b-receipt-title">开局卷已经建立。</h3></div><b>{receipt.displayName}</b></header>
+              <dl>
+                <div><dt>世界</dt><dd>{receipt.worldId}</dd></div>
+                <div><dt>玩家</dt><dd>{receipt.personId}</dd></div>
+                <div><dt>账本事件</dt><dd>{receipt.eventCount} 条 · 头 {receipt.streamHead}</dd></div>
+                <div><dt>人物 / 关系</dt><dd>{receipt.personCount} 人 / {receipt.relationCount} 条关系</dd></div>
+                <div><dt>场景包</dt><dd>{receipt.scenarioPackId}</dd></div>
+                <div><dt>地点代码</dt><dd>{receipt.locationCode}</dd></div>
+              </dl>
+              <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
+              <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onClose}>返回立志纸<ArrowRight size={15} /></button></footer>
+            </section>
+          )}
+        </div>
+      </motion.article>
+    </motion.section>
+  )
+}

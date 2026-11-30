@@ -1,0 +1,96 @@
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5199'
+const out = process.env.P7B_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7b-formal-opening`
+mkdirSync(out, { recursive: true })
+
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message)
+}
+
+const browser = await chromium.launch({ headless: true })
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+const page = await context.newPage()
+const pageErrors = []
+page.on('pageerror', error => pageErrors.push(error.message))
+
+try {
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.evaluate(() => {
+    localStorage.setItem('guanyuan.save.v1', 'legacy-sentinel')
+    localStorage.setItem('guanyuan.exam-preview.v1', '[]')
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'P7b 嘉靖二年·沛县 · 正式开局', exact: true }).click()
+  await page.locator('#p7b-opening-title').waitFor({ state: 'visible' })
+
+  const openingText = await page.locator('.p7b-opening-paper').innerText()
+  assert(openingText.includes('明嘉靖二年（1523）'), 'approved historical coordinate missing')
+  assert(openingText.includes('南直隶徐州直隶州所属沛县'), 'approved county missing')
+  assert(openingText.includes('不是正式史实'), 'provisional exam parameters are not labelled')
+  for (const blank of ['县治', '县界', '河段与设施位置', '地图', '官员辖权']) {
+    assert(openingText.includes(blank), `blank boundary missing: ${blank}`)
+  }
+
+  await page.getByLabel('玩家姓名').fill('陈生')
+  await page.getByRole('button', { name: '建立正式开局卷', exact: true }).click()
+  const receipt = page.locator('.p7b-opening-receipt')
+  await receipt.waitFor({ state: 'visible' })
+  const worldId = await receipt.getAttribute('data-world-id')
+  assert(worldId?.startsWith('world:w6:'), 'canonical W6 world id missing')
+  const receiptText = await receipt.innerText()
+  assert(receiptText.includes('2 条 · 头 2'), 'genesis did not commit exactly world and player events')
+  assert(receiptText.includes('1 人 / 0 条关系'), 'new opening is not relation-free')
+
+  const stored = await page.evaluate(async id => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('guanyuan-w6-runtime', 1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error ?? new Error('indexeddb-open-failed'))
+    })
+    const rows = await new Promise((resolve, reject) => {
+      const transaction = db.transaction('worldEvents', 'readonly')
+      const request = transaction.objectStore('worldEvents').index('worldId').getAll(id)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error ?? new Error('indexeddb-read-failed'))
+    })
+    db.close()
+    return rows.sort((left, right) => left.seq - right.seq).map(row => row.event)
+  }, worldId)
+  assert(stored.length === 2, 'stored genesis event count mismatch')
+  assert(stored[0]?.kind === 'world.initialized', 'canonical world.initialized is not first')
+  assert(stored[0]?.payload?.scenarioPackId === 'scenario:p7b-jiajing-2-peixian', 'scenario pack id mismatch')
+  assert(stored[0]?.payload?.locationCode === 'pei-county', 'location code mismatch')
+  assert(Array.isArray(stored[0]?.payload?.historicalNameAllowList) && stored[0].payload.historicalNameAllowList.length === 0, 'opening seeded a fixed historical name')
+  assert(stored[0]?.requestWorldTime?.day === 1 && stored[0]?.requestWorldTime?.period === '晨', 'opening world time mismatch')
+  assert(stored[1]?.kind === 'person.created' && stored[1]?.payload?.person?.displayName === '陈生', 'player genesis mismatch')
+  assert(stored[1]?.payload?.origin?.kind === 'player-character', 'player origin mismatch')
+  assert(!stored.some(event => event.kind.startsWith('relation.')), 'opening created a relation')
+
+  const legacy = await page.evaluate(() => ({
+    save: localStorage.getItem('guanyuan.save.v1'),
+    preview: localStorage.getItem('guanyuan.exam-preview.v1'),
+  }))
+  assert(legacy.save === 'legacy-sentinel', 'guanyuan.save.v1 was touched')
+  assert(legacy.preview === '[]', 'P7a preview storage was touched')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'P7b 嘉靖二年·沛县 · 正式开局', exact: true }).click()
+  await receipt.waitFor({ state: 'visible' })
+  assert(await receipt.getAttribute('data-world-id') === worldId, 'reload did not recover the same formal world')
+  assert((await receipt.innerText()).includes('2 条 · 头 2'), 'reload duplicated genesis events')
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await receipt.scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `formal opening horizontal overflow at ${width}px`)
+    await page.locator('.p7b-opening-paper').screenshot({ path: `${out}/p7b-opening-${width}.png` })
+  }
+
+  assert(pageErrors.length === 0, `browser errors: ${pageErrors.join(' | ')}`)
+  console.log(`P7b formal opening contract: passed (world=${worldId}, events=2, relations=0)`)
+} finally {
+  await browser.close()
+}

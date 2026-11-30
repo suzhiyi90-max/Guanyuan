@@ -18,6 +18,7 @@ import { OfficialReview } from './components/OfficialReview'
 import { WorldEventCard } from './components/WorldEventCard'
 import { EpilogueCard, type LocateKind } from './components/EpilogueCard'
 import { ImperialExamPreview } from './components/ImperialExamPreview'
+import { P7bOpening } from './components/P7bOpening'
 import { PowerFolio } from './components/PowerLedger'
 import { RuleBook } from './components/RuleBook'
 import { CausalitySheet } from './components/CausalityPaper'
@@ -86,7 +87,7 @@ const logDetails: Record<'affairs' | 'document' | 'intel', string> = {
 // FE-085：最近看过只写「表面 + 小节」，用作纸签文字，不改任何业务含义。
 const docModeLabel: Record<DocMode, string> = { dossier: '卷宗', original: '原件', reading: '释文', compare: '对勘' }
 const overlayLabels: Partial<Record<NonNullable<OverlayId>, string>> = {
-  document: '案卷', intelligence: '情报台账', plan: '抢护委牌', banquet: '接风宴', person: '人物卷',
+  document: '案卷', intelligence: '情报台账', plan: '抢护委牌', banquet: '接风宴', person: '人物卷', opening: '正式开局卷',
   evidence: '证据链', review: '上宪批答', world: '世界事件卡', epilogue: '章末四页', atlas: '舆图',
   location: '地点纸', power: '权界纸', rule: '则例册', causality: '因果纸', debt: '人情簿', brief: '拟稿', goal: '志向纸', profile: '自我履历',
 }
@@ -1082,7 +1083,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
         {overlay === 'exam' && <ImperialExamPreview key="exam" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {((!prologueDone && overlay !== 'exam') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'opening' && <P7bOpening key="opening" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => { setReturnSpot(captureSpot('立志纸', 'P7b 正式开局')); setOverlay('opening') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
       </AnimatePresence>
 
       <AnimatePresence>
