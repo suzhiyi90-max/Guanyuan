@@ -33,6 +33,28 @@ try {
     assert(openingText.includes(blank), `blank boundary missing: ${blank}`)
   }
 
+  const parameterBinding = await page.evaluate(async () => {
+    const { fingerprintP7bExamConfig, p7bOpeningCompatibility, p7bOpeningConfig } = await import('/src/game/p7b-opening.ts')
+    const fingerprint = fingerprintP7bExamConfig()
+    const orderedA = fingerprintP7bExamConfig({ b: 2, a: 1 })
+    const orderedB = fingerprintP7bExamConfig({ a: 1, b: 2 })
+    return {
+      fingerprint,
+      deterministic: fingerprint === fingerprintP7bExamConfig() && orderedA === orderedB,
+      changesWithValues: orderedA !== fingerprintP7bExamConfig({ a: 1, b: 3 }),
+      legacyStatus: p7bOpeningCompatibility({ rulesetVersion: 'ruleset:p7b-provisional-1', contentPackVersion: 'content:p7b-opening-1' }),
+      currentStatus: p7bOpeningCompatibility(p7bOpeningConfig.genesis),
+      contentPackVersion: p7bOpeningConfig.genesis.contentPackVersion,
+    }
+  })
+  assert(/^[0-9a-f]{16}$/.test(parameterBinding.fingerprint), 'exam config fingerprint format invalid')
+  assert(parameterBinding.deterministic, 'exam config fingerprint is not stable across key order')
+  assert(parameterBinding.changesWithValues, 'exam config fingerprint does not change with values')
+  assert(parameterBinding.legacyStatus === 'stale', 'legacy unversioned opening was not classified as stale')
+  assert(parameterBinding.currentStatus === 'current', 'current opening configuration was not classified as current')
+  assert(parameterBinding.contentPackVersion.endsWith(`:exam-${parameterBinding.fingerprint}`), 'content pack version does not bind the exam fingerprint')
+  assert(openingText.includes(`参数指纹 ${parameterBinding.fingerprint}`), 'parameter fingerprint is not visible')
+
   await page.getByLabel('玩家姓名').fill('陈生')
   await page.getByRole('button', { name: '建立正式开局卷', exact: true }).click()
   const receipt = page.locator('.p7b-opening-receipt')
@@ -42,6 +64,8 @@ try {
   const receiptText = await receipt.innerText()
   assert(receiptText.includes('2 条 · 头 2'), 'genesis did not commit exactly world and player events')
   assert(receiptText.includes('1 人 / 0 条关系'), 'new opening is not relation-free')
+  assert(receiptText.includes('当前配置'), 'current parameter binding missing')
+  assert(receiptText.includes(parameterBinding.contentPackVersion), 'parameter package version missing from receipt')
 
   const stored = await page.evaluate(async id => {
     const db = await new Promise((resolve, reject) => {
@@ -61,6 +85,7 @@ try {
   assert(stored.length === 2, 'stored genesis event count mismatch')
   assert(stored[0]?.kind === 'world.initialized', 'canonical world.initialized is not first')
   assert(stored[0]?.payload?.scenarioPackId === 'scenario:p7b-jiajing-2-peixian', 'scenario pack id mismatch')
+  assert(stored[0]?.payload?.contentPackVersion === parameterBinding.contentPackVersion, 'genesis did not persist the parameter package version')
   assert(stored[0]?.payload?.locationCode === 'pei-county', 'location code mismatch')
   assert(Array.isArray(stored[0]?.payload?.historicalNameAllowList) && stored[0].payload.historicalNameAllowList.length === 0, 'opening seeded a fixed historical name')
   assert(stored[0]?.requestWorldTime?.day === 1 && stored[0]?.requestWorldTime?.period === '晨', 'opening world time mismatch')
@@ -90,7 +115,7 @@ try {
   }
 
   assert(pageErrors.length === 0, `browser errors: ${pageErrors.join(' | ')}`)
-  console.log(`P7b formal opening contract: passed (world=${worldId}, events=2, relations=0)`)
+  console.log(`P7b formal opening contract: passed (world=${worldId}, events=2, relations=0, exam=${parameterBinding.fingerprint})`)
 } finally {
   await browser.close()
 }

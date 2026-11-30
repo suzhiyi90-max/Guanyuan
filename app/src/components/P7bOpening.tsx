@@ -15,6 +15,7 @@ type OpeningView =
   | { readonly status: 'missing' }
   | { readonly status: 'incomplete'; readonly worldId: string }
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'error'; readonly reason: string }
 
 export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
@@ -30,6 +31,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setError(null)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
+    else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
     else if (result.status === 'incomplete') setView({ status: 'incomplete', worldId: result.worldId })
     else if (result.status === 'missing') setView({ status: 'missing' })
     else setView({ status: 'error', reason: result.reason })
@@ -44,11 +46,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setError(null)
     const result = await createP7bOpening(displayName)
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
+    else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
     else setError(result.reason)
     setPending(false)
   }
 
-  const receipt = view.status === 'ready' ? view.receipt : null
+  const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
 
   return (
     <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
@@ -84,6 +87,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           <section className="p7b-exam-note" aria-label="provisional 科举参数">
             <header><Clock3 size={16} /><b>科举参数 · provisional</b><span>不是正式史实</span></header>
             <p>科次：{p7bOpeningConfig.exam.examName}；候榜节奏：{p7bOpeningConfig.exam.previewPacing.waitDaysBeforeResults} 日。数值仍集中在单一 provisional 配置，正式来源后补后可整体替换。</p>
+            <code>参数指纹 {p7bOpeningConfig.examFingerprint}</code>
           </section>
 
           {view.status === 'loading' && <section className="p7b-opening-status" role="status"><RotateCcw size={18} /><div><b>正在检阅正式开局卷…</b><p>读取本机 W6 预约、账本与玩家绑定，不创建新世界。</p></div></section>}
@@ -100,8 +104,15 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
             </form>
           )}
 
+          {view.status === 'stale' && (
+            <section className="p7b-opening-stale" role="alert">
+              <header><Clock3 size={17} /><b>旧参数包 · 只读保留</b></header>
+              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。</p>
+            </section>
+          )}
+
           {receipt && (
-            <section className="p7b-opening-receipt" data-world-id={receipt.worldId} aria-labelledby="p7b-receipt-title">
+            <section className={`p7b-opening-receipt${view.status === 'stale' ? ' is-stale' : ''}`} data-world-id={receipt.worldId} aria-labelledby="p7b-receipt-title">
               <header><FileCheck2 size={20} /><div><span>正式 genesis / 已持久化</span><h3 id="p7b-receipt-title">开局卷已经建立。</h3></div><b>{receipt.displayName}</b></header>
               <dl>
                 <div><dt>世界</dt><dd>{receipt.worldId}</dd></div>
@@ -109,6 +120,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 <div><dt>账本事件</dt><dd>{receipt.eventCount} 条 · 头 {receipt.streamHead}</dd></div>
                 <div><dt>人物 / 关系</dt><dd>{receipt.personCount} 人 / {receipt.relationCount} 条关系</dd></div>
                 <div><dt>场景包</dt><dd>{receipt.scenarioPackId}</dd></div>
+                <div><dt>规则包</dt><dd>{receipt.rulesetVersion}</dd></div>
+                <div><dt>参数包</dt><dd>{receipt.contentPackVersion}</dd></div>
+                <div><dt>参数绑定</dt><dd>{receipt.configCurrent ? '当前配置' : '旧配置 · 只读'}</dd></div>
                 <div><dt>地点代码</dt><dd>{receipt.locationCode}</dd></div>
               </dl>
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>

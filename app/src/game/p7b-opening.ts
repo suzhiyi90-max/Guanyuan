@@ -17,6 +17,32 @@ import { createBrowserLocalDevelopmentOwnerIdentityPort } from '../infrastructur
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
 
+function stableJson(value: unknown): string {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value)
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error('p7b-exam-config-not-json')
+    return Object.is(value, -0) ? '0' : JSON.stringify(value)
+  }
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${stableJson(record[key])}`).join(',')}}`
+  }
+  throw new Error('p7b-exam-config-not-json')
+}
+
+export function fingerprintP7bExamConfig(value: unknown = provisionalExamConfig): string {
+  const encoded = stableJson(value)
+  let hash = 0xcbf29ce484222325n
+  for (let index = 0; index < encoded.length; index += 1) {
+    hash ^= BigInt(encoded.charCodeAt(index))
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n)
+  }
+  return hash.toString(16).padStart(16, '0')
+}
+
+const examFingerprint = fingerprintP7bExamConfig()
+
 export const p7bOpeningConfig = Object.freeze({
   id: 'p7b-jiajing-2-peixian',
   label: 'P7b · 嘉靖二年·沛县',
@@ -33,10 +59,11 @@ export const p7bOpeningConfig = Object.freeze({
     code: 'pei-county',
   }),
   exam: provisionalExamConfig,
+  examFingerprint,
   genesis: Object.freeze({
     scenarioPackId: 'scenario:p7b-jiajing-2-peixian',
     rulesetVersion: 'ruleset:p7b-provisional-1',
-    contentPackVersion: 'content:p7b-opening-1',
+    contentPackVersion: `content:p7b-opening-1:exam-${examFingerprint}`,
     seed: 'p7b-jiajing-2-peixian-v1',
     worldTime: Object.freeze({ day: 1, period: '晨' as const }),
     locationCode: 'pei-county',
@@ -50,13 +77,23 @@ export const p7bOpeningConfig = Object.freeze({
   ]),
 })
 
+export function p7bOpeningCompatibility(metadata: Pick<WorldBootstrapMetadata, 'rulesetVersion' | 'contentPackVersion'>): 'current' | 'stale' {
+  return metadata.rulesetVersion === p7bOpeningConfig.genesis.rulesetVersion
+    && metadata.contentPackVersion === p7bOpeningConfig.genesis.contentPackVersion
+    ? 'current'
+    : 'stale'
+}
+
 export interface P7bOpeningReceipt {
   readonly worldId: string
   readonly personId: string
   readonly displayName: string
   readonly genesisEventId: string
   readonly scenarioPackId: string
+  readonly rulesetVersion: string
+  readonly contentPackVersion: string
   readonly locationCode: string
+  readonly configCurrent: boolean
   readonly eventCount: number
   readonly personCount: number
   readonly relationCount: number
@@ -67,10 +104,12 @@ export type P7bOpeningLoadResult =
   | { readonly status: 'missing' }
   | { readonly status: 'incomplete'; readonly worldId: string }
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'rejected'; readonly reason: string }
 
 export type P7bOpeningCreateResult =
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'rejected'; readonly reason: string }
 
 const authorizationPolicy: WorldCommandAuthorizationPolicy = Object.freeze({
@@ -186,15 +225,19 @@ async function readReceipt(
   if (!aggregate || aggregate.playerPersonId !== binding.personId) {
     return { status: 'rejected', reason: 'p7b-opening-projection-mismatch' }
   }
+  const compatibility = p7bOpeningCompatibility(metadata)
   return Object.freeze({
-    status: 'ready',
+    status: compatibility === 'current' ? 'ready' as const : 'stale' as const,
     receipt: Object.freeze({
       worldId: String(worldId),
       personId: String(binding.personId),
       displayName: player.person.displayName,
       genesisEventId: String(binding.genesisEventId),
       scenarioPackId: metadata.scenarioPackId,
+      rulesetVersion: metadata.rulesetVersion,
+      contentPackVersion: metadata.contentPackVersion,
       locationCode: metadata.locationCode,
+      configCurrent: compatibility === 'current',
       eventCount: loaded.ledger.events.length,
       personCount: aggregate.persons.length,
       relationCount: aggregate.society.relations.length,
@@ -227,10 +270,8 @@ export async function createP7bOpening(displayName: string): Promise<P7bOpeningC
     const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), normalized)
     if (result.status === 'rejected') return { status: 'rejected', reason: result.reason }
     const receipt = await readReceipt(runtime, identity, result.worldId)
-    if (receipt.status !== 'ready') {
-      return { status: 'rejected', reason: receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable' }
-    }
-    return { status: 'ready', receipt: receipt.receipt }
+    if (receipt.status === 'ready' || receipt.status === 'stale') return { status: receipt.status, receipt: receipt.receipt }
+    return { status: 'rejected', reason: receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable' }
   } catch {
     return { status: 'rejected', reason: 'p7b-opening-storage-error' }
   }

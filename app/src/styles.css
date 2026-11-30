@@ -553,6 +553,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-exam-note > header { display: flex; align-items: center; gap: 7px; color: #866225; font: 600 9px var(--serif); }
 .p7b-exam-note header span { margin-left: auto; color: var(--cinnabar-dark); font-size: 7.5px; }
 .p7b-exam-note p { margin-top: 7px; color: var(--ink-2); font: 8.5px/1.8 var(--serif); }
+.p7b-exam-note code { display: inline-block; margin-top: 7px; padding: 3px 6px; border: 1px solid #b58a4244; background: #b58a4208; color: #866225; font: 7.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.p7b-opening-stale { padding: 13px 14px; border: 1px solid #b58a4288; border-left: 4px solid #b58a42; background: #b58a420b; }
+.p7b-opening-stale header { display: flex; align-items: center; gap: 7px; color: #866225; font: 600 10px var(--serif); }
+.p7b-opening-stale p { margin-top: 6px; color: var(--ink-2); font: 8.5px/1.8 var(--serif); overflow-wrap: anywhere; }
 .p7b-opening-status { display: flex; align-items: flex-start; gap: 11px; padding: 15px; border: 1px solid #778a7b66; background: #778a7b09; color: var(--success); }
 .p7b-opening-status.is-error { border-color: #a33a2b66; background: #a33a2b08; color: var(--cinnabar-dark); }
 .p7b-opening-status b { font: 600 12px var(--serif); }
@@ -570,6 +574,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-form footer span { max-width: 520px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-opening-form footer button { min-height: 42px; font-size: 9px; }
 .p7b-opening-receipt { padding: 17px; border: 1px solid #778a7b88; border-left: 4px solid var(--success); background: #778a7b09; }
+.p7b-opening-receipt.is-stale { border-color: #b58a4288; border-left-color: #b58a42; background: #b58a4208; }
 .p7b-opening-receipt > header { display: flex; align-items: center; gap: 11px; color: var(--success); }
 .p7b-opening-receipt header span { font: 7.5px var(--serif); letter-spacing: .08em; }
 .p7b-opening-receipt h3 { margin-top: 3px; color: var(--ink-0); font: 600 18px/1.4 var(--serif); }
