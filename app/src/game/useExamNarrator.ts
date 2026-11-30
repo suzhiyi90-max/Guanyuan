@@ -8,7 +8,8 @@ import {
   type RenderedExamNarration,
 } from './imperial-exam-narration'
 import { createProvider, readableFailure } from '../narrative/providers'
-import { activeProfile, getKey, useNarrative, useNarrativeSecrets } from '../narrative/store'
+import { activeProfile, cacheGet, cacheSet, getKey, useNarrative, useNarrativeSecrets } from '../narrative/store'
+import { contextHash } from '../narrative/context'
 import type { NarrationRun } from '../narrative/types'
 
 const ARCHIVE_MS = 420
@@ -41,6 +42,7 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
   const visibleRef = useRef(0)
   const startRef = useRef(0)
   const lastFrameRef = useRef(0)
+  const cacheRef = useRef(false)
 
   const profile = activeProfile()
   const ready = store.enabled && Boolean(profile) && Boolean(getKey(profile?.id ?? ''))
@@ -71,6 +73,9 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
       return
     }
     const { context, choices } = buildExamNarrationContext(eventsRef.current, stateRef.current)
+    const hash = contextHash(context, profile.model)
+    const cached = cacheGet(hash)
+    cacheRef.current = Boolean(cached)
     const provider = createProvider(profile, { key }, examNarrationPrompt(context))
     const controller = new AbortController()
     abortRef.current = controller
@@ -82,10 +87,19 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
     visibleRef.current = 0
     startRef.current = performance.now()
     lastFrameRef.current = startRef.current
-    setRun({ ...idleRun, phase: 'archive', beat })
+    setRun({ ...idleRun, phase: 'archive', beat, fromCache: cacheRef.current })
 
     const consume = async () => {
       let raw = ''
+      if (cached) {
+        rawRef.current = cached.raw
+        const candidate = parseExamNarrationCandidate(cached.raw, choices)
+        const rendered = candidate ? renderExamNarration(candidate, eventsRef.current) : null
+        if (rendered) renderedRef.current = rendered
+        else quietRef.current = '这一笔未能成卷 · 本日照旧'
+        finishedRef.current = true
+        return
+      }
       try {
         for await (const chunk of provider.stream(context, controller.signal)) {
           if (chunk.type === 'text') { raw += chunk.delta; rawRef.current = raw }
@@ -102,8 +116,10 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
       rawRef.current = raw
       const candidate = parseExamNarrationCandidate(raw, choices)
       const rendered = candidate ? renderExamNarration(candidate, eventsRef.current) : null
-      if (rendered) renderedRef.current = rendered
-      else quietRef.current = '这一笔未能成卷 · 本日照旧'
+      if (rendered) {
+        renderedRef.current = rendered
+        cacheSet(hash, raw)
+      } else quietRef.current = '这一笔未能成卷 · 本日照旧'
       finishedRef.current = true
     }
 
@@ -124,8 +140,8 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
       }
       const canSettle = finishedRef.current && elapsed >= MIN_MS && (skipRef.current || !rendered || visibleRef.current >= rendered.body.length)
       if (canSettle) {
-        if (rendered) setRun({ phase: 'settled', beat, ink: rendered.body, event: null, quietNote: null, elapsed, fromCache: false })
-        else setRun({ phase: 'quiet', beat, ink: '', event: null, quietNote: quiet ?? '笔墨未至 · 本日照旧', elapsed, fromCache: false })
+        if (rendered) setRun({ phase: 'settled', beat, ink: rendered.body, event: null, quietNote: null, elapsed, fromCache: cacheRef.current })
+        else setRun({ phase: 'quiet', beat, ink: '', event: null, quietNote: quiet ?? '笔墨未至 · 本日照旧', elapsed, fromCache: cacheRef.current })
         rafRef.current = 0
         return
       }
@@ -136,7 +152,7 @@ export function useExamNarrator(events: readonly ExamEvent[], state: ExamState) 
         event: null,
         quietNote: null,
         elapsed,
-        fromCache: false,
+        fromCache: cacheRef.current,
       })
       rafRef.current = requestAnimationFrame(tick)
     }
