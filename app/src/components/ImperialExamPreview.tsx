@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookCheck, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, PenLine, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
@@ -56,10 +56,25 @@ const livelihoodStatusCopy = { none: '尚未定计', planned: '计划已定 · �
 const workModeIds = Object.keys(provisionalExamConfig.chapter.work.options) as ExamWorkMode[]
 const workModeIcons = { alone: PenLine, review: MessagesSquare } as const
 
+function readInitialPreview(): { events: ExamEvent[]; corruptRaw: string | null } {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)
+    const parsed = parseExamEvents(raw)
+    return { events: parsed ?? [], corruptRaw: raw && parsed === null ? raw : null }
+  } catch {
+    return { events: [], corruptRaw: null }
+  }
+}
+
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
-  const dialogRef = useOverlayDialog<HTMLElement>()
-  const [events, setEvents] = useState<ExamEvent[]>(() => parseExamEvents(typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)) ?? [])
+  const [initialPreview] = useState(readInitialPreview)
+  const [events, setEvents] = useState<ExamEvent[]>(initialPreview.events)
+  const [corruptRaw, setCorruptRaw] = useState<string | null>(initialPreview.corruptRaw)
+  const dialogRef = useOverlayDialog<HTMLElement>(corruptRaw !== null ? '#exam-recovery-title' : undefined)
+  const [recoveryConfirm, setRecoveryConfirm] = useState(false)
+  const [corruptExported, setCorruptExported] = useState(false)
+  const [recoveryError, setRecoveryError] = useState<string | null>(null)
   const state = useMemo(() => projectExamPreview(events), [events])
   const [feedback, setFeedback] = useState<{ kind: 'accepted' | 'rejected' | 'save-error'; text: string } | null>(null)
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
@@ -81,6 +96,13 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const archiveHeadingRef = useRef<HTMLHeadingElement>(null)
   const archiveFocusPendingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const recoveryHeadingRef = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (corruptRaw === null) return
+    recoveryHeadingRef.current?.focus({ preventScroll: true })
+    recoveryHeadingRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
+  }, [corruptRaw, reduceMotion])
 
   const run = (command: ExamCommand) => {
     const result = dispatchExamCommand(events, command)
@@ -116,6 +138,35 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* storage failure leaves the in-memory reset visible */ }
   }
 
+  const exportCorruptPreview = () => {
+    if (corruptRaw === null) return
+    const blob = new Blob([corruptRaw], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `观远-P7a-损坏预览档-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    setCorruptExported(true)
+    setRecoveryError(null)
+  }
+
+  const recoverWithReset = () => {
+    if (!recoveryConfirm) { setRecoveryConfirm(true); return }
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      setRecoveryError('本机坏档未能清除；原文件仍保留，请稍后重试。')
+      return
+    }
+    setCorruptRaw(null)
+    setEvents([])
+    setRecoveryConfirm(false)
+    setCorruptExported(false)
+    setRecoveryError(null)
+    setFeedback({ kind: 'accepted', text: '损坏预览档已导出并清除，当前为空预览档。' })
+  }
+
   const exportPreview = async () => {
     try {
       const envelope = await createExamPreviewEnvelope(events)
@@ -134,6 +185,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
   const readImport = async (file: File) => {
     setImportError(null)
+    setRecoveryError(null)
     setImportPreview(null)
     if (file.size > EXAM_PREVIEW_MAX_BYTES) {
       setImportError('预检拒绝：file-too-large。文件超过预览档上限。')
@@ -149,21 +201,28 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
   const confirmImport = () => {
     if (!importPreview) return
-    setEvents([...importPreview.events])
+    const importedEvents = [...importPreview.events]
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeExamEvents(importedEvents))
+    } catch {
+      if (corruptRaw !== null) setRecoveryError('便携档预检通过，但本机写入失败；损坏预览档仍保留。')
+      else setFeedback({ kind: 'save-error', text: '便携预览档导入未写入，当前事件流未改变。' })
+      return
+    }
+    setEvents(importedEvents)
+    setCorruptRaw(null)
     setSelectedBranch(null)
     setSealConfirm(false)
     setWorkChoice(null)
     setRecapOpen(false)
     setRelationArchiveOpen(false)
     setResetConfirm(false)
+    setRecoveryConfirm(false)
+    setCorruptExported(false)
+    setRecoveryError(null)
     setImportPreview(null)
     setPortableOpen(false)
-    setFeedback({ kind: 'accepted', text: `便携预览档已导入 · ${importPreview.events.length} 条事件 · 回放完成。` })
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeExamEvents(importPreview.events))
-    } catch {
-      setFeedback({ kind: 'save-error', text: '预览档已进入当前会话，但本机存档未写成。' })
-    }
+    setFeedback({ kind: 'accepted', text: `便携预览档已导入 · ${importedEvents.length} 条事件 · 回放完成。` })
   }
 
   const openRelationArchive = () => {
@@ -257,6 +316,41 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
           </div>
         </header>
 
+        {corruptRaw !== null ? (
+          <section className="exam-recovery" aria-labelledby="exam-recovery-title">
+            <div className="exam-recovery-paper">
+              <header>
+                <span className="eyebrow">P7a 预览档恢复 / 尚未写入</span>
+                <h3 ref={recoveryHeadingRef} id="exam-recovery-title" tabIndex={-1}>这张预览档没能回放。</h3>
+                <p>本机文件已隔离，没有被当成空档，也不会自动覆盖。先导出坏档留存，或用一份通过校验的便携档恢复。</p>
+              </header>
+              <div className="exam-recovery-facts">
+                <article><span>本机文件</span><b>{corruptRaw.length.toLocaleString('zh-CN')} 字符</b></article>
+                <article><span>当前处理</span><b>已隔离 · 未覆盖</b></article>
+                <article><span>正式存档</span><b>未触碰</b></article>
+              </div>
+              <div className="exam-recovery-grid">
+                <article><Download size={20} /><h4>先导出坏档</h4><p>保留原始内容供排查；导出后仍不会修改本机文件。</p><button type="button" className="outline-button" disabled={corruptExported} onClick={exportCorruptPreview}>{corruptExported ? '坏档已导出' : '导出坏档'}</button></article>
+                <article><Upload size={20} /><h4>用便携档恢复</h4><p>先校验格式、事件序列与校验和；预检通过后才允许覆盖坏档。</p><input ref={fileInputRef} type="file" accept=".json,application/json" aria-label="选择 P7a 便携预览档恢复" onChange={event => { const file = event.target.files?.[0]; if (file) void readImport(file); event.currentTarget.value = '' }} /><button type="button" className="outline-button" onClick={() => fileInputRef.current?.click()}>选择 JSON 文件</button></article>
+              </div>
+              {importError && <div className="exam-import-error" role="alert">{importError}</div>}
+              {recoveryError && <div className="exam-import-error" role="alert">{recoveryError}</div>}
+              {importPreview ? (
+                <div className="exam-import-preview" role="status">
+                  <header><Check size={15} /><b>预检通过 · 尚未写入</b></header>
+                  <dl><div><dt>事件</dt><dd>{importPreview.events.length} 条</dd></div><div><dt>阶段</dt><dd>{stageShort[importPreview.state.stage]}</dd></div><div><dt>分支</dt><dd>{importPreview.state.branch ? provisionalExamConfig.branches[importPreview.state.branch].title : '未选择'}</dd></div><div><dt>关系</dt><dd>{importPreview.state.relations.length} 条</dd></div></dl>
+                  <div><button type="button" className="text-link" onClick={() => setImportPreview(null)}>取消</button><button type="button" className="primary-button" onClick={confirmImport}>确认导入并替换坏档</button></div>
+                </div>
+              ) : (
+                <footer className="exam-recovery-foot">
+                  <span>{corruptExported ? '坏档已导出，可以安全重开。' : '导出坏档后才可重开，避免无声丢失。'}</span>
+                  {corruptExported && !recoveryConfirm && <button type="button" className="primary-button" onClick={() => setRecoveryConfirm(true)}>保留坏档并重开</button>}
+                  {corruptExported && recoveryConfirm && <><button type="button" className="outline-button" onClick={() => setRecoveryConfirm(false)}>取消</button><button type="button" className="primary-button" onClick={recoverWithReset}>确认重开</button></>}
+                </footer>
+              )}
+            </div>
+          </section>
+        ) : (
         <div className="exam-preview-layout">
           <aside className="exam-preview-rail">
             <div className="exam-preview-scene"><ScenePlate id="prologue-night" className="exam-preview-art" /><div className="exam-preview-scene-shade" /><span>留白县名 · 未定科次</span></div>
@@ -600,6 +694,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
             </AnimatePresence>
           </div>
         </div>
+        )}
       </motion.article>
     </motion.section>
   )
