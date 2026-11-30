@@ -7,7 +7,7 @@ import { ScenePlate } from './ScenePlate'
 
 const letterStatusCopy = { none: '尚未寄信', sent: '书信在途', received: '已送达 · 未拆读', read: '已拆读 · 待回信', replied: '回信已寄出' } as const
 
-export function ExamRecap({ state, events, onClose }: { state: ExamState; events: readonly ExamEvent[]; onClose: () => void }) {
+export function ExamRecap({ state, events, onClose, onOpenEvent }: { state: ExamState; events: readonly ExamEvent[]; onClose: () => void; onOpenEvent?: (seq: number) => void }) {
   const reduceMotion = useReducedMotion()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const branch = state.branch ? provisionalExamConfig.branches[state.branch] : null
@@ -96,7 +96,7 @@ export function ExamRecap({ state, events, onClose }: { state: ExamState; events
         {groups.map(group => (
           <section key={group.id} className="exam-recap-chapter" aria-labelledby={`exam-recap-${group.id}`}>
             <header><span>{group.index}</span><div><h3 id={`exam-recap-${group.id}`}>{group.title}</h3><p>{group.note}</p></div></header>
-            {group.events.length ? <ol>{group.events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续行动</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>考后往来</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}{event.kind.startsWith('chapter.') && <small>{event.kind === 'chapter.worked' ? '首日成果' : event.kind === 'chapter.response-received' ? '成果回访' : '封卷'}</small>}</li>)}</ol> : <p className="exam-recap-empty"><BookOpen size={15} />{group.empty}</p>}
+            {group.events.length ? <ol>{group.events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续行动</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>考后往来</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}{event.kind.startsWith('chapter.') && <small>{event.kind === 'chapter.worked' ? '首日成果' : event.kind === 'chapter.response-received' ? '成果回访' : '封卷'}</small>}{onOpenEvent && <button type="button" className="text-link exam-recap-event-link" aria-label={`回查事件 ${event.seq}`} onClick={() => onOpenEvent(event.seq)}>回查</button>}</li>)}</ol> : <p className="exam-recap-empty"><BookOpen size={15} />{group.empty}</p>}
           </section>
         ))}
       </div>

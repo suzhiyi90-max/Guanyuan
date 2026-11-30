@@ -9,6 +9,7 @@ import {
   dispatchExamCommand,
   examChapterCheckpoints,
   examEventDetail,
+  examEventFrames,
   examEventLabel,
   parseExamEvents,
   projectExamPreview,
@@ -56,6 +57,29 @@ const livelihoodStatusCopy = { none: '尚未定计', planned: '计划已定 · �
 const workModeIds = Object.keys(provisionalExamConfig.chapter.work.options) as ExamWorkMode[]
 const workModeIcons = { alone: PenLine, review: MessagesSquare } as const
 
+type ReplayFilter = 'all' | 'origin' | 'branch' | 'after' | 'next'
+const replayFilters: readonly { id: ReplayFilter; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'origin', label: '开局与放榜' },
+  { id: 'branch', label: '分支与关系' },
+  { id: 'after', label: '往来与回访' },
+  { id: 'next', label: '计划与封卷' },
+]
+const replayGroupLabels: Record<Exclude<ReplayFilter, 'all'>, string> = {
+  origin: '开局与放榜',
+  branch: '分支与关系',
+  after: '往来与回访',
+  next: '计划与封卷',
+}
+
+function replayGroupOf(event: ExamEvent): Exclude<ReplayFilter, 'all'> {
+  if (['preview.started', 'life.prepared', 'registration.submitted', 'exam.sat', 'waiting.day.spent', 'ai.toggled'].includes(event.kind)) return 'origin'
+  if ((event.kind === 'npc.acted' || event.kind === 'quiet.period') && event.payload.phase !== 'aftermath') return 'origin'
+  if (event.kind === 'branch.confirmed' || event.kind === 'followup.completed') return 'branch'
+  if (event.payload.phase === 'aftermath' || event.kind.startsWith('letter.') || event.kind === 'chapter.response-received') return 'after'
+  return 'next'
+}
+
 function readInitialPreview(): { events: ExamEvent[]; corruptRaw: string | null } {
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)
@@ -87,6 +111,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [feedback, setFeedback] = useState<{ kind: 'accepted' | 'rejected' | 'save-error'; text: string } | null>(null)
   const [selectedBranch, setSelectedBranch] = useState<ExamBranchId | null>(null)
   const [replayOpen, setReplayOpen] = useState(true)
+  const [replayFilter, setReplayFilter] = useState<ReplayFilter>('all')
+  const [selectedEventSeq, setSelectedEventSeq] = useState<number | null>(null)
   const [resetConfirm, setResetConfirm] = useState(false)
   const [sealConfirm, setSealConfirm] = useState(false)
   const [workChoice, setWorkChoice] = useState<ExamWorkMode | null>(null)
@@ -96,6 +122,9 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [relationArchiveOpen, setRelationArchiveOpen] = useState(false)
   const [recapOpen, setRecapOpen] = useState(false)
   const [archiveTab, setArchiveTab] = useState<'relation' | 'life'>('relation')
+  const eventFrames = useMemo(() => examEventFrames(events), [events])
+  const filteredEventFrames = useMemo(() => eventFrames.filter(frame => replayFilter === 'all' || replayGroupOf(frame.event) === replayFilter), [eventFrames, replayFilter])
+  const selectedEventFrame = eventFrames.find(frame => frame.event.seq === selectedEventSeq) ?? null
   const fileInputRef = useRef<HTMLInputElement>(null)
   const relationCardRef = useRef<HTMLButtonElement>(null)
   const recapButtonRef = useRef<HTMLButtonElement>(null)
@@ -131,6 +160,15 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
+
+  useEffect(() => {
+    if (!eventFrames.length) { setSelectedEventSeq(null); return }
+    if (!eventFrames.some(frame => frame.event.seq === selectedEventSeq)) setSelectedEventSeq(eventFrames.at(-1)?.event.seq ?? null)
+  }, [eventFrames, selectedEventSeq])
+
+  useEffect(() => {
+    if (filteredEventFrames.length && !filteredEventFrames.some(frame => frame.event.seq === selectedEventSeq)) setSelectedEventSeq(filteredEventFrames[0].event.seq)
+  }, [filteredEventFrames, selectedEventSeq])
 
   const run = (command: ExamCommand) => {
     if (externalChange) {
@@ -339,6 +377,26 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     requestAnimationFrame(() => document.getElementById('exam-replay-list')?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }))
   }
 
+  const openReplayEvent = (seq: number) => {
+    setRelationArchiveOpen(false)
+    setRecapOpen(false)
+    setReplayOpen(true)
+    setReplayFilter('all')
+    setSelectedEventSeq(seq)
+    requestAnimationFrame(() => {
+      const node = document.getElementById(`exam-event-${seq}`)
+      node?.focus({ preventScroll: true })
+      node?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
+    })
+  }
+
+  const openReplayKind = (predicate: (event: ExamEvent) => boolean) => {
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      if (predicate(events[index])) { openReplayEvent(events[index].seq); return }
+    }
+    openFullReplay()
+  }
+
   const handleArchiveKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
@@ -537,7 +595,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                 {state.stage === 'settled' && state.branch && (
                   <AnimatePresence mode="wait" initial={false}>
                     {recapOpen ? (
-                      <ExamRecap key="recap" state={state} events={events} onClose={closeRecap} />
+                      <ExamRecap key="recap" state={state} events={events} onClose={closeRecap} onOpenEvent={openReplayEvent} />
                     ) : relationArchiveOpen ? (
                       <motion.section key="relation-archive" className="exam-relation-archive" role="region" aria-labelledby="relation-archive-title" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeRelationArchive() } }} initial={{ opacity: 0, x: reduceMotion ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -10 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
                         <header className="exam-archive-head">
@@ -557,7 +615,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                           <button id="exam-archive-tab-life" type="button" role="tab" aria-selected={archiveTab === 'life'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'life' ? 0 : -1} onClick={() => setArchiveTab('life')}>完整履历</button>
                         </div>
                         <ol id="exam-archive-panel" role="tabpanel" aria-labelledby={`exam-archive-tab-${archiveTab}`} className="exam-archive-timeline">
-                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}{event.kind.startsWith('letter.') && <small>书信往来</small>}{event.kind === 'chapter.worked' && <small>首日成果</small>}{event.kind === 'chapter.response-received' && <small>成果回访</small>}</li>)}
+                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}{event.kind.startsWith('letter.') && <small>书信往来</small>}{event.kind === 'chapter.worked' && <small>首日成果</small>}{event.kind === 'chapter.response-received' && <small>成果回访</small>}<button type="button" className="text-link exam-archive-event-link" aria-label={`回查事件 ${event.seq}`} onClick={() => openReplayEvent(event.seq)}>回查</button></li>)}
                         </ol>
                         <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
                       </motion.section>
@@ -617,7 +675,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <h4>{followUpConfig.action}</h4>
                             <p>{state.followUpCompleted ? followUpConfig.outcome : followUpConfig.detail}</p>
                             {state.followUpCompleted
-                              ? <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回看后续事件<ArrowRight size={12} /></button>
+                              ? <button type="button" className="text-link" onClick={() => openReplayKind(event => event.kind === 'followup.completed')}>回看后续事件<ArrowRight size={12} /></button>
                               : <button type="button" className="primary-button" onClick={() => run({ kind: 'followup.completed' })}>完成这一步<ArrowRight size={16} /></button>}
                           </section>
                         )}
@@ -646,7 +704,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                                   : <button type="button" className="outline-button" onClick={() => run({ kind: 'quiet.period' })}>留一日平静<ArrowRight size={14} /></button>}
                               </article>
                             </div>
-                            <footer><span>{aftermathComplete ? '本页可回看、可带走；正式后续仍受 P1 与 P7b 闸门约束。' : '重复提交会由命令层拒绝，已入卷事件不会被覆盖。'}</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放这两步<ArrowRight size={12} /></button></footer>
+                            <footer><span>{aftermathComplete ? '本页可回看、可带走；正式后续仍受 P1 与 P7b 闸门约束。' : '重复提交会由命令层拒绝，已入卷事件不会被覆盖。'}</span><button type="button" className="text-link" onClick={() => openReplayKind(event => event.payload.phase === 'aftermath')}>回放这两步<ArrowRight size={12} /></button></footer>
                           </section>
                         )}
                         {state.branch === 'other' && state.followUpCompleted && (
@@ -654,7 +712,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <header><span><ScrollText size={15} />改途分支 / 生计计划</span><b>{livelihoodStatusCopy[state.livelihood.status]}</b></header>
                             <div className="exam-livelihood-lead">
                               <div><span className="eyebrow">世界第 {state.worldDay} 日 · 非仕途路径</span><h4>{state.livelihood.status === 'none' ? '先选一件能动手的事。' : state.livelihood.status === 'planned' ? '计划已定，用一日做准备。' : '第一份生计准备，已经留下。'}</h4><p>{provisionalExamConfig.branches.other.livelihood.notice}</p></div>
-                              <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放生计事件<ArrowRight size={12} /></button>
+                              <button type="button" className="text-link" onClick={() => openReplayKind(event => event.kind.startsWith('livelihood.'))}>回放生计事件<ArrowRight size={12} /></button>
                             </div>
                             {state.livelihood.status === 'none' && (
                               <div className="exam-livelihood-options">
@@ -679,7 +737,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <header><span><ScrollText size={15} />{state.branch === 'passed' ? '中举分支' : '落第分支'} / 下一轮计划</span><b>{livelihoodStatusCopy[state.branchPlan.status]}</b></header>
                             <div className="exam-livelihood-lead">
                               <div><span className="eyebrow">世界第 {state.worldDay} 日 · {branchPlanConfig.title}</span><h4>{state.branchPlan.status === 'none' ? '给下一步定一个方向。' : state.branchPlan.status === 'planned' ? '方向已定，用一日准备。' : '下一轮准备，已经留痕。'}</h4><p>{branchPlanConfig.notice}</p></div>
-                              <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放计划事件<ArrowRight size={12} /></button>
+                              <button type="button" className="text-link" onClick={() => openReplayKind(event => event.kind.startsWith('branchplan.'))}>回放计划事件<ArrowRight size={12} /></button>
                             </div>
                             {state.branchPlan.status === 'none' && (
                               <div className="exam-livelihood-options">
@@ -733,10 +791,10 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                                 {state.letter.status === 'replied' && letterReplyConfig && <div className="exam-letter-outgoing" role="status"><Check size={16} /><div><span>回信已寄出 / 第 {state.letter.replyDay} 日</span><b>{letterReplyConfig.title}</b><p>{letterReplyConfig.outcome}</p></div></div>}
                               </div>
                             )}
-                            <footer><span>寄出→在途→送达→拆读→回信；每一步都由独立事件提交，拒绝不会推进世界日。</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放书信事件<ArrowRight size={12} /></button></footer>
+                            <footer><span>寄出→在途→送达→拆读→回信；每一步都由独立事件提交，拒绝不会推进世界日。</span><button type="button" className="text-link" onClick={() => openReplayKind(event => event.kind.startsWith('letter.'))}>回放书信事件<ArrowRight size={12} /></button></footer>
                           </section>
                         )}
-                        <div className="exam-settled-actions"><button ref={recapButtonRef} type="button" className="outline-button" onClick={openRecap}>第一阶段复盘<ScrollText size={14} /></button><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
+                        <div className="exam-settled-actions"><button ref={recapButtonRef} type="button" className="outline-button" onClick={openRecap}>第一阶段复盘<ScrollText size={14} /></button><button type="button" className="outline-button" onClick={openFullReplay}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -746,7 +804,37 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}{event.kind.startsWith('branchplan.') && <small>分支计划</small>}{event.kind.startsWith('chapter.') && <small>封卷</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && (
+                <div className="exam-replay-body">
+                  <div className="exam-replay-filters" role="group" aria-label="筛选事件流">
+                    {replayFilters.map(filter => {
+                      const count = filter.id === 'all' ? eventFrames.length : eventFrames.filter(frame => replayGroupOf(frame.event) === filter.id).length
+                      return <button key={filter.id} type="button" aria-pressed={replayFilter === filter.id} onClick={() => { setReplayFilter(filter.id); const first = filter.id === 'all' ? eventFrames[0] : eventFrames.find(frame => replayGroupOf(frame.event) === filter.id); setSelectedEventSeq(first?.event.seq ?? null) }}>{filter.label}<span>{count}</span></button>
+                    })}
+                  </div>
+                  {filteredEventFrames.length ? (
+                    <div className="exam-replay-grid">
+                      <ol id="exam-replay-list">
+                        {filteredEventFrames.map(frame => {
+                          const group = replayGroupOf(frame.event)
+                          const selected = frame.event.seq === selectedEventSeq
+                          return <li key={frame.event.seq}><button id={`exam-event-${frame.event.seq}`} type="button" data-event-seq={frame.event.seq} className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => setSelectedEventSeq(frame.event.seq)}><span>{String(frame.event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(frame.event, frame.state)}</b><small>世界第 {frame.day} 日 · {replayGroupLabels[group]}</small></div><ArrowRight size={13} /></button></li>
+                        })}
+                      </ol>
+                      <aside className="exam-replay-detail" aria-live="polite" aria-label="所选事件只读详情">
+                        {selectedEventFrame ? (
+                          <>
+                            <header><span>事件 {String(selectedEventFrame.event.seq).padStart(2, '0')} · 世界第 {selectedEventFrame.day} 日</span><b>{replayGroupLabels[replayGroupOf(selectedEventFrame.event)]}</b></header>
+                            <h4>{examEventLabel(selectedEventFrame.event, selectedEventFrame.state)}</h4>
+                            <p>{examEventDetail(selectedEventFrame.event, selectedEventFrame.state)}</p>
+                            <footer><ScrollText size={13} />只读回放 · 按事件发生当时的认知投影</footer>
+                          </>
+                        ) : <p className="exam-replay-empty">选择一条事件，查看当时可知的详情。</p>}
+                      </aside>
+                    </div>
+                  ) : <p className="exam-replay-empty">这一组尚无事件。</p>}
+                </div>
+              )}
             </section>
 
             <AnimatePresence initial={false}>

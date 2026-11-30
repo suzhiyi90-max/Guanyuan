@@ -567,6 +567,20 @@ export function projectExamPreview(events: readonly ExamEvent[]): ExamState {
   return events.reduce(applyEvent, createInitialExamState())
 }
 
+export interface ExamEventFrame {
+  event: ExamEvent
+  state: ExamState
+  day: number
+}
+
+export function examEventFrames(events: readonly ExamEvent[]): ExamEventFrame[] {
+  let state = createInitialExamState()
+  return events.map(event => {
+    state = applyEvent(state, event)
+    return { event, state, day: state.worldDay }
+  })
+}
+
 export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamCommand): ExamDispatchResult {
   const state = projectExamPreview(events)
   const reject = (reason: string): ExamDispatchResult => ({ events, state, rejected: reason })
