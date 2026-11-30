@@ -20,6 +20,13 @@ export const provisionalExamConfig = {
         review: { title: '请关系方过目', detail: '把同一份成果给已形成的关系看一次，只留下真实回看，不保证承诺或结果。', badge: '请益 · NPC 自主' },
       },
     },
+    response: {
+      title: '让成果再走一步。',
+      notice: '把第一份成果送请回访，世界会继续一日；关系方只回看已经发生的成果，不替你承诺任命、收入、考期或下一次结果。',
+      action: '送请回访 · 等一日',
+      closedTitle: '第二阶段，已经收束。',
+      closedBody: '成果与回访都已入卷。这里不替正式人生预写下一步，只把当前阶段完整留下。',
+    },
   },
   waitingSchedules: {
     notice: '候榜一日只是 provisional 生活取舍，不是史实考期或生活规范。',
@@ -189,6 +196,8 @@ export interface ExamChapterState {
   workMode: ExamWorkMode | null
   workDay: number | null
   workOutcome: string | null
+  responseDay: number | null
+  response: string | null
 }
 
 export interface ExamChapterCheckpoint {
@@ -240,6 +249,7 @@ export type ExamEventKind =
   | 'chapter.sealed'
   | 'chapter.next-day'
   | 'chapter.worked'
+  | 'chapter.response-received'
 
 export interface ExamEvent {
   seq: number
@@ -270,6 +280,7 @@ export type ExamCommand =
   | { kind: 'chapter.sealed' }
   | { kind: 'chapter.next-day' }
   | { kind: 'chapter.worked'; mode: ExamWorkMode }
+  | { kind: 'chapter.response-awaited' }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -288,7 +299,7 @@ export function createInitialExamState(): ExamState {
     letter: { status: 'none', topic: null, sentDay: null, receivedDay: null, readDay: null, replyChoice: null, replyDay: null, reply: null },
     livelihood: { status: 'none', plan: null, preparedDay: null, outcome: null },
     branchPlan: { status: 'none', branch: null, plan: null, preparedDay: null, outcome: null },
-    chapter: { status: 'open', sealedDay: null, nextDay: null, workMode: null, workDay: null, workOutcome: null },
+    chapter: { status: 'open', sealedDay: null, nextDay: null, workMode: null, workDay: null, workOutcome: null, responseDay: null, response: null },
     log: [],
     npcActions: 0,
     quietPeriods: 0,
@@ -340,6 +351,13 @@ function chapterWorkOutcome(state: ExamState, mode: ExamWorkMode): string {
   return mode === 'review'
     ? `${plan.outcome} ${relation}已看过这份成果，只留下回看，不保证承诺或结果。`
     : `${plan.outcome} 第一份成果由你独自完成，没有新增往来。`
+}
+
+function chapterResponseOutcome(state: ExamState): string {
+  const relation = state.relations[0]?.label ?? '关系方'
+  return state.chapter.workMode === 'review'
+    ? `${relation}回看了你送来的成果，补了一句：既已请益，就把仍待修改处留下；后续仍不预写结果。`
+    : `${relation}在下一日看过你送来的成果，只留下回访；没有替你承诺结果。`
 }
 
 function applyEvent(state: ExamState, event: ExamEvent): ExamState {
@@ -532,6 +550,16 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
       if (typeof outcome !== 'string' || !outcome.trim()) throw new Error('exam-chapter-work-outcome-invalid')
       return { ...state, worldDay: workDay, npcActions: state.npcActions + (mode === 'review' ? 1 : 0), chapter: { ...state.chapter, workMode: mode, workDay, workOutcome: outcome }, log: [...state.log, `${provisionalExamConfig.chapter.work.title} ${provisionalExamConfig.chapter.work.options[mode].title}`, outcome] }
     }
+    case 'chapter.response-received': {
+      if (state.stage !== 'settled' || state.chapter.workDay === null || !state.chapter.workMode) throw new Error('exam-chapter-work-required')
+      if (state.chapter.responseDay !== null) throw new Error('exam-chapter-response-already-received')
+      const responseDay = event.payload.responseDay
+      if (typeof responseDay !== 'number' || !Number.isSafeInteger(responseDay) || responseDay !== state.worldDay + 1) throw new Error('exam-chapter-response-day-invalid')
+      if (event.payload.workMode !== state.chapter.workMode) throw new Error('exam-chapter-response-mode-mismatch')
+      const response = event.payload.response
+      if (typeof response !== 'string' || !response.trim()) throw new Error('exam-chapter-response-invalid')
+      return { ...state, worldDay: responseDay, npcActions: state.npcActions + 1, chapter: { ...state.chapter, responseDay, response }, log: [...state.log, `${provisionalExamConfig.chapter.response.title} ${state.relations[0]?.label ?? '关系方'}回访`, response, provisionalExamConfig.chapter.response.closedBody] }
+    }
   }
 }
 
@@ -681,6 +709,12 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { mode: command.mode, workDay: state.worldDay + 1, planKind: plan.kind, planBranch: plan.branch, plan: plan.plan, outcome: chapterWorkOutcome(state, command.mode) })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'chapter.response-awaited') {
+    if (state.chapter.workDay === null || !state.chapter.workMode) return reject('chapter-work-required')
+    if (state.chapter.responseDay !== null) return reject('chapter-response-already-received')
+    const next = append(events, 'chapter.response-received', { responseDay: state.worldDay + 1, workMode: state.chapter.workMode, response: chapterResponseOutcome(state) })
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -733,6 +767,7 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
     case 'chapter.sealed': return '第一阶段封卷'
     case 'chapter.next-day': return '封卷后 · 进入下一日'
     case 'chapter.worked': return `第一份成果 · ${event.payload.mode === 'review' ? '请关系方过目' : '独自完成'}`
+    case 'chapter.response-received': return `成果回访 · ${state?.relations[0]?.label ?? '关系方'}回应`
   }
 }
 
@@ -788,6 +823,7 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
     case 'chapter.sealed': return typeof event.payload.sealedDay === 'number' ? `第一阶段在世界第${event.payload.sealedDay}日封卷；既有分支、关系、往来与计划保持不变。` : '第一阶段已封卷。'
     case 'chapter.next-day': return provisionalExamConfig.chapter.nextDayBody
     case 'chapter.worked': return typeof event.payload.outcome === 'string' ? event.payload.outcome : '第一份成果已入卷。'
+    case 'chapter.response-received': return typeof event.payload.response === 'string' ? event.payload.response : '关系方已回访，第二阶段收束。'
   }
 }
 
@@ -797,7 +833,7 @@ const eventKinds: readonly ExamEventKind[] = [
   'letter.sent', 'letter.received', 'letter.read', 'letter.replied',
   'livelihood.planned', 'livelihood.prepared',
   'branchplan.planned', 'branchplan.prepared',
-  'chapter.sealed', 'chapter.next-day', 'chapter.worked',
+  'chapter.sealed', 'chapter.next-day', 'chapter.worked', 'chapter.response-received',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {
@@ -838,6 +874,9 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
         || (payload.planKind !== 'livelihood' && payload.planKind !== 'branchplan')
         || (payload.planBranch !== 'passed' && payload.planBranch !== 'retry' && payload.planBranch !== 'other')
         || typeof payload.plan !== 'string' || typeof payload.outcome !== 'string' || !payload.outcome.trim())) return null
+      if (item.kind === 'chapter.response-received' && ((payload.workMode !== 'alone' && payload.workMode !== 'review')
+        || typeof payload.responseDay !== 'number' || !Number.isSafeInteger(payload.responseDay) || payload.responseDay < 1
+        || typeof payload.response !== 'string' || !payload.response.trim())) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
     }
     projectExamPreview(events)
