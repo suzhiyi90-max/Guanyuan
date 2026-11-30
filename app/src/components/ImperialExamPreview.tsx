@@ -17,6 +17,7 @@ import {
   type ExamEvent,
   type LetterReplyId,
   type LetterTopicId,
+  type LivelihoodPlanId,
   type WaitingScheduleId,
 } from '../game/imperial-exam-preview'
 import {
@@ -45,6 +46,9 @@ const waitingScheduleIcons = { review: BookOpen, company: MessagesSquare, rest: 
 const letterTopicIds = Object.keys(provisionalExamConfig.letter.topics) as LetterTopicId[]
 const letterReplyIds = Object.keys(provisionalExamConfig.letter.replies) as LetterReplyId[]
 const letterStatusCopy = { none: '尚未寄信', sent: '书信在途', received: '已送达 · 未拆读', read: '已拆读 · 待回信', replied: '回信已寄出' } as const
+const livelihoodPlanIds = Object.keys(provisionalExamConfig.branches.other.livelihood.options) as LivelihoodPlanId[]
+const livelihoodPlanIcons = { copywork: ScrollText, accounts: MessagesSquare, reading: BookOpen } as const
+const livelihoodStatusCopy = { none: '尚未定计', planned: '计划已定 · 待准备', prepared: '准备已入卷' } as const
 
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
@@ -191,6 +195,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const waitingConfig = state.waitingSchedule ? provisionalExamConfig.waitingSchedules.options[state.waitingSchedule] : null
   const letterTopicConfig = state.letter.topic ? provisionalExamConfig.letter.topics[state.letter.topic] : null
   const letterReplyConfig = state.letter.replyChoice ? provisionalExamConfig.letter.replies[state.letter.replyChoice] : null
+  const livelihoodConfig = state.livelihood.plan ? provisionalExamConfig.branches.other.livelihood.options[state.livelihood.plan] : null
   const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath' || event.kind.startsWith('letter.'))
   const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
@@ -365,6 +370,31 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <footer><span>{aftermathComplete ? '本页可回看、可带走；正式后续仍受 P1 与 P7b 闸门约束。' : '重复提交会由命令层拒绝，已入卷事件不会被覆盖。'}</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放这两步<ArrowRight size={12} /></button></footer>
                           </section>
                         )}
+                        {state.branch === 'other' && state.followUpCompleted && (
+                          <section className={`exam-livelihood is-${state.livelihood.status}`} aria-label="改途分支生计计划">
+                            <header><span><ScrollText size={15} />改途分支 / 生计计划</span><b>{livelihoodStatusCopy[state.livelihood.status]}</b></header>
+                            <div className="exam-livelihood-lead">
+                              <div><span className="eyebrow">世界第 {state.worldDay} 日 · 非仕途路径</span><h4>{state.livelihood.status === 'none' ? '先选一件能动手的事。' : state.livelihood.status === 'planned' ? '计划已定，用一日做准备。' : '第一份生计准备，已经留下。'}</h4><p>{provisionalExamConfig.branches.other.livelihood.notice}</p></div>
+                              <button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放生计事件<ArrowRight size={12} /></button>
+                            </div>
+                            {state.livelihood.status === 'none' && (
+                              <div className="exam-livelihood-options">
+                                {livelihoodPlanIds.map((id, index) => {
+                                  const option = provisionalExamConfig.branches.other.livelihood.options[id]
+                                  const Icon = livelihoodPlanIcons[id]
+                                  return <button key={id} type="button" onClick={() => run({ kind: 'livelihood.planned', plan: id })}><header><Icon size={17} /><span>{String(index + 1).padStart(2, '0')}</span></header><b>{option.title}</b><p>{option.detail}</p><em>定下这个方向<ArrowRight size={13} /></em></button>
+                                })}
+                              </div>
+                            )}
+                            {state.livelihood.status === 'planned' && livelihoodConfig && (
+                              <div className="exam-livelihood-planned" role="status"><BookOpen size={22} /><div><span>已定计划 / 尚未准备</span><b>{livelihoodConfig.title}</b><p>{livelihoodConfig.preparation}</p></div><button type="button" className="primary-button" onClick={() => run({ kind: 'livelihood.prepared' })}>用一日准备<ArrowRight size={15} /></button></div>
+                            )}
+                            {state.livelihood.status === 'prepared' && livelihoodConfig && (
+                              <div className="exam-livelihood-result" role="status"><Check size={20} /><div><span>生计准备 / 第 {state.livelihood.preparedDay} 日已入卷</span><b>{livelihoodConfig.title}</b><p>{state.livelihood.outcome}</p></div></div>
+                            )}
+                            <footer><span>选择→准备→留痕；准备真实推进世界日，但不生成收入、主顾、村名或官职。</span></footer>
+                          </section>
+                        )}
                         {state.followUpCompleted && (
                           <section className={`exam-letter is-${state.letter.status}`} aria-label="放榜后延时书信">
                             <header><span><Mail size={15} />放榜后延时书信</span><b>{letterStatusCopy[state.letter.status]}</b></header>
@@ -411,7 +441,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}{event.kind.startsWith('livelihood.') && <small>生计</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
 
             <AnimatePresence initial={false}>
@@ -423,7 +453,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       <article className="exam-portable-export">
                         <Download size={20} />
                         <h4>导出预览档</h4>
-                        <p>输出完整事件流、候榜日程、书信往来、阶段与关系后果，附 SHA-256 校验和。</p>
+                        <p>输出完整事件流、候榜日程、书信往来、生计计划与关系后果，附 SHA-256 校验和。</p>
                         <button type="button" className="primary-button" disabled={!events.length} onClick={() => void exportPreview()}>导出 JSON</button>
                       </article>
                       <article className="exam-portable-import">

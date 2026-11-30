@@ -138,12 +138,26 @@ try {
     const legacySettled = legacyParsed ? dispatchExamCommand(legacyParsed, { kind: 'branch.confirmed', branch: 'retry', confirmed: true }) : null
     const legacyFollowed = legacySettled ? dispatchExamCommand(legacySettled.events, { kind: 'followup.completed' }) : null
     const legacyAftermath = legacyFollowed ? dispatchExamCommand(legacyFollowed.events, { kind: 'npc.acted' }) : null
-    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false }
+    let other = dispatchExamCommand([], { kind: 'preview.started' }).events
+    other = dispatchExamCommand(other, { kind: 'life.prepared' }).events
+    other = dispatchExamCommand(other, { kind: 'registration.submitted' }).events
+    other = dispatchExamCommand(other, { kind: 'exam.sat' }).events
+    other = dispatchExamCommand(other, { kind: 'waiting.day.spent', schedule: 'rest' }).events
+    other = dispatchExamCommand(other, { kind: 'branch.confirmed', branch: 'other', confirmed: true }).events
+    other = dispatchExamCommand(other, { kind: 'followup.completed' }).events
+    const earlyLivelihoodPrepare = dispatchExamCommand(other, { kind: 'livelihood.prepared' })
+    const livelihoodPlanned = dispatchExamCommand(other, { kind: 'livelihood.planned', plan: 'accounts' })
+    const repeatedLivelihoodPlan = dispatchExamCommand(livelihoodPlanned.events, { kind: 'livelihood.planned', plan: 'accounts' })
+    const livelihoodPrepared = dispatchExamCommand(livelihoodPlanned.events, { kind: 'livelihood.prepared' })
+    const repeatedLivelihoodPrepare = dispatchExamCommand(livelihoodPrepared.events, { kind: 'livelihood.prepared' })
+    const wrongLivelihoodBranch = legacySettled ? dispatchExamCommand(legacySettled.events, { kind: 'livelihood.planned', plan: 'accounts' }) : null
+    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false, livelihood: { status: livelihoodPrepared.state.livelihood.status, plan: livelihoodPrepared.state.livelihood.plan, worldDay: livelihoodPrepared.state.worldDay, preparedDay: livelihoodPrepared.state.livelihood.preparedDay, outcome: livelihoodPrepared.state.livelihood.outcome, earlyPrepare: earlyLivelihoodPrepare.rejected, repeatedPlan: repeatedLivelihoodPlan.rejected, repeatedPrepare: repeatedLivelihoodPrepare.rejected, wrongBranch: wrongLivelihoodBranch?.rejected ?? null } }
   })
   assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 4 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents && item.letterStatus === 'replied' && item.letterWorldDay === 4 && item.letterReceivedDay === 4 && item.letterReadDay === 4 && item.letterReplyDay === 4 && item.letterReply && !item.unreadDetail.includes(item.letterReply) && item.earlyRead === 'letter-not-arrived' && item.earlyLetterReply === 'letter-unread' && item.repeatedWait === 'letter-not-in-transit' && item.repeatedRead === 'letter-not-arrived'), 'not all three branches complete a delayed letter without leaking its unread reply')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
   assert(domain.legacyStage === 'settled' && domain.legacyDay === 1 && domain.legacyAftermath, 'legacy preview event stream no longer replays or continue')
+  assert(domain.livelihood.status === 'prepared' && domain.livelihood.plan === 'accounts' && domain.livelihood.worldDay === 3 && domain.livelihood.preparedDay === 3 && domain.livelihood.outcome && domain.livelihood.earlyPrepare === 'livelihood-not-planned' && domain.livelihood.repeatedPlan === 'livelihood-already-planned' && domain.livelihood.repeatedPrepare === 'livelihood-not-planned' && domain.livelihood.wrongBranch === 'livelihood-branch-required', 'livelihood plan did not prepare once or enforce branch and repeat boundaries')
 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
@@ -268,6 +282,59 @@ try {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     assert(!overflow, `relationship day horizontal overflow at ${width}px`)
     await page.screenshot({ path: `${out}/p7a-aftermath-${width}.png`, fullPage: true })
+  }
+
+  assert(await page.locator('.exam-livelihood').count() === 0, 'livelihood plan leaked into a non-other branch')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: '重开预览档' }).click()
+  await page.getByRole('button', { name: '再点一次，确认重开' }).click()
+  await page.locator('.exam-empty-relations').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '开启空白预览档' }).click()
+  await page.getByRole('button', { name: '备好笔墨与盘缠' }).click()
+  await page.getByRole('button', { name: '提交报名资格' }).click()
+  await page.getByRole('button', { name: '参加考试' }).click()
+  await page.locator('.exam-waiting-schedule').getByRole('button', { name: /在客栈歇一日/ }).click()
+  await page.locator('.exam-branch-grid button').filter({ hasText: '改途不入仕' }).click()
+  await page.getByRole('button', { name: '确认入卷' }).click()
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '完成这一步' }).click()
+  await page.locator('.exam-livelihood.is-none').waitFor({ state: 'visible' })
+  await page.locator('.exam-livelihood-options').getByRole('button', { name: /随师友学记账/ }).click()
+  await page.locator('.exam-livelihood.is-planned').waitFor({ state: 'visible' })
+  await page.locator('.exam-livelihood').getByRole('button', { name: '用一日准备' }).click()
+  await page.locator('.exam-livelihood.is-prepared').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-world-state').filter({ hasText: '世界第' }).innerText()).includes('世界第 3 日'), 'livelihood preparation did not advance the world day')
+  assert((await page.locator('.exam-livelihood-result').innerText()).includes('生计试记已入卷'), 'livelihood outcome missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('生计准备 · 随师友学记账'), 'replay missing livelihood preparation')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
+  await page.locator('.exam-livelihood.is-prepared').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-livelihood-result').innerText()).includes('生计试记已入卷'), 'livelihood preparation did not restore after reload')
+
+  await page.getByRole('button', { name: '便携存读档' }).click()
+  const livelihoodDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 JSON' }).click()
+  const livelihoodDownload = await livelihoodDownloadPromise
+  const livelihoodDownloadPath = await livelihoodDownload.path()
+  const livelihoodExport = JSON.parse(readFileSync(livelihoodDownloadPath, 'utf8'))
+  assert(livelihoodExport.eventCount === 9 && livelihoodExport.events.some(event => event.kind === 'livelihood.prepared' && event.payload.plan === 'accounts'), 'portable export missing livelihood preparation')
+  await page.locator('#exam-portable-paper').getByRole('button', { name: '收起' }).click()
+  await page.getByRole('button', { name: '重开预览档' }).click()
+  await page.getByRole('button', { name: '再点一次，确认重开' }).click()
+  await page.locator('.exam-empty-relations').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '便携存读档' }).click()
+  await page.locator('input[type="file"]').setInputFiles(livelihoodDownloadPath)
+  await page.locator('.exam-import-preview').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '确认导入' }).click()
+  await page.locator('.exam-livelihood.is-prepared').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-livelihood-result').innerText()).includes('生计试记已入卷'), 'portable import did not restore livelihood preparation')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-livelihood-result').scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `livelihood result horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-livelihood-${width}.png`, fullPage: true })
   }
 
   console.log('P7a imperial exam preview contract PASS')

@@ -89,6 +89,14 @@ export const provisionalExamConfig = {
       next: '非仕途路径已开启，不继承官职。',
       letterReply: '师友回信：生计还须慢慢谋；先做手边能做的事，不补写收入。',
       followUp: { action: '拜访师友谋生计', detail: '与已形成的师友关系商议一项生计，不授予官职，也不补写收入。', outcome: '师友往来已入卷，非仕途生计仍待后续行动。' },
+      livelihood: {
+        notice: '生计计划只为 provisional 非仕途路径留痕，不预写收入、主顾、村名或官职。',
+        options: {
+          copywork: { title: '替人抄书', detail: '先接一处 provisional 抄写活，不写银钱数目。', preparation: '把纸墨与交卷要求列清，用一日做出第一份样本。', outcome: '第一份抄书样本已留卷；尚无收入入账，也不预写主顾。' },
+          accounts: { title: '随师友学记账', detail: '请已形成的师友看看记账条目，不建立雇佣或分成。', preparation: '用一日整理试记，只练方法，不记真实钱数。', outcome: '生计试记已入卷；仍待后续行动，不补写收入或官职。' },
+          reading: { title: '在乡塾帮读', detail: '先帮乡塾整理读物，不虚构村名、学生或报酬。', preparation: '用一日列出助读次序，先留一份 provisional 备课稿。', outcome: '助读次序与备课稿已留卷；没有预写报酬或任职。' },
+        },
+      },
       aftermath: {
         npc: { title: '师友回说生计着落', detail: '让已形成的师友关系回应这次来访；只写往来，不补收入。', outcome: '师友回了话，生计仍待后续行动；没有补写收入或官职。' },
         quiet: { title: '师友往来暂歇一日', detail: '世界推进一日，非仕途路径与关系继续，不补写生计结果。', outcome: '世界过去一日，非仕途路径继续，师友关系没有退回空白。' },
@@ -101,8 +109,10 @@ export type ExamBranchId = keyof typeof provisionalExamConfig.branches
 export type WaitingScheduleId = keyof typeof provisionalExamConfig.waitingSchedules.options
 export type LetterTopicId = keyof typeof provisionalExamConfig.letter.topics
 export type LetterReplyId = keyof typeof provisionalExamConfig.letter.replies
+export type LivelihoodPlanId = keyof typeof provisionalExamConfig.branches.other.livelihood.options
 export type ExamStage = 'idle' | 'blank' | 'prepared' | 'registered' | 'examined' | 'settled'
 export type LetterStatus = 'none' | 'sent' | 'received' | 'read' | 'replied'
+export type LivelihoodStatus = 'none' | 'planned' | 'prepared'
 
 export interface ExamRelation {
   id: string
@@ -121,6 +131,13 @@ export interface ExamLetterState {
   reply: string | null
 }
 
+export interface ExamLivelihoodState {
+  status: LivelihoodStatus
+  plan: LivelihoodPlanId | null
+  preparedDay: number | null
+  outcome: string | null
+}
+
 export interface ExamState {
   stage: ExamStage
   worldDay: number
@@ -129,6 +146,7 @@ export interface ExamState {
   branch: ExamBranchId | null
   relations: ExamRelation[]
   letter: ExamLetterState
+  livelihood: ExamLivelihoodState
   log: string[]
   npcActions: number
   quietPeriods: number
@@ -153,6 +171,8 @@ export type ExamEventKind =
   | 'letter.received'
   | 'letter.read'
   | 'letter.replied'
+  | 'livelihood.planned'
+  | 'livelihood.prepared'
 
 export interface ExamEvent {
   seq: number
@@ -176,6 +196,8 @@ export type ExamCommand =
   | { kind: 'letter.waited' }
   | { kind: 'letter.read' }
   | { kind: 'letter.replied'; choice: LetterReplyId }
+  | { kind: 'livelihood.planned'; plan: LivelihoodPlanId }
+  | { kind: 'livelihood.prepared' }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -192,6 +214,7 @@ export function createInitialExamState(): ExamState {
     branch: null,
     relations: [],
     letter: { status: 'none', topic: null, sentDay: null, receivedDay: null, readDay: null, replyChoice: null, replyDay: null, reply: null },
+    livelihood: { status: 'none', plan: null, preparedDay: null, outcome: null },
     log: [],
     npcActions: 0,
     quietPeriods: 0,
@@ -320,6 +343,29 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
       if (!option) throw new Error('exam-letter-reply-choice-invalid')
       return { ...state, letter: { ...state.letter, status: 'replied', replyChoice: choice, replyDay: state.worldDay }, log: [...state.log, option.outcome] }
     }
+    case 'livelihood.planned': {
+      if (state.stage !== 'settled' || state.branch !== 'other' || !state.followUpCompleted) throw new Error('exam-livelihood-branch-required')
+      if (state.livelihood.status !== 'none') throw new Error('exam-livelihood-already-planned')
+      const plan = event.payload.plan as LivelihoodPlanId
+      const option = provisionalExamConfig.branches.other.livelihood.options[plan]
+      if (!option) throw new Error('exam-livelihood-plan-invalid')
+      return { ...state, livelihood: { ...state.livelihood, status: 'planned', plan }, log: [...state.log, `生计计划：${option.title}`, option.detail] }
+    }
+    case 'livelihood.prepared': {
+      if (state.stage !== 'settled' || state.branch !== 'other' || state.livelihood.status !== 'planned' || !state.livelihood.plan) throw new Error('exam-livelihood-not-planned')
+      const plan = state.livelihood.plan
+      if (event.payload.plan !== plan) throw new Error('exam-livelihood-plan-mismatch')
+      const preparedDay = event.payload.preparedDay
+      if (typeof preparedDay !== 'number' || !Number.isSafeInteger(preparedDay) || preparedDay !== state.worldDay + 1) throw new Error('exam-livelihood-prepared-day-invalid')
+      if (typeof event.payload.outcome !== 'string' || !event.payload.outcome.trim()) throw new Error('exam-livelihood-outcome-invalid')
+      const option = provisionalExamConfig.branches.other.livelihood.options[plan]
+      return {
+        ...state,
+        worldDay: preparedDay,
+        livelihood: { ...state.livelihood, status: 'prepared', preparedDay, outcome: event.payload.outcome },
+        log: [...state.log, `生计准备：${option.preparation}`, event.payload.outcome],
+      }
+    }
   }
 }
 
@@ -419,6 +465,19 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { choice: command.choice })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'livelihood.planned') {
+    if (state.stage !== 'settled' || state.branch !== 'other' || !state.followUpCompleted) return reject('livelihood-branch-required')
+    if (state.livelihood.status !== 'none') return reject('livelihood-already-planned')
+    if (!provisionalExamConfig.branches.other.livelihood.options[command.plan]) return reject('livelihood-plan-invalid')
+    const next = append(events, command.kind, { plan: command.plan })
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'livelihood.prepared') {
+    if (state.stage !== 'settled' || state.branch !== 'other' || state.livelihood.status !== 'planned' || !state.livelihood.plan) return reject('livelihood-not-planned')
+    const option = provisionalExamConfig.branches.other.livelihood.options[state.livelihood.plan]
+    const next = append(events, command.kind, { plan: state.livelihood.plan, preparedDay: state.worldDay + 1, outcome: option.outcome })
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -449,6 +508,14 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
     case 'letter.replied': {
       const choice = provisionalExamConfig.letter.replies[event.payload.choice as LetterReplyId]
       return choice ? `写回书信 · ${choice.title}` : '写回书信'
+    }
+    case 'livelihood.planned': {
+      const plan = provisionalExamConfig.branches.other.livelihood.options[event.payload.plan as LivelihoodPlanId]
+      return plan ? `生计计划 · ${plan.title}` : '生计计划'
+    }
+    case 'livelihood.prepared': {
+      const plan = provisionalExamConfig.branches.other.livelihood.options[event.payload.plan as LivelihoodPlanId]
+      return plan ? `生计准备 · ${plan.title}` : '生计准备'
     }
   }
 }
@@ -491,6 +558,11 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
       const choice = provisionalExamConfig.letter.replies[event.payload.choice as LetterReplyId]
       return choice?.outcome ?? '回信已寄出。'
     }
+    case 'livelihood.planned': {
+      const plan = provisionalExamConfig.branches.other.livelihood.options[event.payload.plan as LivelihoodPlanId]
+      return plan ? `生计计划已定：${plan.detail}` : '生计计划已写入事件流。'
+    }
+    case 'livelihood.prepared': return typeof event.payload.outcome === 'string' ? event.payload.outcome : '生计准备已入卷。'
   }
 }
 
@@ -498,6 +570,7 @@ const eventKinds: readonly ExamEventKind[] = [
   'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat', 'waiting.day.spent',
   'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',
   'letter.sent', 'letter.received', 'letter.read', 'letter.replied',
+  'livelihood.planned', 'livelihood.prepared',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {
@@ -523,6 +596,10 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
         || typeof payload.receivedDay !== 'number' || !Number.isSafeInteger(payload.receivedDay) || payload.receivedDay < 1
         || typeof payload.reply !== 'string' || !payload.reply.trim())) return null
       if (item.kind === 'letter.replied' && !provisionalExamConfig.letter.replies[payload.choice as LetterReplyId]) return null
+      if (item.kind === 'livelihood.planned' && !provisionalExamConfig.branches.other.livelihood.options[payload.plan as LivelihoodPlanId]) return null
+      if (item.kind === 'livelihood.prepared' && (!provisionalExamConfig.branches.other.livelihood.options[payload.plan as LivelihoodPlanId]
+        || typeof payload.preparedDay !== 'number' || !Number.isSafeInteger(payload.preparedDay) || payload.preparedDay < 1
+        || typeof payload.outcome !== 'string' || !payload.outcome.trim())) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
     }
     projectExamPreview(events)

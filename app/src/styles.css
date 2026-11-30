@@ -734,6 +734,35 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-letter > footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbb99c; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .exam-letter > footer > button { flex: 0 0 auto; }
 .exam-letter.is-replied { border-left-color: var(--success); }
+.exam-livelihood { grid-column: 1 / -1; min-width: 0; padding: 16px; border: 1px solid #b9a98d; border-left: 3px solid #5f7568; background-color: #f3efe3; background-image: var(--paper-grain); background-size: 420px; background-blend-mode: multiply; box-shadow: inset 0 0 0 3px #fbf6eb88; }
+.exam-livelihood > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px dashed #cbb99c; color: #5f7568; font: 600 8px/1.5 var(--serif); letter-spacing: .08em; }
+.exam-livelihood > header > span { display: inline-flex; align-items: center; gap: 7px; }
+.exam-livelihood > header b { color: var(--indigo); font: 600 9px var(--sans); white-space: nowrap; }
+.exam-livelihood-lead { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 13px 0 12px; }
+.exam-livelihood-lead > div { min-width: 0; }
+.exam-livelihood-lead h4 { margin-top: 5px; color: var(--ink-0); font: 600 19px/1.4 var(--serif); letter-spacing: .03em; }
+.exam-livelihood-lead p { max-width: 660px; margin-top: 6px; color: var(--ink-2); font: 9px/1.85 var(--serif); }
+.exam-livelihood-lead > button { flex: 0 0 auto; margin-bottom: 2px; }
+.exam-livelihood-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.exam-livelihood-options > button { min-width: 0; min-height: 174px; display: flex; flex-direction: column; padding: 13px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--ink-2); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+.exam-livelihood-options > button > header { display: flex; align-items: center; justify-content: space-between; color: #5f7568; }
+.exam-livelihood-options > button > header > span { color: #b0a188; font: 7px var(--sans); }
+.exam-livelihood-options > button > b { margin-top: 10px; color: var(--ink-0); font: 600 15px/1.5 var(--serif); }
+.exam-livelihood-options > button > p { flex: 1; margin-top: 7px; color: var(--ink-2); font: 8.5px/1.8 var(--serif); }
+.exam-livelihood-options > button > em { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--cinnabar-dark); font: normal 8px var(--serif); }
+.exam-livelihood-options > button:hover { border-color: #a33a2b77; background: #fffaf0; box-shadow: 0 8px 20px #56482e10; transform: translateY(-2px); }
+.exam-livelihood-options > button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.exam-livelihood-planned, .exam-livelihood-result { display: flex; align-items: center; gap: 13px; padding: 14px; border: 1px solid #b58a4266; background: #b58a420b; color: #866225; }
+.exam-livelihood-planned > svg, .exam-livelihood-result > svg { flex: 0 0 auto; }
+.exam-livelihood-planned > div, .exam-livelihood-result > div { min-width: 0; flex: 1; }
+.exam-livelihood-planned span, .exam-livelihood-result span { color: #866225; font: 7.5px var(--serif); letter-spacing: .08em; }
+.exam-livelihood-planned b, .exam-livelihood-result b { display: block; margin-top: 4px; color: var(--ink-0); font: 600 14px var(--serif); }
+.exam-livelihood-planned p, .exam-livelihood-result p { margin-top: 5px; color: var(--ink-2); font: 8.5px/1.75 var(--serif); }
+.exam-livelihood-planned > button { flex: 0 0 auto; min-height: 44px; font-size: 9px; }
+.exam-livelihood-result { border-color: #778a7b77; background: #778a7b09; color: var(--success); }
+.exam-livelihood-result span { color: var(--success); }
+.exam-livelihood > footer { margin-top: 11px; padding-top: 9px; border-top: 1px dashed #cbb99c; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.exam-livelihood.is-prepared { border-left-color: var(--success); }
 .exam-settled-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
 .exam-replay { margin-top: 22px; border-top: 1px solid #d8cab3; }
 .exam-replay-toggle { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-1); font: 600 10px var(--serif); cursor: pointer; }
@@ -782,6 +811,11 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-letter-topics { grid-template-columns: minmax(0, 1fr); }
   .exam-letter-topics > button { min-height: 0; }
   .exam-letter-lead { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .exam-livelihood-options { grid-template-columns: minmax(0, 1fr); }
+  .exam-livelihood-options > button { min-height: 0; }
+  .exam-livelihood-lead { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .exam-livelihood-planned { align-items: flex-start; flex-wrap: wrap; }
+  .exam-livelihood-planned > button { width: 100%; }
   .exam-letter-transit, .exam-letter-sealed { align-items: flex-start; flex-wrap: wrap; }
   .exam-letter-transit > button, .exam-letter-sealed > button { width: 100%; }
   .exam-empty-relations { grid-template-columns: auto minmax(0, 1fr); }
@@ -814,6 +848,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .exam-letter { padding: 13px; }
   .exam-letter > header { align-items: flex-start; }
   .exam-letter > footer { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .exam-livelihood { padding: 13px; }
+  .exam-livelihood > header { align-items: flex-start; }
   .exam-letter-replies { align-items: flex-start; flex-direction: column; gap: 8px; }
   .exam-letter-replies > div { width: 100%; }
   .exam-letter-replies button { width: 100%; }
