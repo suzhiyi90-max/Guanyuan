@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, MessagesSquare, Network, RotateCcw, ScrollText, Sparkles, Sunrise, Upload, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Download, FileCheck2, Mail, MailOpen, MessagesSquare, Network, RotateCcw, ScrollText, Send, Sparkles, Sunrise, Upload, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
@@ -15,6 +15,8 @@ import {
   type ExamBranchId,
   type ExamCommand,
   type ExamEvent,
+  type LetterReplyId,
+  type LetterTopicId,
   type WaitingScheduleId,
 } from '../game/imperial-exam-preview'
 import {
@@ -40,6 +42,9 @@ const stepIndexByStage = { idle: 0, blank: 1, prepared: 2, registered: 3, examin
 const stageShort = { idle: '尚未开局', blank: '生活准备', prepared: '准备完成', registered: '已报名', examined: '待分支', settled: '已结算' } as const
 const waitingScheduleIds = Object.keys(provisionalExamConfig.waitingSchedules.options) as WaitingScheduleId[]
 const waitingScheduleIcons = { review: BookOpen, company: MessagesSquare, rest: Sunrise } as const
+const letterTopicIds = Object.keys(provisionalExamConfig.letter.topics) as LetterTopicId[]
+const letterReplyIds = Object.keys(provisionalExamConfig.letter.replies) as LetterReplyId[]
+const letterStatusCopy = { none: '尚未寄信', sent: '书信在途', received: '已送达 · 未拆读', read: '已拆读 · 待回信', replied: '回信已寄出' } as const
 
 export function ImperialExamPreview({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
@@ -184,7 +189,9 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const resultsReleased = state.worldDay >= state.resultReleaseDay
   const daysToResults = Math.max(0, state.resultReleaseDay - state.worldDay)
   const waitingConfig = state.waitingSchedule ? provisionalExamConfig.waitingSchedules.options[state.waitingSchedule] : null
-  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath')
+  const letterTopicConfig = state.letter.topic ? provisionalExamConfig.letter.topics[state.letter.topic] : null
+  const letterReplyConfig = state.letter.replyChoice ? provisionalExamConfig.letter.replies[state.letter.replyChoice] : null
+  const relationEvents = events.filter(event => event.kind === 'branch.confirmed' || event.kind === 'followup.completed' || event.payload.phase === 'aftermath' || event.kind.startsWith('letter.'))
   const archiveEvents = archiveTab === 'relation' ? relationEvents : events
 
   return (
@@ -312,7 +319,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                           <button id="exam-archive-tab-life" type="button" role="tab" aria-selected={archiveTab === 'life'} aria-controls="exam-archive-panel" tabIndex={archiveTab === 'life' ? 0 : -1} onClick={() => setArchiveTab('life')}>完整履历</button>
                         </div>
                         <ol id="exam-archive-panel" role="tabpanel" aria-labelledby={`exam-archive-tab-${archiveTab}`} className="exam-archive-timeline">
-                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}</li>)}
+                          {archiveEvents.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><div><b>{examEventLabel(event, state)}</b><p>{examEventDetail(event, state)}</p></div>{event.kind === 'branch.confirmed' && <small>关系形成</small>}{event.kind === 'followup.completed' && <small>后续往来</small>}{event.payload.phase === 'aftermath' && <small>考后关系日</small>}{event.kind.startsWith('letter.') && <small>书信往来</small>}</li>)}
                         </ol>
                         <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
                       </motion.section>
@@ -358,6 +365,42 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <footer><span>{aftermathComplete ? '本页可回看、可带走；正式后续仍受 P1 与 P7b 闸门约束。' : '重复提交会由命令层拒绝，已入卷事件不会被覆盖。'}</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放这两步<ArrowRight size={12} /></button></footer>
                           </section>
                         )}
+                        {state.followUpCompleted && (
+                          <section className={`exam-letter is-${state.letter.status}`} aria-label="放榜后延时书信">
+                            <header><span><Mail size={15} />放榜后延时书信</span><b>{letterStatusCopy[state.letter.status]}</b></header>
+                            <div className="exam-letter-lead">
+                              <div><span className="eyebrow">世界第 {state.worldDay} 日 · 致 / 来自 {state.relations[0]?.label}</span><h4>{state.letter.status === 'none' ? '写一封信，让关系继续走。' : state.letter.status === 'sent' ? '信已寄出，世界不会停等。' : state.letter.status === 'received' ? '回信到了，但还没有拆。' : state.letter.status === 'read' ? '读到了，再决定怎么回。' : '这一封往来，已经入卷。'}</h4><p>{provisionalExamConfig.letter.notice}</p></div>
+                              <button type="button" className="text-link" onClick={openRelationArchive}>回看书信往来<ArrowRight size={12} /></button>
+                            </div>
+                            {state.letter.status === 'none' && (
+                              <div className="exam-letter-topics">
+                                {letterTopicIds.map((id, index) => {
+                                  const topic = provisionalExamConfig.letter.topics[id]
+                                  return <button key={id} type="button" onClick={() => run({ kind: 'letter.sent', topic: id })}><header><Send size={16} /><span>{String(index + 1).padStart(2, '0')}</span></header><b>{topic.title}</b><p>{topic.detail}</p><em>写这一封<ArrowRight size={13} /></em></button>
+                                })}
+                              </div>
+                            )}
+                            {state.letter.status === 'sent' && (
+                              <div className="exam-letter-transit" role="status"><Clock3 size={20} /><div><span>书信在途 / 尚未收到回信</span><b>{letterTopicConfig?.title} · 第 {state.letter.sentDay} 日寄出</b><p>预计世界第 {(state.letter.sentDay ?? state.worldDay) + provisionalExamConfig.letter.deliveryDays} 日送达；等待会真实推进世界日。</p></div><button type="button" className="primary-button" onClick={() => run({ kind: 'letter.waited' })}>等一日 · 世界继续<ArrowRight size={15} /></button></div>
+                            )}
+                            {state.letter.status === 'received' && (
+                              <div className="exam-letter-sealed" role="status"><Mail size={24} /><div><span>回信已送达 / 封蜡完好</span><b>来自 {state.relations[0]?.label} 的回信</b><p>内容尚未进入你的认知。只有拆读后，正文才会出现在书信纸与关系档案。</p></div><button type="button" className="primary-button" onClick={() => run({ kind: 'letter.read' })}>拆读回信<MailOpen size={15} /></button></div>
+                            )}
+                            {(state.letter.status === 'read' || state.letter.status === 'replied') && state.letter.reply && (
+                              <div className="exam-letter-opened">
+                                <article className="exam-letter-incoming"><header><MailOpen size={16} /><span>来自 {state.relations[0]?.label} / 第 {state.letter.receivedDay} 日送达</span></header><p>{state.letter.reply}</p></article>
+                                {state.letter.status === 'read' && (
+                                  <div className="exam-letter-replies"><span>选择回信口径</span><div>{letterReplyIds.map(id => {
+                                    const reply = provisionalExamConfig.letter.replies[id]
+                                    return <button key={id} type="button" className="outline-button" onClick={() => run({ kind: 'letter.replied', choice: id })}>{reply.title}<ArrowRight size={14} /></button>
+                                  })}</div></div>
+                                )}
+                                {state.letter.status === 'replied' && letterReplyConfig && <div className="exam-letter-outgoing" role="status"><Check size={16} /><div><span>回信已寄出 / 第 {state.letter.replyDay} 日</span><b>{letterReplyConfig.title}</b><p>{letterReplyConfig.outcome}</p></div></div>}
+                              </div>
+                            )}
+                            <footer><span>寄出→在途→送达→拆读→回信；每一步都由独立事件提交，拒绝不会推进世界日。</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放书信事件<ArrowRight size={12} /></button></footer>
+                          </section>
+                        )}
                         <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
                       </motion.div>
                     )}
@@ -368,7 +411,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
             <section className="exam-replay">
               <button type="button" className="exam-replay-toggle" aria-expanded={replayOpen} aria-controls="exam-replay-list" onClick={() => setReplayOpen(value => !value)}><ScrollText size={15} />事件流回放<span>{events.length} 条</span><ChevronDown size={14} className={replayOpen ? 'is-open' : ''} /></button>
-              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
+              {replayOpen && <ol id="exam-replay-list">{events.length ? events.map(event => <li key={event.seq}><span>{String(event.seq).padStart(2, '0')}</span><b>{examEventLabel(event, state)}</b>{event.kind === 'branch.confirmed' && <small>{provisionalExamConfig.branches[event.payload.branch as ExamBranchId]?.title}</small>}{event.kind === 'waiting.day.spent' && <small>候榜日程</small>}{event.payload.phase === 'aftermath' && <small>关系后续日</small>}{event.kind.startsWith('letter.') && <small>书信</small>}</li>) : <li className="exam-replay-empty">尚无事件。开启预览档后，命令会逐条留在这里。</li>}</ol>}
             </section>
 
             <AnimatePresence initial={false}>
@@ -380,7 +423,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                       <article className="exam-portable-export">
                         <Download size={20} />
                         <h4>导出预览档</h4>
-                        <p>输出完整事件流、候榜日程、阶段、关系与后续后果，附 SHA-256 校验和。</p>
+                        <p>输出完整事件流、候榜日程、书信往来、阶段与关系后果，附 SHA-256 校验和。</p>
                         <button type="button" className="primary-button" disabled={!events.length} onClick={() => void exportPreview()}>导出 JSON</button>
                       </article>
                       <article className="exam-portable-import">

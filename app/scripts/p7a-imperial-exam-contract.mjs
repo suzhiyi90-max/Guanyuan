@@ -91,6 +91,7 @@ try {
   const domain = await page.evaluate(async () => {
     const {
       dispatchExamCommand,
+      examEventDetail,
       parseExamEvents,
       projectExamPreview,
       serializeExamEvents,
@@ -116,7 +117,16 @@ try {
       const rested = dispatchExamCommand(responded.events, { kind: 'quiet.period' })
       const repeatedResponse = dispatchExamCommand(responded.events, { kind: 'npc.acted' })
       const repeatedRest = dispatchExamCommand(rested.events, { kind: 'quiet.period' })
-      return { branch, schedule, stage: followed.state.stage, worldDay: rested.state.worldDay, waitingSchedule: waited.state.waitingSchedule, npcDelta: waited.state.npcActions - examined.state.npcActions, quietDelta: waited.state.quietPeriods - examined.state.quietPeriods, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: rested.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, beforeFollowUp: beforeFollowUp.rejected, aftermathNpc: responded.state.aftermathNpcActed, aftermathQuiet: rested.state.aftermathQuietPeriod, repeatedResponse: repeatedResponse.rejected, repeatedRest: repeatedRest.rejected, responseEvents: responded.events.length, restEvents: rested.events.length, early: early.rejected, earlyBranch: earlyBranch.rejected, earlySchedule: earlySchedule.rejected, repeatedWaiting: repeatedWaiting.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events }
+      const letterSent = dispatchExamCommand(rested.events, { kind: 'letter.sent', topic: 'plans' })
+      const earlyRead = dispatchExamCommand(letterSent.events, { kind: 'letter.read' })
+      const earlyLetterReply = dispatchExamCommand(letterSent.events, { kind: 'letter.replied', choice: 'continue' })
+      const letterReceived = dispatchExamCommand(letterSent.events, { kind: 'letter.waited' })
+      const unreadDetail = examEventDetail(letterReceived.events.at(-1), letterReceived.state)
+      const repeatedWait = dispatchExamCommand(letterReceived.events, { kind: 'letter.waited' })
+      const letterRead = dispatchExamCommand(letterReceived.events, { kind: 'letter.read' })
+      const repeatedRead = dispatchExamCommand(letterRead.events, { kind: 'letter.read' })
+      const letterReplied = dispatchExamCommand(letterRead.events, { kind: 'letter.replied', choice: 'continue' })
+      return { branch, schedule, stage: followed.state.stage, worldDay: letterReplied.state.worldDay, waitingSchedule: waited.state.waitingSchedule, npcDelta: waited.state.npcActions - examined.state.npcActions, quietDelta: waited.state.quietPeriods - examined.state.quietPeriods, relation: followed.state.relations[0]?.label, followUp: followed.state.followUpCompleted, outcome: letterReplied.state.log.at(-1), rejected: followed.rejected, repeatRejected: repeated.rejected, beforeFollowUp: beforeFollowUp.rejected, aftermathNpc: responded.state.aftermathNpcActed, aftermathQuiet: rested.state.aftermathQuietPeriod, repeatedResponse: repeatedResponse.rejected, repeatedRest: repeatedRest.rejected, responseEvents: responded.events.length, restEvents: rested.events.length, early: early.rejected, earlyBranch: earlyBranch.rejected, earlySchedule: earlySchedule.rejected, repeatedWaiting: repeatedWaiting.rejected, checked: checked.rejected, readChangedEvents: checked.events !== waited.events, letterStatus: letterReplied.state.letter.status, letterWorldDay: letterReplied.state.worldDay, letterReceivedDay: letterReceived.state.letter.receivedDay, letterReadDay: letterRead.state.letter.readDay, letterReplyDay: letterReplied.state.letter.replyDay, letterReply: letterReplied.state.letter.reply, unreadDetail, earlyRead: earlyRead.rejected, earlyLetterReply: earlyLetterReply.rejected, repeatedWait: repeatedWait.rejected, repeatedRead: repeatedRead.rejected }
     })
     const rejected = dispatchExamCommand(dispatchExamCommand([], { kind: 'preview.started' }).events, { kind: 'registration.submitted' })
     const roundtrip = parseExamEvents(serializeExamEvents(dispatchExamCommand([], { kind: 'preview.started' }).events))
@@ -130,7 +140,7 @@ try {
     const legacyAftermath = legacyFollowed ? dispatchExamCommand(legacyFollowed.events, { kind: 'npc.acted' }) : null
     return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false }
   })
-  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 3 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents), 'not all three waiting schedules advance once, apply their own effect and continue into one bounded relationship day')
+  assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 4 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents && item.letterStatus === 'replied' && item.letterWorldDay === 4 && item.letterReceivedDay === 4 && item.letterReadDay === 4 && item.letterReplyDay === 4 && item.letterReply && !item.unreadDetail.includes(item.letterReply) && item.earlyRead === 'letter-not-arrived' && item.earlyLetterReply === 'letter-unread' && item.repeatedWait === 'letter-not-in-transit' && item.repeatedRead === 'letter-not-arrived'), 'not all three branches complete a delayed letter without leaking its unread reply')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
   assert(domain.legacyStage === 'settled' && domain.legacyDay === 1 && domain.legacyAftermath, 'legacy preview event stream no longer replays or continue')
@@ -168,6 +178,39 @@ try {
   assert((await page.locator('.exam-feedback').innerText()).includes('世界过去一日'), 'quiet day outcome missing')
   assert((await page.locator('.exam-replay').innerText()).includes('关系后续日 · 平静一日'), 'replay missing aftermath quiet day')
 
+  await page.locator('.exam-letter.is-none').waitFor({ state: 'visible' })
+  await page.locator('.exam-letter-topics').getByRole('button', { name: /问后续安排/ }).click()
+  await page.locator('.exam-letter.is-sent').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-save-state').innerText()).includes('12 条'), 'sending a letter did not append one event')
+  await page.locator('.exam-letter').getByRole('button', { name: '等一日 · 世界继续' }).click()
+  await page.locator('.exam-letter.is-received').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-world-state').filter({ hasText: '世界第' }).innerText()).includes('世界第 5 日'), 'letter delivery did not advance the world day')
+  assert((await page.locator('.exam-letter-sealed').innerText()).includes('封蜡完好'), 'sealed letter state missing')
+  assert(!(await page.locator('body').innerText()).includes('旧卷与评点已收'), 'unread reply leaked into the visible page')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-letter-sealed').scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `sealed letter horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-letter-sealed-${width}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.exam-relation-card').click()
+  await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
+  await page.getByRole('tab', { name: '完整履历' }).click()
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('回信送达'), 'full biography missing delivered letter')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('尚未拆读'), 'full biography missing unread boundary')
+  assert(!(await page.locator('.exam-archive-timeline').innerText()).includes('旧卷与评点已收'), 'unread reply leaked into full biography')
+  await page.keyboard.press('Escape')
+  await page.locator('.exam-settled').waitFor({ state: 'visible' })
+  await page.locator('.exam-letter').getByRole('button', { name: '拆读回信' }).click()
+  await page.locator('.exam-letter.is-read').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-letter-incoming').innerText()).includes('旧卷与评点已收'), 'read reply content missing')
+  await page.locator('.exam-letter-replies').getByRole('button', { name: '我会继续准备' }).click()
+  await page.locator('.exam-letter.is-replied').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-letter-outgoing').innerText()).includes('回信已寄出'), 'letter reply outcome missing')
+  assert((await page.locator('.exam-save-state').innerText()).includes('15 条'), 'letter chain did not append four events')
+
   await page.getByRole('button', { name: '便携存读档' }).click()
   await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
   const downloadPromise = page.waitForEvent('download')
@@ -179,7 +222,8 @@ try {
   const exported = JSON.parse(exportedRaw)
   assert(exported.format === 'guanyuan.exam-preview' && exported.formatVersion === 1, 'portable export format invalid')
   assert(exported.events.some(event => event.kind === 'waiting.day.spent' && event.payload.schedule === 'company'), 'portable export missing waiting schedule event')
-  assert(exported.eventCount === 11 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
+  assert(['letter.sent', 'letter.received', 'letter.read', 'letter.replied'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing letter chain')
+  assert(exported.eventCount === 15 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"broken"}') })
   await page.locator('.exam-import-error[role="alert"]').waitFor({ state: 'visible' })
@@ -198,14 +242,18 @@ try {
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
   assert((await page.locator('.exam-result-card').innerText()).includes('候榜这一日 · 与同路考生核对路程'), 'import did not restore waiting schedule')
-  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 4 日'), 'import did not restore world day')
+  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 5 日'), 'import did not restore world day')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'import did not restore follow-up')
   assert((await page.locator('.exam-aftermath').innerText()).includes('2 / 2 已入卷'), 'import did not restore the relationship day')
+  assert((await page.locator('.exam-letter.is-replied').innerText()).includes('回信已寄出'), 'import did not restore letter reply')
+  assert((await page.locator('.exam-letter-incoming').innerText()).includes('旧卷与评点已收'), 'import did not restore read reply content')
 
   await page.locator('.exam-relation-card').click()
   await page.locator('.exam-relation-archive').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 同年回话'), 'imported relation timeline missing response')
   assert((await page.locator('.exam-archive-timeline').innerText()).includes('关系后续日 · 平静一日'), 'imported relation timeline missing quiet day')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('寄出书信 · 问后续安排'), 'imported relation timeline missing outgoing letter')
+  assert((await page.locator('.exam-archive-timeline').innerText()).includes('写回书信 · 我会继续准备'), 'imported relation timeline missing letter reply')
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
     await page.locator('.exam-relation-archive').scrollIntoViewIfNeeded()

@@ -33,6 +33,18 @@ export const provisionalExamConfig = {
       },
     },
   },
+  letter: {
+    notice: '延时书信只验证 provisional 通信链，不是史实邮递时限或人物身份。',
+    deliveryDays: 1,
+    topics: {
+      regards: { title: '问候近况', detail: '写一封短信，问候放榜后的近况，不追问未定结果。' },
+      plans: { title: '问后续安排', detail: '问问对方接下来准备做什么，不要求承诺或预写答案。' },
+    },
+    replies: {
+      close: { title: '收悉，暂不追问', outcome: '回信已寄出：你收下来意，暂不追问后续。' },
+      continue: { title: '我会继续准备', outcome: '回信已寄出：你表明会继续准备，但没有预写结果。' },
+    },
+  },
   steps: [
     '空白关系',
     '生活准备',
@@ -51,6 +63,7 @@ export const provisionalExamConfig = {
       result: '取得 provisional 功名，进入候补准备。',
       relation: { id: 'mentor', label: '座师', kind: '师承' },
       next: '候补与任官仍待正式规则。',
+      letterReply: '座师回信：候补履历已收；任官仍未落定，先把眼前的事做好。',
       followUp: { action: '缮写候补履历', detail: '把本次功名与师承关系整理成履历，不预写任官结果。', outcome: '候补履历已入卷，座师关系仍可在事件流回看。' },
       aftermath: {
         npc: { title: '座师问起候补履历', detail: '让已形成的座师关系对这份履历作出回应；只写往来，不补任官。', outcome: '座师看过候补履历，留下了一句 provisional 回话；任官仍未落定。' },
@@ -62,6 +75,7 @@ export const provisionalExamConfig = {
       result: '保留本次试卷与评点，约定再修一届。',
       relation: { id: 'peer', label: '同年', kind: '同路' },
       next: '再试路径已留痕，不预写下次结果。',
+      letterReply: '同年回信：旧卷与评点已收；再试约定仍在，不提前写下一次结果。',
       followUp: { action: '整理旧卷与评点', detail: '把本次试卷、评点与同年往来归入一册，不生成下一次考试结果。', outcome: '旧卷与评点已入册，再试目标保留但不预告结局。' },
       aftermath: {
         npc: { title: '同年送回旧卷评点', detail: '让已形成的同年关系循着旧卷来回话；不改变已入卷的评点。', outcome: '同年循着旧卷来回话，再试约定仍在，下一次结果没有提前写入。' },
@@ -73,6 +87,7 @@ export const provisionalExamConfig = {
       result: '离开科场，转入生计与师友往来。',
       relation: { id: 'friend', label: '师友', kind: '亦师亦友' },
       next: '非仕途路径已开启，不继承官职。',
+      letterReply: '师友回信：生计还须慢慢谋；先做手边能做的事，不补写收入。',
       followUp: { action: '拜访师友谋生计', detail: '与已形成的师友关系商议一项生计，不授予官职，也不补写收入。', outcome: '师友往来已入卷，非仕途生计仍待后续行动。' },
       aftermath: {
         npc: { title: '师友回说生计着落', detail: '让已形成的师友关系回应这次来访；只写往来，不补收入。', outcome: '师友回了话，生计仍待后续行动；没有补写收入或官职。' },
@@ -84,12 +99,26 @@ export const provisionalExamConfig = {
 
 export type ExamBranchId = keyof typeof provisionalExamConfig.branches
 export type WaitingScheduleId = keyof typeof provisionalExamConfig.waitingSchedules.options
+export type LetterTopicId = keyof typeof provisionalExamConfig.letter.topics
+export type LetterReplyId = keyof typeof provisionalExamConfig.letter.replies
 export type ExamStage = 'idle' | 'blank' | 'prepared' | 'registered' | 'examined' | 'settled'
+export type LetterStatus = 'none' | 'sent' | 'received' | 'read' | 'replied'
 
 export interface ExamRelation {
   id: string
   label: string
   kind: string
+}
+
+export interface ExamLetterState {
+  status: LetterStatus
+  topic: LetterTopicId | null
+  sentDay: number | null
+  receivedDay: number | null
+  readDay: number | null
+  replyChoice: LetterReplyId | null
+  replyDay: number | null
+  reply: string | null
 }
 
 export interface ExamState {
@@ -99,6 +128,7 @@ export interface ExamState {
   waitingSchedule: WaitingScheduleId | null
   branch: ExamBranchId | null
   relations: ExamRelation[]
+  letter: ExamLetterState
   log: string[]
   npcActions: number
   quietPeriods: number
@@ -119,6 +149,10 @@ export type ExamEventKind =
   | 'ai.toggled'
   | 'branch.confirmed'
   | 'followup.completed'
+  | 'letter.sent'
+  | 'letter.received'
+  | 'letter.read'
+  | 'letter.replied'
 
 export interface ExamEvent {
   seq: number
@@ -138,6 +172,10 @@ export type ExamCommand =
   | { kind: 'ai.toggled'; enabled: boolean }
   | { kind: 'branch.confirmed'; branch: ExamBranchId; confirmed: true }
   | { kind: 'followup.completed' }
+  | { kind: 'letter.sent'; topic: LetterTopicId }
+  | { kind: 'letter.waited' }
+  | { kind: 'letter.read' }
+  | { kind: 'letter.replied'; choice: LetterReplyId }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -153,6 +191,7 @@ export function createInitialExamState(): ExamState {
     waitingSchedule: null,
     branch: null,
     relations: [],
+    letter: { status: 'none', topic: null, sentDay: null, receivedDay: null, readDay: null, replyChoice: null, replyDay: null, reply: null },
     log: [],
     npcActions: 0,
     quietPeriods: 0,
@@ -247,6 +286,40 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
       const config = provisionalExamConfig.branches[state.branch]
       return { ...state, followUpCompleted: true, log: [...state.log, `后续行动：${config.followUp.action}`, config.followUp.outcome] }
     }
+    case 'letter.sent': {
+      if (state.stage !== 'settled' || !state.branch || !state.followUpCompleted) throw new Error('exam-letter-followup-required')
+      if (state.letter.status !== 'none') throw new Error('exam-letter-already-started')
+      const topic = event.payload.topic as LetterTopicId
+      const option = provisionalExamConfig.letter.topics[topic]
+      if (!option) throw new Error('exam-letter-topic-invalid')
+      return { ...state, letter: { ...state.letter, status: 'sent', topic, sentDay: state.worldDay }, log: [...state.log, `寄出书信：${option.title}`] }
+    }
+    case 'letter.received': {
+      if (state.stage !== 'settled' || !state.branch || state.letter.status !== 'sent') throw new Error('exam-letter-not-in-transit')
+      const receivedDay = event.payload.receivedDay
+      const expectedDay = state.worldDay + provisionalExamConfig.letter.deliveryDays
+      if (typeof receivedDay !== 'number' || !Number.isSafeInteger(receivedDay) || receivedDay !== expectedDay) throw new Error('exam-letter-delivery-day-invalid')
+      if (event.payload.topic !== state.letter.topic || event.payload.sentDay !== state.letter.sentDay) throw new Error('exam-letter-delivery-context-invalid')
+      if (typeof event.payload.reply !== 'string' || !event.payload.reply.trim()) throw new Error('exam-letter-reply-invalid')
+      return {
+        ...state,
+        worldDay: receivedDay,
+        quietPeriods: state.quietPeriods + 1,
+        letter: { ...state.letter, status: 'received', receivedDay, reply: event.payload.reply },
+        log: [...state.log, `回信送达：世界第${receivedDay}日，封蜡完好，尚未拆读。`],
+      }
+    }
+    case 'letter.read': {
+      if (state.stage !== 'settled' || state.letter.status !== 'received' || !state.letter.reply) throw new Error('exam-letter-not-arrived')
+      return { ...state, letter: { ...state.letter, status: 'read', readDay: state.worldDay }, log: [...state.log, `拆读回信：${state.letter.reply}`] }
+    }
+    case 'letter.replied': {
+      if (state.stage !== 'settled' || state.letter.status !== 'read') throw new Error('exam-letter-unread')
+      const choice = event.payload.choice as LetterReplyId
+      const option = provisionalExamConfig.letter.replies[choice]
+      if (!option) throw new Error('exam-letter-reply-choice-invalid')
+      return { ...state, letter: { ...state.letter, status: 'replied', replyChoice: choice, replyDay: state.worldDay }, log: [...state.log, option.outcome] }
+    }
   }
 }
 
@@ -322,6 +395,30 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind)
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'letter.sent') {
+    if (state.stage !== 'settled' || !state.branch || !state.followUpCompleted) return reject('followup-required')
+    if (state.letter.status !== 'none') return reject('letter-already-started')
+    if (!provisionalExamConfig.letter.topics[command.topic]) return reject('letter-topic-invalid')
+    const next = append(events, command.kind, { topic: command.topic })
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'letter.waited') {
+    if (state.stage !== 'settled' || !state.branch || state.letter.status !== 'sent') return reject('letter-not-in-transit')
+    const receivedDay = state.worldDay + provisionalExamConfig.letter.deliveryDays
+    const next = append(events, 'letter.received', { topic: state.letter.topic, sentDay: state.letter.sentDay, receivedDay, reply: provisionalExamConfig.branches[state.branch].letterReply })
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'letter.read') {
+    if (state.stage !== 'settled' || state.letter.status !== 'received') return reject('letter-not-arrived')
+    const next = append(events, command.kind)
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'letter.replied') {
+    if (state.stage !== 'settled' || state.letter.status !== 'read') return reject('letter-unread')
+    if (!provisionalExamConfig.letter.replies[command.choice]) return reject('letter-reply-choice-invalid')
+    const next = append(events, command.kind, { choice: command.choice })
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -343,6 +440,16 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
       return branch ? `确认分支 · ${branch.title}` : '确认分支'
     }
     case 'followup.completed': return '完成分支后续行动'
+    case 'letter.sent': {
+      const topic = provisionalExamConfig.letter.topics[event.payload.topic as LetterTopicId]
+      return topic ? `寄出书信 · ${topic.title}` : '寄出书信'
+    }
+    case 'letter.received': return `回信送达 · ${state?.relations[0]?.label ?? '关系方'}`
+    case 'letter.read': return '拆读回信'
+    case 'letter.replied': {
+      const choice = provisionalExamConfig.letter.replies[event.payload.choice as LetterReplyId]
+      return choice ? `写回书信 · ${choice.title}` : '写回书信'
+    }
   }
 }
 
@@ -372,12 +479,25 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
       return branch ? `${branch.result} 关系形成：${branch.relation.kind} · ${branch.relation.label}。` : '分支事件缺少有效配置。'
     }
     case 'followup.completed': return config?.followUp.outcome ?? '分支后续行动完成，后果已写入事件流。'
+    case 'letter.sent': {
+      const topic = provisionalExamConfig.letter.topics[event.payload.topic as LetterTopicId]
+      return topic ? `书信已寄出：${topic.detail}` : '书信已寄出。'
+    }
+    case 'letter.received': return state?.letter.status === 'read' || state?.letter.status === 'replied'
+      ? state.letter.reply ?? '回信已拆读。'
+      : '回信已送达，封蜡完好；尚未拆读，内容不进入玩家认知。'
+    case 'letter.read': return state?.letter.reply ?? '回信已拆读，内容进入玩家认知。'
+    case 'letter.replied': {
+      const choice = provisionalExamConfig.letter.replies[event.payload.choice as LetterReplyId]
+      return choice?.outcome ?? '回信已寄出。'
+    }
   }
 }
 
 const eventKinds: readonly ExamEventKind[] = [
   'preview.started', 'life.prepared', 'registration.submitted', 'exam.sat', 'waiting.day.spent',
   'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',
+  'letter.sent', 'letter.received', 'letter.read', 'letter.replied',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {
@@ -397,6 +517,12 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
       if (item.kind === 'exam.sat' && payload.resultReleaseDay !== undefined
         && (typeof payload.resultReleaseDay !== 'number' || !Number.isSafeInteger(payload.resultReleaseDay) || payload.resultReleaseDay < 1)) return null
       if (item.kind === 'branch.confirmed' && (payload.confirmed !== true || !provisionalExamConfig.branches[payload.branch as ExamBranchId])) return null
+      if (item.kind === 'letter.sent' && !provisionalExamConfig.letter.topics[payload.topic as LetterTopicId]) return null
+      if (item.kind === 'letter.received' && (!provisionalExamConfig.letter.topics[payload.topic as LetterTopicId]
+        || typeof payload.sentDay !== 'number' || !Number.isSafeInteger(payload.sentDay) || payload.sentDay < 1
+        || typeof payload.receivedDay !== 'number' || !Number.isSafeInteger(payload.receivedDay) || payload.receivedDay < 1
+        || typeof payload.reply !== 'string' || !payload.reply.trim())) return null
+      if (item.kind === 'letter.replied' && !provisionalExamConfig.letter.replies[payload.choice as LetterReplyId]) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
     }
     projectExamPreview(events)
