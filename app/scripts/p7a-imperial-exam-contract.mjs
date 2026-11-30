@@ -151,13 +151,31 @@ try {
     const livelihoodPrepared = dispatchExamCommand(livelihoodPlanned.events, { kind: 'livelihood.prepared' })
     const repeatedLivelihoodPrepare = dispatchExamCommand(livelihoodPrepared.events, { kind: 'livelihood.prepared' })
     const wrongLivelihoodBranch = legacySettled ? dispatchExamCommand(legacySettled.events, { kind: 'livelihood.planned', plan: 'accounts' }) : null
-    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false, livelihood: { status: livelihoodPrepared.state.livelihood.status, plan: livelihoodPrepared.state.livelihood.plan, worldDay: livelihoodPrepared.state.worldDay, preparedDay: livelihoodPrepared.state.livelihood.preparedDay, outcome: livelihoodPrepared.state.livelihood.outcome, earlyPrepare: earlyLivelihoodPrepare.rejected, repeatedPlan: repeatedLivelihoodPlan.rejected, repeatedPrepare: repeatedLivelihoodPrepare.rejected, wrongBranch: wrongLivelihoodBranch?.rejected ?? null } }
+    const branchPlans = ['passed', 'retry'].map(branch => {
+      const plan = branch === 'passed' ? 'materials' : 'review'
+      let events = dispatchExamCommand([], { kind: 'preview.started' }).events
+      events = dispatchExamCommand(events, { kind: 'life.prepared' }).events
+      events = dispatchExamCommand(events, { kind: 'registration.submitted' }).events
+      events = dispatchExamCommand(events, { kind: 'exam.sat' }).events
+      events = dispatchExamCommand(events, { kind: 'waiting.day.spent', schedule: 'review' }).events
+      events = dispatchExamCommand(events, { kind: 'branch.confirmed', branch, confirmed: true }).events
+      events = dispatchExamCommand(events, { kind: 'followup.completed' }).events
+      const earlyPrepare = dispatchExamCommand(events, { kind: 'branchplan.prepared' })
+      const planned = dispatchExamCommand(events, { kind: 'branchplan.planned', branch, plan })
+      const repeatedPlan = dispatchExamCommand(planned.events, { kind: 'branchplan.planned', branch, plan })
+      const prepared = dispatchExamCommand(planned.events, { kind: 'branchplan.prepared' })
+      const repeatedPrepare = dispatchExamCommand(prepared.events, { kind: 'branchplan.prepared' })
+      return { branch, plan, status: prepared.state.branchPlan.status, worldDay: prepared.state.worldDay, preparedDay: prepared.state.branchPlan.preparedDay, outcome: prepared.state.branchPlan.outcome, earlyPrepare: earlyPrepare.rejected, repeatedPlan: repeatedPlan.rejected, repeatedPrepare: repeatedPrepare.rejected }
+    })
+    const wrongBranchPlan = dispatchExamCommand(other, { kind: 'branchplan.planned', branch: 'retry', plan: 'review' })
+    return { results, rejected: rejected.rejected, roundtrip: roundtrip ? projectExamPreview(roundtrip).stage : null, legacyStage: legacySettled?.state.stage ?? null, legacyDay: legacySettled?.state.worldDay ?? null, legacyAftermath: legacyAftermath?.state.aftermathNpcActed ?? false, livelihood: { status: livelihoodPrepared.state.livelihood.status, plan: livelihoodPrepared.state.livelihood.plan, worldDay: livelihoodPrepared.state.worldDay, preparedDay: livelihoodPrepared.state.livelihood.preparedDay, outcome: livelihoodPrepared.state.livelihood.outcome, earlyPrepare: earlyLivelihoodPrepare.rejected, repeatedPlan: repeatedLivelihoodPlan.rejected, repeatedPrepare: repeatedLivelihoodPrepare.rejected, wrongBranch: wrongLivelihoodBranch?.rejected ?? null }, branchPlans, wrongBranchPlan: wrongBranchPlan.rejected }
   })
   assert(domain.results.every(item => item.stage === 'settled' && item.worldDay === 4 && item.waitingSchedule === item.schedule && item.npcDelta === (item.schedule === 'company' ? 1 : 0) && item.quietDelta === (item.schedule === 'rest' ? 1 : 0) && !item.rejected && item.relation && item.followUp && item.outcome && item.repeatRejected === 'followup-already-completed' && item.beforeFollowUp === 'followup-required' && item.aftermathNpc && item.aftermathQuiet && item.repeatedResponse === 'aftermath-npc-already-acted' && item.repeatedRest === 'aftermath-quiet-already-passed' && item.responseEvents === item.restEvents - 1 && item.early === 'results-not-released' && item.earlyBranch === 'results-not-released' && item.earlySchedule === 'exam-not-finished' && item.repeatedWaiting === 'waiting-already-spent' && !item.checked && !item.readChangedEvents && item.letterStatus === 'replied' && item.letterWorldDay === 4 && item.letterReceivedDay === 4 && item.letterReadDay === 4 && item.letterReplyDay === 4 && item.letterReply && !item.unreadDetail.includes(item.letterReply) && item.earlyRead === 'letter-not-arrived' && item.earlyLetterReply === 'letter-unread' && item.repeatedWait === 'letter-not-in-transit' && item.repeatedRead === 'letter-not-arrived'), 'not all three branches complete a delayed letter without leaking its unread reply')
   assert(domain.rejected === 'need-life-preparation', 'domain rejection path missing')
   assert(domain.roundtrip === 'blank', 'event serialization/replay failed')
   assert(domain.legacyStage === 'settled' && domain.legacyDay === 1 && domain.legacyAftermath, 'legacy preview event stream no longer replays or continue')
   assert(domain.livelihood.status === 'prepared' && domain.livelihood.plan === 'accounts' && domain.livelihood.worldDay === 3 && domain.livelihood.preparedDay === 3 && domain.livelihood.outcome && domain.livelihood.earlyPrepare === 'livelihood-not-planned' && domain.livelihood.repeatedPlan === 'livelihood-already-planned' && domain.livelihood.repeatedPrepare === 'livelihood-not-planned' && domain.livelihood.wrongBranch === 'livelihood-branch-required', 'livelihood plan did not prepare once or enforce branch and repeat boundaries')
+  assert(domain.branchPlans.every(item => item.status === 'prepared' && item.worldDay === 3 && item.preparedDay === 3 && item.outcome && item.earlyPrepare === 'branch-plan-not-planned' && item.repeatedPlan === 'branch-plan-already-planned' && item.repeatedPrepare === 'branch-plan-not-planned') && domain.wrongBranchPlan === 'branch-plan-not-available', 'passed/retry plans did not prepare once or enforce branch and repeat boundaries')
 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'P7a 科举空白开局 · provisional' }).click()
@@ -225,6 +243,23 @@ try {
   assert((await page.locator('.exam-letter-outgoing').innerText()).includes('回信已寄出'), 'letter reply outcome missing')
   assert((await page.locator('.exam-save-state').innerText()).includes('15 条'), 'letter chain did not append four events')
 
+  await page.locator('.exam-branch-plan.is-none').waitFor({ state: 'visible' })
+  await page.locator('.exam-branch-plan .exam-livelihood-options').getByRole('button', { name: /重读旧卷错处/ }).click()
+  await page.locator('.exam-branch-plan.is-planned').waitFor({ state: 'visible' })
+  await page.locator('.exam-branch-plan').getByRole('button', { name: '用一日准备' }).click()
+  await page.locator('.exam-branch-plan.is-prepared').waitFor({ state: 'visible' })
+  assert((await page.locator('.exam-world-state').filter({ hasText: '世界第' }).innerText()).includes('世界第 6 日'), 'retry plan preparation did not advance the world day')
+  assert((await page.locator('.exam-branch-plan .exam-livelihood-result').innerText()).includes('再试修改清单已留卷'), 'retry plan outcome missing')
+  assert((await page.locator('.exam-replay').innerText()).includes('再试准备 · 重读旧卷错处'), 'replay missing retry plan preparation')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
+    await page.locator('.exam-branch-plan .exam-livelihood-result').scrollIntoViewIfNeeded()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `branch plan horizontal overflow at ${width}px`)
+    await page.screenshot({ path: `${out}/p7a-branch-plan-${width}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
   await page.getByRole('button', { name: '便携存读档' }).click()
   await page.locator('#exam-portable-paper').waitFor({ state: 'visible' })
   const downloadPromise = page.waitForEvent('download')
@@ -237,7 +272,8 @@ try {
   assert(exported.format === 'guanyuan.exam-preview' && exported.formatVersion === 1, 'portable export format invalid')
   assert(exported.events.some(event => event.kind === 'waiting.day.spent' && event.payload.schedule === 'company'), 'portable export missing waiting schedule event')
   assert(['letter.sent', 'letter.received', 'letter.read', 'letter.replied'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing letter chain')
-  assert(exported.eventCount === 15 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
+  assert(['branchplan.planned', 'branchplan.prepared'].every(kind => exported.events.some(event => event.kind === kind)), 'portable export missing branch plan')
+  assert(exported.eventCount === 17 && /^sha256:[0-9a-f]{64}$/u.test(exported.checksum), 'portable export checksum or event count invalid')
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"broken"}') })
   await page.locator('.exam-import-error[role="alert"]').waitFor({ state: 'visible' })
@@ -256,7 +292,8 @@ try {
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   assert((await page.locator('.exam-result-card').innerText()).includes('落第再试'), 'import did not restore branch')
   assert((await page.locator('.exam-result-card').innerText()).includes('候榜这一日 · 与同路考生核对路程'), 'import did not restore waiting schedule')
-  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 5 日'), 'import did not restore world day')
+  assert((await page.locator('.exam-result-card').innerText()).includes('世界第 6 日'), 'import did not restore world day')
+  assert((await page.locator('.exam-branch-plan.is-prepared').innerText()).includes('再试修改清单已留卷'), 'import did not restore retry plan')
   assert((await page.locator('.exam-followup-card').innerText()).includes('旧卷与评点已入册'), 'import did not restore follow-up')
   assert((await page.locator('.exam-aftermath').innerText()).includes('2 / 2 已入卷'), 'import did not restore the relationship day')
   assert((await page.locator('.exam-letter.is-replied').innerText()).includes('回信已寄出'), 'import did not restore letter reply')
@@ -284,7 +321,7 @@ try {
     await page.screenshot({ path: `${out}/p7a-aftermath-${width}.png`, fullPage: true })
   }
 
-  assert(await page.locator('.exam-livelihood').count() === 0, 'livelihood plan leaked into a non-other branch')
+  assert(await page.locator('.exam-livelihood:not(.exam-branch-plan)').count() === 0, 'livelihood plan leaked into a non-other branch')
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: '重开预览档' }).click()
   await page.getByRole('button', { name: '再点一次，确认重开' }).click()
@@ -299,6 +336,7 @@ try {
   await page.locator('.exam-settled').waitFor({ state: 'visible' })
   await page.getByRole('button', { name: '完成这一步' }).click()
   await page.locator('.exam-livelihood.is-none').waitFor({ state: 'visible' })
+  assert(await page.locator('.exam-branch-plan').count() === 0, 'branch plan leaked into the other branch')
   await page.locator('.exam-livelihood-options').getByRole('button', { name: /随师友学记账/ }).click()
   await page.locator('.exam-livelihood.is-planned').waitFor({ state: 'visible' })
   await page.locator('.exam-livelihood').getByRole('button', { name: '用一日准备' }).click()

@@ -763,6 +763,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .exam-livelihood-result span { color: var(--success); }
 .exam-livelihood > footer { margin-top: 11px; padding-top: 9px; border-top: 1px dashed #cbb99c; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .exam-livelihood.is-prepared { border-left-color: var(--success); }
+.exam-branch-plan { border-left-color: var(--indigo); }
+.exam-branch-plan.is-prepared { border-left-color: var(--success); }
 .exam-settled-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
 .exam-replay { margin-top: 22px; border-top: 1px solid #d8cab3; }
 .exam-replay-toggle { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-1); font: 600 10px var(--serif); cursor: pointer; }

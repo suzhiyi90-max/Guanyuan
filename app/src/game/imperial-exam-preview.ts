@@ -65,6 +65,15 @@ export const provisionalExamConfig = {
       next: '候补与任官仍待正式规则。',
       letterReply: '座师回信：候补履历已收；任官仍未落定，先把眼前的事做好。',
       followUp: { action: '缮写候补履历', detail: '把本次功名与师承关系整理成履历，不预写任官结果。', outcome: '候补履历已入卷，座师关系仍可在事件流回看。' },
+      nextPlan: {
+        title: '候补准备计划',
+        notice: '候补计划只整理已有材料与问题，不虚构任命、官职或正式日程。',
+        options: {
+          materials: { title: '整理候补材料', detail: '把已有履历与关系列成清单，不虚构任命。', preparation: '用一日核对候补材料，留下待补项。', outcome: '候补材料清单已留卷；任命仍未落定。' },
+          questions: { title: '列下座师问询', detail: '把想问座师的问题列成提纲，不预写答复。', preparation: '用一日整理座师问询提纲，只留问题。', outcome: '座师问询提纲已留卷；任官仍未落定。' },
+          reading: { title: '温读候补旧闻', detail: '重读已有履历与消息，不添加史实或新任命。', preparation: '用一日温读旧闻，标出仍待确认之处。', outcome: '候补温读笔记已留卷；没有新增任命或功名。' },
+        },
+      },
       aftermath: {
         npc: { title: '座师问起候补履历', detail: '让已形成的座师关系对这份履历作出回应；只写往来，不补任官。', outcome: '座师看过候补履历，留下了一句 provisional 回话；任官仍未落定。' },
         quiet: { title: '把候补履历暂放一日', detail: '世界推进一日，履历与关系留在原处，不生成新任命。', outcome: '世界过去一日，候补仍待正式规则，履历没有变成任命。' },
@@ -77,6 +86,15 @@ export const provisionalExamConfig = {
       next: '再试路径已留痕，不预写下次结果。',
       letterReply: '同年回信：旧卷与评点已收；再试约定仍在，不提前写下一次结果。',
       followUp: { action: '整理旧卷与评点', detail: '把本次试卷、评点与同年往来归入一册，不生成下一次考试结果。', outcome: '旧卷与评点已入册，再试目标保留但不预告结局。' },
+      nextPlan: {
+        title: '再试学习计划',
+        notice: '再试计划只整理旧卷与学习次序，不预写考期、分数或下一次结果。',
+        options: {
+          review: { title: '重读旧卷错处', detail: '把旧卷与评点并排，先找可以修改的地方。', preparation: '用一日列出旧卷待改之处，不猜下一次题目。', outcome: '再试修改清单已留卷；不生成下一次考试结果。' },
+          routine: { title: '安排温读次序', detail: '给已有旧卷与笔记排一个 provisional 温读次序。', preparation: '用一日排定温读次序，不写死考期。', outcome: '温读日程已留卷；考期与结果仍未预写。' },
+          peer: { title: '与同年互评旧卷', detail: '和已形成的同年交换 provisional 评点，不新增关系。', preparation: '用一日整理互评记录，只写已讨论内容。', outcome: '互评记录已留卷；同年关系仍在，不提前写下次结果。' },
+        },
+      },
       aftermath: {
         npc: { title: '同年送回旧卷评点', detail: '让已形成的同年关系循着旧卷来回话；不改变已入卷的评点。', outcome: '同年循着旧卷来回话，再试约定仍在，下一次结果没有提前写入。' },
         quiet: { title: '旧卷暂歇一日', detail: '世界推进一日，旧卷与再试目标都留在原处，不生成新考试结果。', outcome: '世界过去一日，旧卷与再试目标都保留，没有新考试结果。' },
@@ -110,9 +128,12 @@ export type WaitingScheduleId = keyof typeof provisionalExamConfig.waitingSchedu
 export type LetterTopicId = keyof typeof provisionalExamConfig.letter.topics
 export type LetterReplyId = keyof typeof provisionalExamConfig.letter.replies
 export type LivelihoodPlanId = keyof typeof provisionalExamConfig.branches.other.livelihood.options
+export type BranchPlanId = keyof typeof provisionalExamConfig.branches.passed.nextPlan.options | keyof typeof provisionalExamConfig.branches.retry.nextPlan.options
+export type BranchPlanBranch = 'passed' | 'retry'
 export type ExamStage = 'idle' | 'blank' | 'prepared' | 'registered' | 'examined' | 'settled'
 export type LetterStatus = 'none' | 'sent' | 'received' | 'read' | 'replied'
 export type LivelihoodStatus = 'none' | 'planned' | 'prepared'
+export type BranchPlanStatus = 'none' | 'planned' | 'prepared'
 
 export interface ExamRelation {
   id: string
@@ -138,6 +159,14 @@ export interface ExamLivelihoodState {
   outcome: string | null
 }
 
+export interface ExamBranchPlanState {
+  status: BranchPlanStatus
+  branch: BranchPlanBranch | null
+  plan: BranchPlanId | null
+  preparedDay: number | null
+  outcome: string | null
+}
+
 export interface ExamState {
   stage: ExamStage
   worldDay: number
@@ -147,6 +176,7 @@ export interface ExamState {
   relations: ExamRelation[]
   letter: ExamLetterState
   livelihood: ExamLivelihoodState
+  branchPlan: ExamBranchPlanState
   log: string[]
   npcActions: number
   quietPeriods: number
@@ -173,6 +203,8 @@ export type ExamEventKind =
   | 'letter.replied'
   | 'livelihood.planned'
   | 'livelihood.prepared'
+  | 'branchplan.planned'
+  | 'branchplan.prepared'
 
 export interface ExamEvent {
   seq: number
@@ -198,6 +230,8 @@ export type ExamCommand =
   | { kind: 'letter.replied'; choice: LetterReplyId }
   | { kind: 'livelihood.planned'; plan: LivelihoodPlanId }
   | { kind: 'livelihood.prepared' }
+  | { kind: 'branchplan.planned'; branch: BranchPlanBranch; plan: BranchPlanId }
+  | { kind: 'branchplan.prepared' }
 
 export interface ExamDispatchResult {
   events: readonly ExamEvent[]
@@ -215,6 +249,7 @@ export function createInitialExamState(): ExamState {
     relations: [],
     letter: { status: 'none', topic: null, sentDay: null, receivedDay: null, readDay: null, replyChoice: null, replyDay: null, reply: null },
     livelihood: { status: 'none', plan: null, preparedDay: null, outcome: null },
+    branchPlan: { status: 'none', branch: null, plan: null, preparedDay: null, outcome: null },
     log: [],
     npcActions: 0,
     quietPeriods: 0,
@@ -227,6 +262,12 @@ export function createInitialExamState(): ExamState {
 
 function append(events: readonly ExamEvent[], kind: ExamEventKind, payload: Record<string, unknown> = {}): ExamEvent[] {
   return [...events, { seq: events.length + 1, kind, payload: Object.freeze({ ...payload }) }]
+}
+
+function branchPlanOption(branch: ExamBranchId | null, plan: BranchPlanId | null) {
+  if (branch === 'passed') return provisionalExamConfig.branches.passed.nextPlan.options[plan as keyof typeof provisionalExamConfig.branches.passed.nextPlan.options] ?? null
+  if (branch === 'retry') return provisionalExamConfig.branches.retry.nextPlan.options[plan as keyof typeof provisionalExamConfig.branches.retry.nextPlan.options] ?? null
+  return null
 }
 
 function applyEvent(state: ExamState, event: ExamEvent): ExamState {
@@ -366,6 +407,31 @@ function applyEvent(state: ExamState, event: ExamEvent): ExamState {
         log: [...state.log, `生计准备：${option.preparation}`, event.payload.outcome],
       }
     }
+    case 'branchplan.planned': {
+      const branch = event.payload.branch as BranchPlanBranch
+      if (state.stage !== 'settled' || (branch !== 'passed' && branch !== 'retry') || state.branch !== branch || !state.followUpCompleted) throw new Error('exam-branch-plan-not-available')
+      if (state.branchPlan.status !== 'none') throw new Error('exam-branch-plan-already-planned')
+      const plan = event.payload.plan as BranchPlanId
+      const option = branchPlanOption(branch, plan)
+      if (!option) throw new Error('exam-branch-plan-invalid')
+      return { ...state, branchPlan: { ...state.branchPlan, status: 'planned', branch, plan }, log: [...state.log, `${branch === 'passed' ? '候补' : '再试'}计划：${option.title}`, option.detail] }
+    }
+    case 'branchplan.prepared': {
+      const branch = state.branchPlan.branch
+      const plan = state.branchPlan.plan
+      if (state.stage !== 'settled' || !branch || !plan || state.branch !== branch || state.branchPlan.status !== 'planned') throw new Error('exam-branch-plan-not-planned')
+      if (event.payload.branch !== branch || event.payload.plan !== plan) throw new Error('exam-branch-plan-mismatch')
+      const preparedDay = event.payload.preparedDay
+      if (typeof preparedDay !== 'number' || !Number.isSafeInteger(preparedDay) || preparedDay !== state.worldDay + 1) throw new Error('exam-branch-plan-prepared-day-invalid')
+      if (typeof event.payload.outcome !== 'string' || !event.payload.outcome.trim()) throw new Error('exam-branch-plan-outcome-invalid')
+      const option = branchPlanOption(branch, plan)!
+      return {
+        ...state,
+        worldDay: preparedDay,
+        branchPlan: { ...state.branchPlan, status: 'prepared', preparedDay, outcome: event.payload.outcome },
+        log: [...state.log, `${branch === 'passed' ? '候补' : '再试'}准备：${option.preparation}`, event.payload.outcome],
+      }
+    }
   }
 }
 
@@ -478,6 +544,21 @@ export function dispatchExamCommand(events: readonly ExamEvent[], command: ExamC
     const next = append(events, command.kind, { plan: state.livelihood.plan, preparedDay: state.worldDay + 1, outcome: option.outcome })
     return { events: next, state: projectExamPreview(next) }
   }
+  if (command.kind === 'branchplan.planned') {
+    if ((command.branch !== 'passed' && command.branch !== 'retry') || state.stage !== 'settled' || state.branch !== command.branch || !state.followUpCompleted) return reject('branch-plan-not-available')
+    if (state.branchPlan.status !== 'none') return reject('branch-plan-already-planned')
+    if (!branchPlanOption(command.branch, command.plan)) return reject('branch-plan-invalid')
+    const next = append(events, command.kind, { branch: command.branch, plan: command.plan })
+    return { events: next, state: projectExamPreview(next) }
+  }
+  if (command.kind === 'branchplan.prepared') {
+    const branch = state.branchPlan.branch
+    const plan = state.branchPlan.plan
+    if (state.stage !== 'settled' || !branch || !plan || state.branch !== branch || state.branchPlan.status !== 'planned') return reject('branch-plan-not-planned')
+    const option = branchPlanOption(branch, plan)!
+    const next = append(events, command.kind, { branch, plan, preparedDay: state.worldDay + 1, outcome: option.outcome })
+    return { events: next, state: projectExamPreview(next) }
+  }
   return reject('unknown-command')
 }
 
@@ -516,6 +597,16 @@ export function examEventLabel(event: ExamEvent, state?: ExamState): string {
     case 'livelihood.prepared': {
       const plan = provisionalExamConfig.branches.other.livelihood.options[event.payload.plan as LivelihoodPlanId]
       return plan ? `生计准备 · ${plan.title}` : '生计准备'
+    }
+    case 'branchplan.planned': {
+      const branch = event.payload.branch as BranchPlanBranch
+      const plan = branchPlanOption(branch, event.payload.plan as BranchPlanId)
+      return plan ? `${branch === 'passed' ? '候补' : '再试'}计划 · ${plan.title}` : '分支计划'
+    }
+    case 'branchplan.prepared': {
+      const branch = event.payload.branch as BranchPlanBranch
+      const plan = branchPlanOption(branch, event.payload.plan as BranchPlanId)
+      return plan ? `${branch === 'passed' ? '候补' : '再试'}准备 · ${plan.title}` : '分支准备'
     }
   }
 }
@@ -563,6 +654,12 @@ export function examEventDetail(event: ExamEvent, state?: ExamState): string {
       return plan ? `生计计划已定：${plan.detail}` : '生计计划已写入事件流。'
     }
     case 'livelihood.prepared': return typeof event.payload.outcome === 'string' ? event.payload.outcome : '生计准备已入卷。'
+    case 'branchplan.planned': {
+      const branch = event.payload.branch as BranchPlanBranch
+      const plan = branchPlanOption(branch, event.payload.plan as BranchPlanId)
+      return plan ? `${branch === 'passed' ? '候补' : '再试'}计划已定：${plan.detail}` : '分支计划已写入事件流。'
+    }
+    case 'branchplan.prepared': return typeof event.payload.outcome === 'string' ? event.payload.outcome : '分支准备已入卷。'
   }
 }
 
@@ -571,6 +668,7 @@ const eventKinds: readonly ExamEventKind[] = [
   'npc.acted', 'quiet.period', 'ai.toggled', 'branch.confirmed', 'followup.completed',
   'letter.sent', 'letter.received', 'letter.read', 'letter.replied',
   'livelihood.planned', 'livelihood.prepared',
+  'branchplan.planned', 'branchplan.prepared',
 ]
 
 export function parseExamEvents(raw: string | null): ExamEvent[] | null {
@@ -598,6 +696,10 @@ export function parseExamEvents(raw: string | null): ExamEvent[] | null {
       if (item.kind === 'letter.replied' && !provisionalExamConfig.letter.replies[payload.choice as LetterReplyId]) return null
       if (item.kind === 'livelihood.planned' && !provisionalExamConfig.branches.other.livelihood.options[payload.plan as LivelihoodPlanId]) return null
       if (item.kind === 'livelihood.prepared' && (!provisionalExamConfig.branches.other.livelihood.options[payload.plan as LivelihoodPlanId]
+        || typeof payload.preparedDay !== 'number' || !Number.isSafeInteger(payload.preparedDay) || payload.preparedDay < 1
+        || typeof payload.outcome !== 'string' || !payload.outcome.trim())) return null
+      if (item.kind === 'branchplan.planned' && ((payload.branch !== 'passed' && payload.branch !== 'retry') || !branchPlanOption(payload.branch as ExamBranchId, payload.plan as BranchPlanId))) return null
+      if (item.kind === 'branchplan.prepared' && ((payload.branch !== 'passed' && payload.branch !== 'retry') || !branchPlanOption(payload.branch as ExamBranchId, payload.plan as BranchPlanId)
         || typeof payload.preparedDay !== 'number' || !Number.isSafeInteger(payload.preparedDay) || payload.preparedDay < 1
         || typeof payload.outcome !== 'string' || !payload.outcome.trim())) return null
       events.push({ seq: index + 1, kind: item.kind as ExamEventKind, payload })
