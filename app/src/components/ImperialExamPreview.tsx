@@ -4,6 +4,7 @@ import { ArrowRight, BookOpen, Check, ChevronDown, CircleUserRound, Clock3, Down
 import { useOverlayDialog } from './Overlays'
 import { ScenePlate } from './ScenePlate'
 import { FolioSlip } from './FolioSlip'
+import { ExamRecap } from './ExamRecap'
 import {
   dispatchExamCommand,
   examEventDetail,
@@ -64,10 +65,13 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const [importPreview, setImportPreview] = useState<Extract<ExamPreviewValidation, { status: 'valid' }> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [relationArchiveOpen, setRelationArchiveOpen] = useState(false)
+  const [recapOpen, setRecapOpen] = useState(false)
   const [archiveTab, setArchiveTab] = useState<'relation' | 'life'>('relation')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const relationCardRef = useRef<HTMLButtonElement>(null)
+  const recapButtonRef = useRef<HTMLButtonElement>(null)
   const relationReturnFocusRef = useRef(false)
+  const recapReturnFocusRef = useRef(false)
   const archiveHeadingRef = useRef<HTMLHeadingElement>(null)
   const archiveFocusPendingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -97,6 +101,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     if (!resetConfirm) { setResetConfirm(true); return }
     setEvents([])
     setSelectedBranch(null)
+    setRecapOpen(false)
+    setRelationArchiveOpen(false)
     setFeedback(null)
     setResetConfirm(false)
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* storage failure leaves the in-memory reset visible */ }
@@ -137,6 +143,8 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
     if (!importPreview) return
     setEvents([...importPreview.events])
     setSelectedBranch(null)
+    setRecapOpen(false)
+    setRelationArchiveOpen(false)
     setResetConfirm(false)
     setImportPreview(null)
     setPortableOpen(false)
@@ -168,6 +176,16 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
   const closeRelationArchive = () => {
     relationReturnFocusRef.current = true
     setRelationArchiveOpen(false)
+  }
+
+  const openRecap = () => {
+    setRelationArchiveOpen(false)
+    setRecapOpen(true)
+  }
+
+  const closeRecap = () => {
+    recapReturnFocusRef.current = true
+    setRecapOpen(false)
   }
 
   const openFullReplay = () => {
@@ -315,7 +333,9 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
 
                 {state.stage === 'settled' && state.branch && (
                   <AnimatePresence mode="wait" initial={false}>
-                    {relationArchiveOpen ? (
+                    {recapOpen ? (
+                      <ExamRecap key="recap" state={state} events={events} onClose={closeRecap} />
+                    ) : relationArchiveOpen ? (
                       <motion.section key="relation-archive" className="exam-relation-archive" role="region" aria-labelledby="relation-archive-title" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeRelationArchive() } }} initial={{ opacity: 0, x: reduceMotion ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -10 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
                         <header className="exam-archive-head">
                           <button type="button" className="text-link" onClick={closeRelationArchive}>返回结算页</button>
@@ -339,7 +359,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                         <footer className="exam-archive-actions"><button type="button" className="outline-button" onClick={closeRelationArchive}>回结算页</button><button type="button" className="text-link" onClick={openFullReplay}>回放完整事件流<ArrowRight size={12} /></button></footer>
                       </motion.section>
                     ) : (
-                      <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } }}>
+                      <motion.div key="settled" className="exam-settled" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .16 }} onAnimationComplete={() => { if (relationReturnFocusRef.current) { relationCardRef.current?.focus({ preventScroll: true }); relationReturnFocusRef.current = false } if (recapReturnFocusRef.current) { recapButtonRef.current?.focus({ preventScroll: true }); recapReturnFocusRef.current = false } }}>
                         <section className="exam-result-card"><span>放榜结果 · 世界第 {state.worldDay} 日</span><h4>{provisionalExamConfig.branches[state.branch].title}</h4><p>{provisionalExamConfig.branches[state.branch].result}</p>{waitingConfig && <small>候榜这一日 · {waitingConfig.title}</small>}<small>{provisionalExamConfig.branches[state.branch].next}</small></section>
                         <button ref={relationCardRef} type="button" autoFocus={relationReturnFocusRef.current} className="exam-relation-card" onClick={openRelationArchive}><span>新形成关系</span><h4>{state.relations[0]?.kind} · {state.relations[0]?.label}</h4><p>这条关系由 `branch.confirmed` 事件生成，打开档案可回看形成与后续往来。</p><em>打开关系档案<ArrowRight size={12} /></em></button>
                         {followUpConfig && (
@@ -467,7 +487,7 @@ export function ImperialExamPreview({ onClose, returnContext, onReturnContext }:
                             <footer><span>寄出→在途→送达→拆读→回信；每一步都由独立事件提交，拒绝不会推进世界日。</span><button type="button" className="text-link" onClick={() => setReplayOpen(true)}>回放书信事件<ArrowRight size={12} /></button></footer>
                           </section>
                         )}
-                        <div className="exam-settled-actions"><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
+                        <div className="exam-settled-actions"><button ref={recapButtonRef} type="button" className="outline-button" onClick={openRecap}>第一阶段复盘<ScrollText size={14} /></button><button type="button" className="outline-button" onClick={() => setReplayOpen(true)}>回放事件流</button><button type="button" className="text-link" onClick={reset}>{resetConfirm ? '再点一次，确认重开' : '重开预览档'}</button></div>
                       </motion.div>
                     )}
                   </AnimatePresence>

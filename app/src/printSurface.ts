@@ -3,7 +3,7 @@
  * 只改一个静态 data-* 供 @media print 选择，不写存档、不改业务、不新增叠层。
  * 打印结束（afterprint / 兜底计时）即撤标记，后续 Ctrl+P 仍按默认。
  */
-export type PrintSurface = 'epilogue' | 'epilogue-all' | 'document' | 'ledger' | 'evidence' | 'dossier-registry'
+export type PrintSurface = 'epilogue' | 'epilogue-all' | 'document' | 'ledger' | 'evidence' | 'dossier-registry' | 'exam-recap'
 
 export function printSurface(surface: PrintSurface) {
   const root = document.documentElement
