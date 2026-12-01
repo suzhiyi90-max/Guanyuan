@@ -6,10 +6,12 @@ import { nextCheckpointOf, periods, taskProgressOf, taskStageOf, type GameState 
 import { aftermathClosedOf } from '../game/model'
 import { worldEvents } from '../game/schedule'
 import { OfficeBoard } from './OfficeBoard'
+import { NpcAutonomyDay } from './NpcAutonomyPaper'
 import { AudienceEchoPanel, RiskStrip } from './PowerLedger'
 import { RuleChip } from './RuleBook'
 import { useViewMemory } from '../viewMemory'
 import type { SectionId, TaskStage } from '../types'
+import type { NpcWorldTick } from '../game/npc-autonomy'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -66,9 +68,10 @@ interface Props {
   onCloseAftermath: () => void
   clockRequest?: { day: number, version: number } | null
   onOpenWorld?: () => void
+  worldTicks?: readonly NpcWorldTick[]
 }
 
-export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld }: Props) {
+export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [] }: Props) {
   const stage = taskStageOf(state)
   const aftermathClosed = aftermathClosedOf(state)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
@@ -108,6 +111,8 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
   const selectedToken = policyTokens.find(item => item.id === selectedTokenId) ?? policyTokens[0]
   const selectedWorldClock = worldClock.find(item => item.day === inspectedClockDay) ?? null
   const clockClues = state.clues.filter(clue => clue.day === inspectedClockDay)
+  const dayTicks = worldTicks.filter(tick => tick.day === inspectedClockDay)
+  const dayTick = dayTicks.at(-1) ?? null
   const clockState = inspectedClockDay < state.day ? '已过' : inspectedClockDay === state.day ? '今日' : '未到'
   const planPeriodIndex = plan ? periods.indexOf(plan.period) : 0
   const elapsedPeriods = plan ? Math.max(0, (state.day - plan.day) * 4 + state.periodIndex - planPeriodIndex) : 0
@@ -332,12 +337,13 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
               const dayEvent = worldEvents.find(item => item.day === day)
               const hasEvent = Boolean(dayEvent)
               const hasTrace = plan?.day === day || state.outcome?.day === day || state.clues.some(clue => clue.day === day)
+              const hasAutonomy = worldTicks.some(tick => tick.day === day)
               return <button type="button" key={day} className={`${selected ? 'selected' : ''} ${current ? 'current' : ''} ${day < state.day ? 'passed' : ''}`} aria-pressed={selected} aria-current={current ? 'date' : undefined} onClick={() => setInspectedClockDay(day)} aria-label={`查验第${day}日${dayEvent ? ` · ${dayEvent.title}` : ''}`}>
                 {selected && <motion.span className="world-day-ink" layoutId="world-day-ink" transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 34 }} aria-hidden="true" />}
-                <span>{String(day).padStart(2, '0')}</span><i className={hasEvent ? 'has-event' : hasTrace ? 'has-trace' : ''} />
+                <span>{String(day).padStart(2, '0')}</span><i className={`${hasEvent ? 'has-event' : ''} ${hasTrace ? 'has-trace' : ''} ${hasAutonomy ? 'has-autonomy' : ''}`} />
               </button>
             })}</div>
-            <div className="world-day-legend"><span><i className="has-event" />公开节点</span><span><i className="has-trace" />本局留痕</span><small>当前第{state.day}日</small></div>
+            <div className="world-day-legend"><span><i className="has-event" />公开节点</span><span><i className="has-trace" />本局留痕</span><span><i className="has-autonomy" />NPC 自主</span><small>当前第{state.day}日</small></div>
             <AnimatePresence mode="wait" initial={false}>
               <motion.article className="world-day-inspector" key={inspectedClockDay} initial={{ opacity: 0, y: reduceMotion ? 0 : 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }} transition={{ duration: reduceMotion ? 0 : .18 }} aria-live="polite">
                 <header><span>第{inspectedClockDay}日 · 日程查验</span><b>{clockState}</b></header>
@@ -348,11 +354,13 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                     ? <button type="button" className="text-link" onClick={onOpenWorld}>展开事件卡 · 尚待回话<ArrowRight size={12} /></button>
                     : <small>{inspectedClockEventState === '已处理' ? '已入卷 · 只回看公开日程 不重放选项' : inspectedClockEventState === '未到' ? '公开日程预告 · 不提前生成本局事件' : '公开日程 · 本局尚未回话'}</small>}
                 </div>}
+                {dayTick && <NpcAutonomyDay tick={dayTick} />}
                 <div className="world-day-traces">
                   {plan?.day === inspectedClockDay && <span>抢护 · 第{plan.day}日{plan.period}签押</span>}
                   {clockClues.length > 0 && <span>疑点 · 当日留下 {clockClues.length} 条</span>}
                   {state.outcome?.day === inspectedClockDay && <span>验收 · {state.outcome.grade}已入卷</span>}
-                  {plan?.day !== inspectedClockDay && clockClues.length === 0 && state.outcome?.day !== inspectedClockDay && <small>本局此日无可回看的留痕</small>}
+                  {dayTick && <span>世界自主 · {dayTick.outcome === 'accepted' ? '已行动' : dayTick.outcome === 'deferred' ? '延迟 / 拒绝' : '平静时段'}</span>}
+                  {!dayTick && plan?.day !== inspectedClockDay && clockClues.length === 0 && state.outcome?.day !== inspectedClockDay && <small>本局此日无可回看的留痕</small>}
                 </div>
               </motion.article>
             </AnimatePresence>

@@ -7,12 +7,12 @@ const outcomeCopy = {
   quiet: { label: '平静时段', icon: Sunrise },
 } as const
 
-function TickRecord({ tick }: { tick: NpcWorldTick }) {
+function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: boolean }) {
   const outcome = outcomeCopy[tick.outcome]
   const Icon = outcome.icon
   return (
-    <article className="npc-autonomy-tick" data-outcome={tick.outcome}>
-      <header><span><Icon size={14} />{outcome.label}</span><b>世界第 {tick.day} 日 · {tick.period}</b></header>
+    <article className={`npc-autonomy-tick${compact ? ' is-compact' : ''}`} data-outcome={tick.outcome}>
+      <header><span><Icon size={14} />{outcome.label}</span><b>{tick.lod} · 世界第 {tick.day} 日 · {tick.period}</b></header>
       <h4>{tick.intention ? `${tick.intention.actorName} · ${tick.schedule?.action}` : '没有新的 NPC 行动'}</h4>
       {tick.intention && <p className="npc-autonomy-actor">{tick.intention.actorRole} · {tick.schedule?.place}</p>}
       <dl>
@@ -24,6 +24,10 @@ function TickRecord({ tick }: { tick: NpcWorldTick }) {
       </dl>
     </article>
   )
+}
+
+export function NpcAutonomyDay({ tick }: { tick: NpcWorldTick }) {
+  return <div className="npc-autonomy-day" data-day={tick.day} data-lod={tick.lod} data-outcome={tick.outcome}><TickRecord tick={tick} compact /></div>
 }
 
 export function NpcAutonomyPaper({ ticks }: { ticks: readonly NpcWorldTick[] }) {

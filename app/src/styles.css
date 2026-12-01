@@ -2791,11 +2791,15 @@ button.calendar-row { width: 100%; border: 0; background: transparent; text-alig
 .world-day-rail button > i.has-event { background: var(--cinnabar); }
 .world-day-rail button.selected > i.has-event { background: #e7b3a4; }
 .world-day-rail button > i.has-trace { border: 1px solid var(--celadon); }
-.world-day-legend { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: var(--ink-3); font-size: 7px; }
+.world-day-rail button > i.has-autonomy { outline: 1px solid var(--indigo); outline-offset: 1px; }
+.world-day-rail button > i.has-autonomy:not(.has-event):not(.has-trace) { background: var(--indigo); }
+.world-day-rail button.selected > i.has-autonomy { outline-color: #b9c8d8; }
+.world-day-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; color: var(--ink-3); font-size: 7px; }
 .world-day-legend > span { display: flex; align-items: center; gap: 4px; }
 .world-day-legend i { width: 4px; height: 4px; border-radius: 50%; }
 .world-day-legend i.has-event { background: var(--cinnabar); }
 .world-day-legend i.has-trace { border: 1px solid var(--celadon); }
+.world-day-legend i.has-autonomy { background: var(--indigo); }
 .world-day-legend > small { margin-left: auto; color: var(--ink-3); font-size: 7px; }
 .world-clock .world-day-inspector { padding: 12px 0 2px; }
 .world-day-inspector > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -4807,6 +4811,9 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .npc-autonomy-tick[data-outcome='deferred'] { border-left: 3px solid #b58a42; }
 .npc-autonomy-tick[data-outcome='accepted'] { border-left: 3px solid var(--success); }
 .npc-autonomy-tick[data-outcome='quiet'] { border-left: 3px solid var(--indigo); }
+.npc-autonomy-day { min-width: 0; margin-top: 10px; }
+.npc-autonomy-day .npc-autonomy-tick.is-compact { margin: 0; padding: 9px 10px; box-shadow: none; }
+.npc-autonomy-day .npc-autonomy-tick.is-compact h4 { font-size: 13px; }
 .npc-autonomy-empty { display: flex; align-items: flex-start; gap: 8px; margin: 10px 10px 0; padding: 10px; border: 1px dashed #cbb99c; color: var(--ink-3); }
 .npc-autonomy-empty svg { flex: 0 0 auto; margin-top: 1px; }
 .npc-autonomy-empty p { font: 8px/1.7 var(--serif); }

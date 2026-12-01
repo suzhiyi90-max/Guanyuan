@@ -27,7 +27,7 @@ try {
     }
     send({ kind: 'day.advanced', payload: { tick: planNpcWorldTick(session.state, 2, 'L1') } })
     send({ kind: 'world.event.resolved', payload: { eventId: 'material-arrival', optionId: 'weigh' } })
-    send({ kind: 'day.advanced', payload: { tick: planNpcWorldTick(session.state, 3, 'L1') } })
+    send({ kind: 'day.advanced', payload: { tick: planNpcWorldTick(session.state, 3, 'L0') } })
     send({ kind: 'world.event.resolved', payload: { eventId: 'zhubu-visit', optionId: 'confront' } })
     send({ kind: 'day.advanced', payload: { tick: planNpcWorldTick(session.state, 4, 'L1') } })
     const repository = createIndexedDbSaveRepository()
@@ -49,6 +49,24 @@ try {
   assert(['王慎之 · 重誊旧册', '林绍棠 · 核对会勘签押', '平静时段', '延迟 / 拒绝'].every(text => history.includes(text)), 'autonomy history missing accepted/deferred/quiet chain')
   const latest = await page.locator('.npc-autonomy-tick').innerText()
   assert(latest.includes('成本') && latest.includes('结果'), 'tick projection missing cost/result fields')
+
+  await page.locator('.main-nav').getByRole('button', { name: '事务', exact: true }).click()
+  await page.locator('.world-clock').waitFor({ state: 'visible' })
+  assert(await page.locator('.world-day-rail button > i.has-autonomy').count() === 3, 'affairs day rail missing autonomy markers')
+  await page.getByRole('button', { name: /^查验第2日/ }).click()
+  await page.locator('.npc-autonomy-day[data-day="2"]').waitFor({ state: 'visible' })
+  const acceptedDay = await page.locator('.npc-autonomy-day').innerText()
+  assert(['王慎之', '已行动', '动机', '成本', '风险', '结果'].every(text => acceptedDay.includes(text)), 'affairs accepted autonomy day missing replay fields')
+  await page.getByRole('button', { name: /^查验第3日/ }).click()
+  await page.locator('.npc-autonomy-day[data-day="3"]').waitFor({ state: 'visible' })
+  const deferredDay = await page.locator('.npc-autonomy-day').innerText()
+  assert(['林绍棠', '延迟 / 拒绝', 'L0', 'lod-not-enabled'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason')
+  await page.getByRole('button', { name: /^查验第4日/ }).click()
+  await page.locator('.npc-autonomy-day[data-day="4"]').waitFor({ state: 'visible' })
+  const quietDay = await page.locator('.npc-autonomy-day').innerText()
+  assert(quietDay.includes('平静时段') && quietDay.includes('没有新的 NPC 行动'), 'affairs quiet autonomy day missing')
+  await page.getByRole('button', { name: /^查验第3日/ }).click()
+  await page.locator('.npc-autonomy-day[data-day="3"]').waitFor({ state: 'visible' })
 
   const domain = await page.evaluate(async () => {
     const { createInitialGameState } = await import('/src/game/initial-state.ts')
@@ -81,14 +99,10 @@ try {
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
-    if (!(await page.locator('.npc-autonomy-paper:visible').count())) {
-      await page.locator('.desk-tab').click()
-      await page.locator('.desk-drawer').waitFor({ state: 'visible' })
-    }
-    await page.locator('.npc-autonomy-paper:visible').scrollIntoViewIfNeeded()
+    await page.locator('.world-clock').scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-    assert(!overflow, `NPC autonomy paper horizontal overflow at ${width}px`)
-    await page.screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png`, fullPage: true })
+    assert(!overflow, `affairs NPC autonomy clock horizontal overflow at ${width}px`)
+    await page.locator('.world-clock').screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png` })
   }
 
   console.log('P5a NPC autonomy contract PASS')
