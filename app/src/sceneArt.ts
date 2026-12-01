@@ -38,7 +38,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
   'county-map': {
     src: countyBase,
     alt: '永济县境古画底图：山川、城郭、河道与田畴',
-    credit: '永济县境清底图 · 既有美术',
+    credit: '永济县境古画底图 · 既有美术',
     position: '50% 52%',
   },
   'city-map': {
@@ -106,7 +106,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '夜结算画境：签押房夜灯、案上合起的账册与结了的灯花',
     credit: '夜结算画境 · FE-136 已接入专图（已跑 art 清角标）',
     position: '50% 58%',
-    prompt: '清代县衙签押房夜结算画境，横版（建议 1280×720）：深夜案头一盏油灯结着灯花，暖光只照亮案面，案上合起一册账簿、一支搁笔的朱笔与半叠批过的呈文，背景沉入青灰夜色、隐约可见窗棂与架上卷宗；绢本淡彩旧画质感、低饱和、柔和顶光与灯晕；完全无文字、无数字、无印章、无人物，不做现代物件与立体阴影暗角。',
+    prompt: '明代县衙签押房夜结算画境，横版（建议 1280×720）：深夜案头一盏油灯结着灯花，暖光只照亮案面，案上合起一册账簿、一支搁笔的朱笔与半叠批过的呈文，背景沉入青灰夜色、隐约可见窗棂与架上卷宗；绢本淡彩旧画质感、低饱和、柔和顶光与灯晕；完全无文字、无数字、无印章、无人物，不做现代物件与立体阴影暗角。',
   },
   'chapter-close': {
     src: '/assets/chapter-close.png',
@@ -131,7 +131,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '桑宅接风宴：灯下席面、屏风与未启的杯盏',
     credit: '桑宅夜宴 · FE-055 已接入专图',
     position: '50% 56%',
-    prompt: '清代士绅宅院夜宴，工笔淡彩绢本：厅堂一盏主灯、屏風与圆桌席面、未启的杯盏与卷轴，廊外夜色；暖灯窄光、黛蓝暗部，不画可辨识人物特写、不加文字与印章，中部留白供题签叠加。',
+    prompt: '明代士绅宅院夜宴，工笔淡彩绢本：厅堂一盏主灯、屏風与圆桌席面、未启的杯盏与卷轴，廊外夜色；暖灯窄光、黛蓝暗部，不画可辨识人物特写、不加文字与印章，中部留白供题签叠加。',
   },
   // FE-128 / FE-130：街市专图（PS-22）已由用户生成、经 npm run art 清角标并接入。
   // 图未到时仍暂借青石镇街市图，并在 corner 署名里明确标「专图待补 · 暂借」；组件与六处索引不动。
@@ -143,7 +143,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     credit: '街市 · FE-130 已接入专图',
     position: '46% 54%',
     scale: 1.12,
-    prompt: '清代县城街市，工笔淡彩绢本：粮行与牙行招幌、沿街摊担与石阶、远处城门与薄尘，晨光平光；土黄赭石与青灰为主，不画可辨识人物特写、不加文字与印章，中部留白供六处索引签叠加。',
+    prompt: '明代县城街市，工笔淡彩绢本：粮行与牙行招幌、沿街摊担与石阶、远处城门与薄尘，晨光平光；土黄赭石与青灰为主，不画可辨识人物特写、不加文字与印章，中部留白供六处索引签叠加。',
   },
   arrival: {
     src: '/assets/east-dike-dawn.jpg',
@@ -158,7 +158,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '东堤河湾料场：料船靠岸、十垛秫秸与秤架',
     credit: '在途十垛到岸 · FE-049 已接入专图',
     position: '52% 48%',
-    prompt: '清代县境东堤河湾料场清晨，工笔淡彩绢本：靠岸料船、十垛秫秸、木跳板与空秤架，河湾薄雾与远处堤线；土黄赭石与青灰，晨光平铺，不画可辨识人物、不加文字印章，左上方留白。',
+    prompt: '明代县境东堤河湾料场清晨，工笔淡彩绢本：靠岸料船、十垛秫秸、木跳板与空秤架，河湾薄雾与远处堤线；土黄赭石与青灰，晨光平铺，不画可辨识人物、不加文字印章，左上方留白。',
   },
   'event-zhubu': {
     src: '/assets/event-zhubu.png',
@@ -167,7 +167,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '县衙签押房夜坐：一案一灯、摊开的旧账册与茶盏',
     credit: '主簿来问旧册 · FE-047 专图',
     position: '48% 46%',
-    prompt: '清代县衙签押房夜坐，工笔淡彩绢本：一案一灯、摊开的旧账册与一只茶盏，卷宗摞与书架隐在暗处，窗外廊柱；暖灯窄光、黛蓝暗部，不画人物特写、不加文字印章，画面中部留白。',
+    prompt: '明代县衙签押房夜坐，工笔淡彩绢本：一案一灯、摊开的旧账册与一只茶盏，卷宗摞与书架隐在暗处，窗外廊柱；暖灯窄光、黛蓝暗部，不画人物特写、不加文字印章，画面中部留白。',
   },
   'event-commissioner': {
     src: '/assets/event-commissioner.png',
@@ -176,7 +176,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '县衙头门外：轿马止步、伞扇收拢与空石阶',
     credit: '河厅委员到县 · FE-047 专图',
     position: '52% 42%',
-    prompt: '清代县衙头门外，工笔淡彩绢本：轿马止于门外、收拢的伞扇仪从、石阶与门额、阶前空地；午后平光微尘，赭石灰瓦为主，不画可辨识人物、不加文字印章，右侧留出题签空白。',
+    prompt: '明代县衙头门外，工笔淡彩绢本：轿马止于门外、收拢的伞扇仪从、石阶与门额、阶前空地；午后平光微尘，赭石灰瓦为主，不画可辨识人物、不加文字印章，右侧留出题签空白。',
   },
   'event-storm': {
     src: '/assets/event-storm.png',
@@ -185,7 +185,7 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     alt: '汛期东堤暴雨：涨水漫过旧闸基石、埽料与桩木',
     credit: '上游暴雨 · FE-047 专图',
     position: '58% 54%',
-    prompt: '清代黄河汛期东堤暴雨，工笔淡彩绢本：斜落雨线、涨水漫过旧闸基石、埽料与桩木、模糊蓑衣背影不作特写；低饱和青灰与土黄，远处堤线隐没，不加文字印章与人物特写，左上留白。',
+    prompt: '明代黄河汛期东堤暴雨，工笔淡彩绢本：斜落雨线、涨水漫过旧闸基石、埽料与桩木、模糊蓑衣背影不作特写；低饱和青灰与土黄，远处堤线隐没，不加文字印章与人物特写，左上留白。',
   },
 }
 
@@ -241,7 +241,7 @@ export const sceneObjectAssets: Record<SceneObjectAssetId, SceneObjectAssetSpec>
   'court-gavel': {
     src: '/assets/court-gavel.webp',
     targetSrc: '/assets/court-gavel.webp',
-    alt: '惊堂木：清代州县衙门案前使用的单件厚木拍板',
+    alt: '惊堂木：明代州县衙门案前使用的单件厚木拍板',
     credit: '惊堂木 · FE-170 用户提供专图 · 工具完成透明分离',
     role: 'foreground-prop',
     fit: 'contain',
