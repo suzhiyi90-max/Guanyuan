@@ -26,6 +26,7 @@ import { createEventLedger, type WorldId } from '../domain/event-ledger'
 import type { RuntimeStartupView } from '../persistence/runtime-startup-types'
 import type { GeneratedEvent } from '../narrative/types'
 import { deriveGateGiftDecisions } from './gate-gift-decision'
+import { readEventTimes, type EventTimeReading } from './event-times'
 
 export { periods, goalReckoningOf, verdictOf, officialAvailableOf }
 export type { ReckoningRow, GoalReckoning, Verdict } from './engine'
@@ -129,6 +130,17 @@ export function useGuanyuanGame() {
     const tick = (event.payload as Record<string, unknown>).tick
     return isNpcWorldTick(tick) ? [tick] : []
   }), [state, startup])
+  // R6：世界事件的时间六义只读投影（发生/入卷），供事务盘展示；不写投影、不改存档。
+  const worldEventTimes = useMemo<Readonly<Record<string, EventTimeReading>>>(() => {
+    const entries: [string, EventTimeReading][] = []
+    for (const event of runtimeRef.current?.ledger.events ?? []) {
+      if (event.kind !== 'world.event.resolved' && event.kind !== 'ai.generated-event.resolved') continue
+      const eventId = (event.payload as Record<string, unknown>).eventId
+      if (typeof eventId !== 'string' || !eventId) continue
+      entries.push([eventId, readEventTimes(event)])
+    }
+    return Object.freeze(Object.fromEntries(entries))
+  }, [state, startup])
   const gateDecisions = useMemo(
     () => deriveGateGiftDecisions(runtimeRef.current?.ledger ?? createEventLedger('preview-empty' as WorldId)),
     [state, startup],
@@ -514,6 +526,7 @@ export function useGuanyuanGame() {
     resumed,
     startup,
     worldTicks,
+    worldEventTimes,
     gateDecisions,
     chooseSavedWorld,
     deleteSavedWorld,

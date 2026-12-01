@@ -12,6 +12,7 @@ import { RuleChip } from './RuleBook'
 import { useViewMemory } from '../viewMemory'
 import type { SectionId, TaskStage } from '../types'
 import { npcAutonomyOutcomeLabel, type NpcWorldTick } from '../game/npc-autonomy'
+import { formatWorldMoment, type EventTimeReading } from '../game/event-times'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -69,9 +70,11 @@ interface Props {
   clockRequest?: { day: number, version: number } | null
   onOpenWorld?: () => void
   worldTicks?: readonly NpcWorldTick[]
+  /** R6：事件时间六义只读投影（事件 id → 发生/入卷），缺省不显示。 */
+  eventTimes?: Readonly<Record<string, EventTimeReading>>
 }
 
-export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [] }: Props) {
+export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [], eventTimes }: Props) {
   const stage = taskStageOf(state)
   const aftermathClosed = aftermathClosedOf(state)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
@@ -132,6 +135,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
         ? '已处理'
         : inspectedClockDay > state.day ? '未到' : '公开日程'
     : null
+  const inspectedEventTimes = inspectedClockEvent ? eventTimes?.[inspectedClockEvent.id] ?? null : null
 
   const selectToken = (id: string) => {
     setSelectedTokenId(id)
@@ -353,6 +357,11 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   {state.pendingEvent === inspectedClockEvent.id && onOpenWorld
                     ? <button type="button" className="text-link" onClick={onOpenWorld}>展开事件卡 · 尚待回话<ArrowRight size={12} /></button>
                     : <small>{inspectedClockEventState === '已处理' ? '已入卷 · 只回看公开日程 不重放选项' : inspectedClockEventState === '未到' ? '公开日程预告 · 不提前生成本局事件' : '公开日程 · 本局尚未回话'}</small>}
+                  {inspectedClockEventState === '已处理' && inspectedEventTimes && <small className="world-day-event-time">
+                    {inspectedEventTimes.instant
+                      ? `发生与入卷同一时刻 · ${formatWorldMoment(inspectedEventTimes.occurredAt)}`
+                      : `发生 ${formatWorldMoment(inspectedEventTimes.occurredAt)} · 入卷 ${formatWorldMoment(inspectedEventTimes.recordedAt)}`}
+                  </small>}
                 </div>}
                 {dayTick && <NpcAutonomyDay tick={dayTick} />}
                 <div className="world-day-traces">

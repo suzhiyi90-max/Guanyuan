@@ -5403,6 +5403,7 @@ html[data-pin-fallback='true'] .evidence-foot::before { content: '钉签待补 �
 .world-day-event > header span { font: 7.5px var(--serif); letter-spacing: .08em; color: var(--cinnabar); }
 .world-day-event > header b { font: 600 11px var(--serif); color: var(--ink-0); }
 .world-day-event > small { font: 7.5px/1.7 var(--serif); color: var(--ink-3); }
+.world-day-event-time { color: var(--ink-2) !important; font-variant-numeric: tabular-nums; }
 .world-day-event .text-link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
 .duration-periods span > .duration-event { position: absolute; left: 1px; top: -5px; width: 4px; height: 4px; border-radius: 50%; background: var(--cinnabar); opacity: .6; }
 .calendar-clock-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; }
