@@ -173,13 +173,68 @@ async function runChoice(choice) {
   }
 }
 
+async function runLegacySave() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const page = await context.newPage()
+  try {
+    await page.goto(base, { waitUntil: 'domcontentloaded' })
+    await page.locator('.main-nav').waitFor({ state: 'visible' })
+    const seeded = await page.evaluate(async () => {
+      const { createPreviewRuntimeSession, dispatchPreviewRuntimeIntent } = await import('/src/game/runtime-orchestrator.ts')
+      const { createIndexedDbSaveRepository } = await import('/src/persistence/indexeddb-save-repository.ts')
+      const { savePreviewRuntimeSession } = await import('/src/persistence/runtime-save-orchestrator.ts')
+      let session = createPreviewRuntimeSession('p9-gate-posture-legacy')
+      let sequence = 0
+      const send = intent => {
+        sequence += 1
+        const result = dispatchPreviewRuntimeIntent(session, intent, `legacy-${sequence}`)
+        if (result.status === 'rejected') throw new Error(`legacy-seed-rejected:${intent.kind}:${result.reason}`)
+        session = result.session
+      }
+      send({ kind: 'goal.selected', payload: { goalId: 'network' } })
+      for (let day = 1; day < 4; day += 1) {
+        if (day === 2) send({ kind: 'world.event.resolved', payload: { eventId: 'material-arrival', optionId: 'weigh' } })
+        if (day === 3) send({ kind: 'world.event.resolved', payload: { eventId: 'zhubu-visit', optionId: 'confront' } })
+        send({ kind: 'day.advanced', payload: {} })
+      }
+      const repository = createIndexedDbSaveRepository()
+      const saved = await savePreviewRuntimeSession(session, repository)
+      repository.close?.()
+      if (saved.status !== 'saved') throw new Error(`legacy-save-rejected:${saved.issue}`)
+      return { day: session.state.day, pending: session.state.pendingEvent }
+    })
+    assert(seeded.day === 4 && !seeded.pending, `legacy save should sit at day 4 without a pending event, got ${JSON.stringify(seeded)}`)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('.main-nav').waitFor({ state: 'visible' })
+    const start = page.locator('.start-button')
+    if (await start.count()) {
+      if (await start.isDisabled()) await page.locator('.goal-card').first().click()
+      await start.click()
+    }
+    await page.locator('.main-nav').getByRole('button', { name: '生活', exact: true }).click()
+    const accounts = await page.locator('.five-accounts').innerText()
+    assert(!accounts.includes('门第难进') && !accounts.includes('门第清静'),
+      'legacy save must not carry a gate tag before any decision is on the ledger')
+    await page.locator('#life-tab-home').click()
+    await page.locator('.home-spread').waitFor({ state: 'visible' })
+    const view = await readGateRow(page)
+    assert(view.posture === 'unrecorded' && view.status === '未接触', `legacy save drifted: ${view.posture}/${view.status}`)
+    assert(view.recordText.includes('尚无入卷记录'), `legacy save record line drifted: ${view.recordText}`)
+    return { day: seeded.day, status: view.status, record: view.recordText }
+  } finally {
+    await context.close()
+  }
+}
+
 try {
   const none = await runWithoutDecision()
+  const legacy = await runLegacySave()
   const allow = await runChoice('allow')
   const forbid = await runChoice('forbid')
   console.log(JSON.stringify({
     ok: true,
     none: { status: none.status, record: none.recordText },
+    legacy: legacy,
     allow: { status: allow.view.status, record: allow.view.recordText, seq: allow.domain.decision.seq },
     forbid: { status: forbid.view.status, record: forbid.view.recordText, seq: forbid.domain.decision.seq },
   }, null, 2))
