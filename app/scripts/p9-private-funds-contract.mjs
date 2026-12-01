@@ -100,6 +100,14 @@ try {
   assert(attend.list.includes('亲赴 · 支出已记礼簿'), 'life private-funds account did not follow attend fact')
   assert(attend.detail.includes('花费二十两'), 'attend inspector not same-source with derived purse fact')
 
+  // 跨面一致性：五本账私囊账、顶栏、三向对读与体面线同读一个权威余数，不出现第二权威。
+  const cross = await attend.page.evaluate(() => ({
+    header: document.querySelector('.private-purse b')?.textContent ?? '',
+    read: document.querySelector('[data-readacross-strip] [data-folio-mount]:nth-child(3) span')?.textContent ?? '',
+    decency: document.querySelector('[data-decency-fact="purse"]')?.textContent ?? '',
+  }))
+  assert(cross.header.includes('40') && cross.read.includes('40') && cross.decency.includes('40 两'), `purse remainder diverged across surfaces: ${JSON.stringify(cross)}`)
+
   // 眼审三档：关掉存档恢复提示后，把私囊账账页查验滚入视口，确认可读、无横向溢出。
   const closeToast = attend.page.getByRole('button', { name: '关闭提示' })
   if (await closeToast.count()) await closeToast.click()
