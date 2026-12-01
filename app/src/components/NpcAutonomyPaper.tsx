@@ -1,5 +1,6 @@
 import { Ban, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
-import { npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
+import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
+import { readSimLod } from '../game/term-namespace'
 
 const outcomeCopy = {
   accepted: { label: npcAutonomyOutcomeLabel.accepted, icon: UserRound },
@@ -13,7 +14,7 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
   const Icon = outcome.icon
   return (
     <article className={`npc-autonomy-tick${compact ? ' is-compact' : ''}`} data-outcome={tick.outcome}>
-      <header><span><Icon size={14} />{outcome.label}</span><b>{tick.lod} · 世界第 {tick.day} 日 · {tick.period}</b></header>
+      <header><span><Icon size={14} />{outcome.label}</span><b title={`旧称 ${tick.lod}（C-R9 只读映射）`}>{npcAutonomyLodLabel(tick.lod)} · 世界第 {tick.day} 日 · {tick.period}</b></header>
       <h4>{tick.intention ? `${tick.intention.actorName} · ${tick.schedule?.action}` : '没有新的 NPC 行动'}</h4>
       {tick.intention && <p className="npc-autonomy-actor">{tick.intention.actorRole} · {tick.schedule?.place}</p>}
       <dl>
@@ -28,14 +29,14 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
 }
 
 export function NpcAutonomyDay({ tick }: { tick: NpcWorldTick }) {
-  return <div className="npc-autonomy-day" data-day={tick.day} data-lod={tick.lod} data-outcome={tick.outcome}><TickRecord tick={tick} compact /></div>
+  return <div className="npc-autonomy-day" data-day={tick.day} data-lod={tick.lod} data-sim-lod={readSimLod(tick.lod)?.id ?? ''} data-outcome={tick.outcome}><TickRecord tick={tick} compact /></div>
 }
 
 export function NpcAutonomyPaper({ ticks }: { ticks: readonly NpcWorldTick[] }) {
   const latest = ticks.at(-1) ?? null
   return (
     <section className="npc-autonomy-paper" aria-label="NPC 自主最小调度" aria-live="polite">
-      <header><span><ScrollText size={15} />世界自主</span><b>L1 · 关系圈</b></header>
+      <header><span><ScrollText size={15} />世界自主</span><b>{latest ? `当前粒度 ${npcAutonomyLodLabel(latest.lod)}` : '尚未跨日'}</b></header>
       <div className="npc-autonomy-lead"><h3>你不点，日子也走。</h3><p>{provisionalNpcAutonomyConfig.notice}</p></div>
       {latest ? <TickRecord tick={latest} /> : (
         <div className="npc-autonomy-empty"><Clock3 size={18} /><p>尚未跨日。推进到次日后，NPC 会按自己的日程留下动机、成本、风险与结果。</p></div>

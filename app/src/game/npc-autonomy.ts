@@ -1,8 +1,17 @@
 import { people } from '../data'
 import type { Period } from '../types'
+import { formatSimLod, isM1SimLod, toSimLodAlias, type SimLodId } from './term-namespace'
 
+/** 存储取值仍为历史别名 L0/L1（C-R9 回放：不改写历史事实，不动存档形状）；展示一律走 SIM-LOD 命名空间。 */
 export type NpcAutonomyLod = 'L0' | 'L1'
+/** 调用方既可写历史别名，也可写完整命名空间 SIM-LOD-0/1；写入前统一归一。 */
+export type NpcAutonomyLodInput = NpcAutonomyLod | SimLodId
 export type NpcAutonomyOutcome = 'accepted' | 'deferred' | 'refused' | 'quiet'
+
+/** 只读展示名：`SIM-LOD-1 · 关系圈`。 */
+export function npcAutonomyLodLabel(lod: NpcAutonomyLod): string {
+  return formatSimLod(lod) ?? lod
+}
 
 /** 四种结果只用于只读投影；事务盘与世界纸共用同一份标签，避免语义分叉。 */
 export const npcAutonomyOutcomeLabel: Record<NpcAutonomyOutcome, string> = {
@@ -95,6 +104,8 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
     || !Number.isSafeInteger(value.day) || (value.day as number) < 2
     || !['晨', '午', '暮', '夜'].includes(String(value.period))
     || !['L0', 'L1'].includes(String(value.lod))
+    // 旧卷/旧回放里 lod 是历史别名（C-R9：不自动改写历史事实），此处只认别名；
+    // 完整命名空间只出现在展示与调用入参，不写入事件。
     || !['accepted', 'deferred', 'refused', 'quiet'].includes(String(value.outcome))
     || !nonEmpty(value.result) || (value.reason !== null && !nonEmpty(value.reason))) return false
   const cost = value.cost
@@ -114,10 +125,13 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
     && nonEmpty(schedule.action) && nonEmpty(schedule.place)
 }
 
-export function planNpcWorldTick(state: { readonly day: number; readonly pendingEvent: string | null }, targetDay: number, lod: NpcAutonomyLod): NpcWorldTick {
+export function planNpcWorldTick(state: { readonly day: number; readonly pendingEvent: string | null }, targetDay: number, lodInput: NpcAutonomyLodInput): NpcWorldTick {
   if (!Number.isSafeInteger(targetDay) || targetDay !== state.day + 1 || targetDay < 2 || targetDay > 11) {
     throw new Error('npc-autonomy-target-day-invalid')
   }
+  // C-R9/C-Q4：SIM-LOD-2/3 在 M1 只有拒绝入口，不生成远端事实。
+  if (!isM1SimLod(lodInput)) throw new Error('npc-autonomy-lod-not-in-m1')
+  const lod = toSimLodAlias(lodInput)
   if (lod !== 'L0' && lod !== 'L1') throw new Error('npc-autonomy-lod-invalid')
   const entry = provisionalNpcAutonomyConfig.cycle[(targetDay - 2) % provisionalNpcAutonomyConfig.cycle.length]
   const period: Period = '晨'
@@ -152,7 +166,7 @@ export function planNpcWorldTick(state: { readonly day: number; readonly pending
   const outcome: NpcAutonomyOutcome = deferredByLod || deferredByEvent ? 'deferred' : entry.outcome
   const reason = deferredByLod ? 'lod-not-enabled' : deferredByEvent ? 'world-event-pending' : ('reason' in entry ? entry.reason : null)
   const result = deferredByLod
-    ? '当前 L0 只处理近场人物；这条关系圈日程仍保留，未丢失意图与风险。'
+    ? '当前 SIM-LOD-0（近场）只处理近场人物；这条 SIM-LOD-1（关系圈）日程仍保留，未丢失意图与风险。'
     : deferredByEvent
       ? '世界有未决事件，NPC 今日暂缓行动；日程与后果保留在事件中。'
       : entry.result

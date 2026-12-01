@@ -62,7 +62,7 @@ try {
   await page.getByRole('button', { name: /^查验第3日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="3"]').waitFor({ state: 'visible' })
   const deferredDay = await page.locator('.npc-autonomy-day').innerText()
-  assert(['林绍棠', '延迟', 'L0', 'lod-not-enabled'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason')
+  assert(['林绍棠', '延迟', 'SIM-LOD-0 · 近场', 'lod-not-enabled'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason')
   await page.getByRole('button', { name: /^查验第4日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="4"]').waitFor({ state: 'visible' })
   const quietDay = await page.locator('.npc-autonomy-day').innerText()
