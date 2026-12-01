@@ -4809,6 +4809,7 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .npc-autonomy-tick dt { color: var(--ink-3); font: 7.5px/1.6 var(--serif); }
 .npc-autonomy-tick dd { margin: 0; color: var(--ink-2); font: 8px/1.65 var(--serif); overflow-wrap: anywhere; }
 .npc-autonomy-tick[data-outcome='deferred'] { border-left: 3px solid #b58a42; }
+.npc-autonomy-tick[data-outcome='refused'] { border-left: 3px solid var(--danger); }
 .npc-autonomy-tick[data-outcome='accepted'] { border-left: 3px solid var(--success); }
 .npc-autonomy-tick[data-outcome='quiet'] { border-left: 3px solid var(--indigo); }
 .npc-autonomy-day { min-width: 0; margin-top: 10px; }

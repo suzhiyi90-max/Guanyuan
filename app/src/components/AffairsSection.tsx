@@ -11,7 +11,7 @@ import { AudienceEchoPanel, RiskStrip } from './PowerLedger'
 import { RuleChip } from './RuleBook'
 import { useViewMemory } from '../viewMemory'
 import type { SectionId, TaskStage } from '../types'
-import type { NpcWorldTick } from '../game/npc-autonomy'
+import { npcAutonomyOutcomeLabel, type NpcWorldTick } from '../game/npc-autonomy'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -359,7 +359,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   {plan?.day === inspectedClockDay && <span>抢护 · 第{plan.day}日{plan.period}签押</span>}
                   {clockClues.length > 0 && <span>疑点 · 当日留下 {clockClues.length} 条</span>}
                   {state.outcome?.day === inspectedClockDay && <span>验收 · {state.outcome.grade}已入卷</span>}
-                  {dayTick && <span>世界自主 · {dayTick.outcome === 'accepted' ? '已行动' : dayTick.outcome === 'deferred' ? '延迟 / 拒绝' : '平静时段'}</span>}
+                  {dayTick && <span>世界自主 · {npcAutonomyOutcomeLabel[dayTick.outcome]}</span>}
                   {!dayTick && plan?.day !== inspectedClockDay && clockClues.length === 0 && state.outcome?.day !== inspectedClockDay && <small>本局此日无可回看的留痕</small>}
                 </div>
               </motion.article>

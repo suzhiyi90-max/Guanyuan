@@ -1,10 +1,11 @@
-import { Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
-import { provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
+import { Ban, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
+import { npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
 
 const outcomeCopy = {
-  accepted: { label: '已行动', icon: UserRound },
-  deferred: { label: '延迟 / 拒绝', icon: Hourglass },
-  quiet: { label: '平静时段', icon: Sunrise },
+  accepted: { label: npcAutonomyOutcomeLabel.accepted, icon: UserRound },
+  deferred: { label: npcAutonomyOutcomeLabel.deferred, icon: Hourglass },
+  refused: { label: npcAutonomyOutcomeLabel.refused, icon: Ban },
+  quiet: { label: npcAutonomyOutcomeLabel.quiet, icon: Sunrise },
 } as const
 
 function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: boolean }) {
@@ -19,7 +20,7 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
         {tick.intention && <div><dt>动机</dt><dd>{tick.intention.motive}</dd></div>}
         <div><dt>成本</dt><dd>NPC {tick.cost.actorPeriods} 时段 · 玩家 {tick.cost.playerPeriods} 时段</dd></div>
         {tick.intention && <div><dt>风险</dt><dd>{tick.intention.risk}</dd></div>}
-        {tick.reason && <div><dt>延迟原因</dt><dd>{tick.reason}</dd></div>}
+        {tick.reason && <div><dt>{tick.outcome === 'refused' ? '拒绝理由' : '延迟原因'}</dt><dd>{tick.reason}</dd></div>}
         <div><dt>结果</dt><dd>{tick.result}</dd></div>
       </dl>
     </article>

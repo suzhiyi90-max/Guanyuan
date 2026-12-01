@@ -2,7 +2,15 @@ import { people } from '../data'
 import type { Period } from '../types'
 
 export type NpcAutonomyLod = 'L0' | 'L1'
-export type NpcAutonomyOutcome = 'accepted' | 'deferred' | 'quiet'
+export type NpcAutonomyOutcome = 'accepted' | 'deferred' | 'refused' | 'quiet'
+
+/** 四种结果只用于只读投影；事务盘与世界纸共用同一份标签，避免语义分叉。 */
+export const npcAutonomyOutcomeLabel: Record<NpcAutonomyOutcome, string> = {
+  accepted: '已行动',
+  deferred: '延迟',
+  refused: '拒绝',
+  quiet: '平静时段',
+}
 
 export interface NpcIntention {
   readonly id: string
@@ -62,6 +70,15 @@ export const provisionalNpcAutonomyConfig = {
       outcome: 'quiet',
       result: '世界推进一日，没有新的 NPC 行动；既有事实不丢失。',
     },
+    {
+      actorId: 'liangshang',
+      action: '送料价清单',
+      place: '街市 · 裕丰号',
+      minimumLod: 'L0',
+      outcome: 'refused',
+      reason: '旧欠未清，不肯再留字据。',
+      result: '阮裕丰把料价单收回：旧欠未清前不愿再留字据。没有新增证据、账目或承诺。',
+    },
   ],
 } as const
 
@@ -78,11 +95,13 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
     || !Number.isSafeInteger(value.day) || (value.day as number) < 2
     || !['晨', '午', '暮', '夜'].includes(String(value.period))
     || !['L0', 'L1'].includes(String(value.lod))
-    || !['accepted', 'deferred', 'quiet'].includes(String(value.outcome))
+    || !['accepted', 'deferred', 'refused', 'quiet'].includes(String(value.outcome))
     || !nonEmpty(value.result) || (value.reason !== null && !nonEmpty(value.reason))) return false
   const cost = value.cost
   if (!isRecord(cost) || !Number.isSafeInteger(cost.actorPeriods) || !Number.isSafeInteger(cost.playerPeriods)
     || (cost.actorPeriods as number) < 0 || (cost.playerPeriods as number) < 0) return false
+  // 拒绝是「想做而未做」：不得借拒绝结果虚增 NPC 或玩家时段，也不得产生新权威事实。
+  if (value.outcome === 'refused' && (cost.actorPeriods !== 0 || cost.playerPeriods !== 0)) return false
   if (value.outcome === 'quiet') return value.intention === null && value.schedule === null
   const intention = value.intention
   const schedule = value.schedule
@@ -146,7 +165,7 @@ export function planNpcWorldTick(state: { readonly day: number; readonly pending
     schedule,
     outcome,
     reason,
-    cost: Object.freeze({ actorPeriods: 1, playerPeriods: 0 }),
+    cost: Object.freeze({ actorPeriods: entry.outcome === 'refused' ? 0 : 1, playerPeriods: 0 }),
     result,
   })
 }
