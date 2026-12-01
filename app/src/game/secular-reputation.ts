@@ -190,6 +190,48 @@ export interface PrivateFundsAccountView {
   readonly source: string
 }
 
+export interface HumanRelationAccountView {
+  readonly value: string
+  readonly note: string
+  readonly detail: string
+  readonly source: string
+}
+
+/**
+ * 五本账「人情」同源派生（provisional 预览口径）。
+ * 只复述礼簿原文与三择判定，不生成好感值、不预写承诺或旧欠；与风评/身体/私囊共用 readBanquetChoice，
+ * 保证同一夜事件在五本账之间只有一套口径。零写入：不改 GameState、不新增 kind、不动存档结构。
+ */
+export function deriveHumanRelationAccount(state: GameState, activeIndex?: number): HumanRelationAccountView {
+  const { attended, delegated, audited } = readBanquetChoice(state)
+  const entries = state.giftEntries
+  if (entries.length === 0) {
+    return {
+      value: '0 笔新账',
+      note: '接风帖仍在案角，不补写往来',
+      detail: '尚无夜事件人情新账；未发生的馈赠与应酬一律不预写，也不生成好感或承诺。',
+      source: 'S-07 礼簿空态',
+    }
+  }
+  const index = typeof activeIndex === 'number' && Number.isInteger(activeIndex) && activeIndex >= 0 && activeIndex < entries.length
+    ? activeIndex
+    : entries.length - 1
+  const entry = entries[index]
+  const note = attended
+    ? '亲到一席 · 承诺仍只在礼簿'
+    : delegated
+      ? '县丞代往 · 人情记在代往一笔'
+      : audited
+        ? '未赴席 · 旧册在手，人情未兑'
+        : '只复述礼簿原文，不折算好感'
+  return {
+    value: `${entries.length} 笔新账`,
+    note,
+    detail: `礼簿原文：${entry}。只记已发生的往来，不折算好感、不预写承诺或旧欠。`,
+    source: `礼簿原文 / 五本账 · 人情 · 第 ${index + 1} 笔`,
+  }
+}
+
 /**
  * 五本账「私囊」同源派生（provisional 预览口径）。
  * 余数只读 state.privateFunds；支出只复述礼簿三择的原文，不从余数倒推未发生的开销。
