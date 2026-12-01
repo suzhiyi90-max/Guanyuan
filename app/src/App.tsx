@@ -48,6 +48,7 @@ import { streetStationOf, type CityLocationId, type StreetStationId } from './ci
 import { goalReckoningOf, officialAvailableOf, periods, useGuanyuanGame, verdictOf } from './game/useGame'
 import { routeCommandFeedback } from './game/commandFeedback'
 import { refusalFeedback } from './game/command-refusal'
+import { previewFixtureLabel } from './game/region-scope'
 import { useNarrator } from './narrative/useNarrator'
 import { effectById } from './narrative/effects'
 import { findGeneratedEvent } from './narrative/store'
@@ -981,7 +982,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
 
       <main className="main-shell">
         <header className="top-hud">
-          <div className="date-block" aria-live="polite"><AnimatePresence mode="wait" initial={false}><motion.span key={state.day} initial={{ opacity: 0, y: reduceMotion ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }} transition={{ duration: reduceMotion ? 0 : .18 }}>第{dayNames[state.day - 1]}日</motion.span></AnimatePresence><small>永济县 · 架空</small></div>
+          <div className="date-block" aria-live="polite"><AnimatePresence mode="wait" initial={false}><motion.span key={state.day} initial={{ opacity: 0, y: reduceMotion ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }} transition={{ duration: reduceMotion ? 0 : .18 }}>第{dayNames[state.day - 1]}日</motion.span></AnimatePresence><small>{previewFixtureLabel()}</small></div>
           <div className="period-track" data-focus-id="period-track" aria-label={`当前时段：${period}`}>{periods.map((item, index) => <div key={item} className={`${index === state.periodIndex ? 'active' : ''} ${index < state.periodIndex ? 'passed' : ''}`}><span><b>{item}</b>{index === state.periodIndex && <motion.i className="period-active-ink" layoutId="period-active-ink" transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }} aria-hidden="true" />}</span><i />{index === state.periodIndex && <small>当前时段</small>}</div>)}</div>
           <div className="flood-deadline"><Waves size={17} /><div><span>汛期</span><small>洪峰第 9 日</small></div><b><AnimatedNumber value={Math.max(0, 9 - state.day)} /><small>日</small></b></div>
           <div className="hud-actions"><button onClick={() => setActiveSection('life')}><span>私囊</span><b><AnimatedNumber value={state.privateFunds} /><small>两</small></b></button><button className="rule-seal" onClick={() => openRule()} title="则例册 · 为什么不能" aria-label="打开则例册"><span>例</span><small>则</small></button><button className="power-seal" onClick={() => { setOverlay('power'); focusOn('power-folio') }} title="权界纸 · 能 / 可 / 该" aria-label="打开权界纸"><span>权</span><small>界</small></button><button className="goal-seal" onClick={() => openGoal('.goal-seal')} title={currentGoal?.statement ?? '尚未立志'}>{currentGoal?.seal ?? '志'}</button><ReadPrefs /><PaperTexture /></div>

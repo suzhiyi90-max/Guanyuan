@@ -13,6 +13,7 @@ import { useViewMemory } from '../viewMemory'
 import type { SectionId, TaskStage } from '../types'
 import { npcAutonomyOutcomeLabel, type NpcWorldTick } from '../game/npc-autonomy'
 import { formatWorldMoment, type EventTimeReading } from '../game/event-times'
+import { previewFixtureLabel } from '../game/region-scope'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -403,7 +404,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div className={`policy-flip-card ${tokenBack ? 'is-back' : ''}`} key={`${selectedToken.id}-${tokenBack ? 'back' : 'front'}`} initial={{ opacity: 0, rotateY: reduceMotion ? 0 : -24, x: reduceMotion ? 0 : 12 }} animate={{ opacity: 1, rotateY: 0, x: 0 }} exit={{ opacity: 0, rotateY: reduceMotion ? 0 : 18, x: reduceMotion ? 0 : -8 }} transition={{ duration: reduceMotion ? 0 : .25, ease: [.22, 1, .36, 1] }}>
                     {!tokenBack ? <>
-                      <span className="policy-face-kicker">永济县 · 政令样牌</span>
+                      <span className="policy-face-kicker">{previewFixtureLabel()} · 政令样牌</span>
                       <b>{selectedToken.name}</b>
                       <p>不是瞬时增益<br />打出后仍须进入执行 Case</p>
                       <span className="policy-face-seal">{selectedToken.seal}</span>
