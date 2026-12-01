@@ -44,6 +44,14 @@ export function previewFixtureLabel(): string {
   return `${PREVIEW_FIXTURE_REGION.name} · ${PREVIEW_FIXTURE_REGION.statusLabel}`
 }
 
+/**
+ * 存档/档案面用的作用域标签，如「永济县 · 架空 · 预览夹具」。
+ * 预览存档库（guanyuan-world-saves）与正式世界库（guanyuan-w6-runtime）是两条通道，此处不得混用。
+ */
+export function previewFixtureScopeLabel(): string {
+  return `${previewFixtureLabel()} · 预览夹具`
+}
+
 /** 判定某地点代码是否属于正式坐标；正式代码只认 p7b-opening 里的 `pei-county`。 */
 export function scopeOfLocationCode(code: string): RegionScope | null {
   if (code === 'pei-county') return 'formal'

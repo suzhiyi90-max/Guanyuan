@@ -48,7 +48,7 @@ import { streetStationOf, type CityLocationId, type StreetStationId } from './ci
 import { goalReckoningOf, officialAvailableOf, periods, useGuanyuanGame, verdictOf } from './game/useGame'
 import { routeCommandFeedback } from './game/commandFeedback'
 import { refusalFeedback } from './game/command-refusal'
-import { previewFixtureLabel } from './game/region-scope'
+import { previewFixtureLabel, previewFixtureScopeLabel } from './game/region-scope'
 import { useNarrator } from './narrative/useNarrator'
 import { effectById } from './narrative/effects'
 import { findGeneratedEvent } from './narrative/store'
@@ -192,7 +192,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     plan: state.plan?.detail ?? null,
     restored: game.restored,
     // R7/C-R7：存档属预览夹具世界，明示作用域，避免被当作嘉靖二年沛县正式档。
-    scopeLabel: `${previewFixtureLabel()} · 预览夹具`,
+    scopeLabel: previewFixtureScopeLabel(),
     events: Object.keys(game.worldEventTimes).length,
   }), [state.day, period, currentGoal, state.privateFunds, state.clues.length, state.plan, game.restored, game.worldEventTimes])
 

@@ -49,6 +49,12 @@ try {
   assert(head.includes('已入卷 1 件'), `save folio header lost the ledger event count: ${head.replace(/\n/g, ' | ')}`)
   assert(!head.includes('沛县'), 'preview save must not cite the formal county')
 
+  // 档案目录：多档列表每项同样标作用域（同一单一标签，不是第二份文案）。
+  await page.locator('.save-folio-head').click()
+  await page.locator('.save-folio-world-list li').first().waitFor({ state: 'visible' })
+  const worldItem = await page.locator('.save-folio-world-list li').first().innerText()
+  assert(worldItem.includes('永济县 · 架空 · 预览夹具') && worldItem.includes('人生档案'), `world list item lost the scope label: ${worldItem}`)
+
   // 版式客观核对：作用域那行不得被案卷头部裁切，也不得挤到右侧日期之下。
   const metrics = await page.evaluate(() => {
     const head = document.querySelector('.save-folio-head')

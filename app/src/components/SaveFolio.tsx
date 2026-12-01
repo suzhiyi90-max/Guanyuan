@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown, Download, RotateCcw, ShieldAlert, Trash2, Upload, X } from 'lucide-react'
 import type { PortableSaveImportResult, PortableSavePrepareResult } from '../persistence/portable-save-import'
+import { previewFixtureScopeLabel } from '../game/region-scope'
 import { PORTABLE_SAVE_MAX_BYTES } from '../persistence/strict-json'
 import type { SaveRepositoryResult, SaveWorldSummary } from '../persistence/save-repository'
 
@@ -340,7 +341,7 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                   {worldsStatus === 'ready' && worlds.length === 0 && <p>本机尚无已保存的人生档案。</p>}
                   {worldsStatus === 'ready' && worlds.length > 0 && <ul className="save-folio-world-list">{worlds.map(world => (
                     <li key={world.worldId} className="save-folio-world">
-                      <div><b>人生档案 · {world.worldId.slice(-8)}</b><small>{new Date(world.savedAt).toLocaleString()} · {world.packageKind === 'full' ? '完整卷' : '续记卷'} · {world.streamHead.seq} 条事件</small><small>校验摘要：{world.checksum.slice(0, 19)}…</small></div>
+                      <div><b>人生档案 · {world.worldId.slice(-8)}</b><small>{new Date(world.savedAt).toLocaleString()} · {world.packageKind === 'full' ? '完整卷' : '续记卷'} · {world.streamHead.seq} 条事件</small><small title="本档存于预览存档库，不是嘉靖二年沛县正式世界">{previewFixtureScopeLabel()}</small><small>校验摘要：{world.checksum.slice(0, 19)}…</small></div>
                       <div className="save-folio-world-actions">
                         <button type="button" className="save-folio-act" onClick={() => void handleChooseWorld(world.worldId)} disabled={restoringWorldId !== null || deletingWorldId !== null}>{restoringWorldId === world.worldId ? '正在验卷…' : '选择并恢复'}</button>
                         {onDeleteSavedWorld && <button
