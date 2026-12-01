@@ -13,7 +13,7 @@ import type { WorldCommandAuthorizationPolicy } from '../application/world/autho
 import type { WorldBootstrapRequest } from '../application/world/bootstrap'
 import type { GenesisPersonFactoryPort } from '../application/world/genesis'
 import { initializeWorldThroughPorts } from '../application/world/initialize'
-import { createBrowserLocalDevelopmentOwnerIdentityPort } from '../infrastructure/local-owner-identity'
+import { createBrowserLocalOwnerIdentityPort } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
@@ -243,33 +243,37 @@ async function readReceipt(
   })
 }
 
+function openingRejectionReason(error: unknown): string {
+  return error instanceof Error && error.message.startsWith('local-owner-identity-')
+    ? error.message
+    : 'p7b-opening-storage-error'
+}
+
 export async function loadP7bOpening(): Promise<P7bOpeningLoadResult> {
-  if (!import.meta.env.DEV) return { status: 'rejected', reason: 'p7b-opening-development-only' }
   try {
     const runtime = getBrowserRuntime()
-    const identity = createBrowserLocalDevelopmentOwnerIdentityPort()
+    const identity = createBrowserLocalOwnerIdentityPort()
     const ownerId = await identity.resolve()
     const reservation = await runtime.readReservation(ownerId)
     if (!reservation) return { status: 'missing' }
     return await readReceipt(runtime, identity, reservation.worldId)
-  } catch {
-    return { status: 'rejected', reason: 'p7b-opening-storage-error' }
+  } catch (error) {
+    return { status: 'rejected', reason: openingRejectionReason(error) }
   }
 }
 
 export async function createP7bOpening(displayName: string): Promise<P7bOpeningCreateResult> {
   const normalized = displayName.trim()
   if (!normalized) return { status: 'rejected', reason: 'p7b-opening-name-empty' }
-  if (!import.meta.env.DEV) return { status: 'rejected', reason: 'p7b-opening-development-only' }
   try {
     const runtime = getBrowserRuntime()
-    const identity = createBrowserLocalDevelopmentOwnerIdentityPort()
+    const identity = createBrowserLocalOwnerIdentityPort()
     const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), normalized)
     if (result.status === 'rejected') return { status: 'rejected', reason: result.reason }
     const receipt = await readReceipt(runtime, identity, result.worldId)
     if (receipt.status === 'ready' || receipt.status === 'stale') return { status: receipt.status, receipt: receipt.receipt }
     return { status: 'rejected', reason: receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable' }
-  } catch {
-    return { status: 'rejected', reason: 'p7b-opening-storage-error' }
+  } catch (error) {
+    return { status: 'rejected', reason: openingRejectionReason(error) }
   }
 }

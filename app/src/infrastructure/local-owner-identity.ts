@@ -1,5 +1,5 @@
 /**
- * W6-I-2 — local development OwnerId adapter.
+ * W6-I-2 / P7b R2 — local anonymous OwnerId adapter.
  *
  * This adapter is intentionally not wired into the current W5 Preview App.
  * It stores only a local installation owner key; it does not create worlds,
@@ -82,12 +82,16 @@ export function createLocalOwnerIdentityPort(options: LocalOwnerIdentityOptions)
 }
 
 /**
- * Browser composition is explicitly development-only. Vite replaces DEV at
- * build time; a production bundle therefore always rejects this adapter.
- * This factory is not imported by the existing App or any W5 save workflow.
+ * Browser composition is available in development. Production requires the
+ * explicit build-time VITE_ENABLE_LOCAL_OWNER_IDENTITY=true switch; no runtime
+ * fallback or temporary anonymous identity is permitted.
  */
-export function createBrowserLocalDevelopmentOwnerIdentityPort(): OwnerIdentityPort {
-  if (!import.meta.env.DEV) throw new Error('local-owner-identity-disabled-outside-development')
+export function createBrowserLocalOwnerIdentityPort(
+  environment: { readonly DEV: boolean; readonly VITE_ENABLE_LOCAL_OWNER_IDENTITY?: string } = import.meta.env,
+): OwnerIdentityPort {
+  if (!environment.DEV && environment.VITE_ENABLE_LOCAL_OWNER_IDENTITY !== 'true') {
+    throw new Error('local-owner-identity-disabled')
+  }
   let storage: Storage
   try {
     storage = window.localStorage
@@ -95,14 +99,15 @@ export function createBrowserLocalDevelopmentOwnerIdentityPort(): OwnerIdentityP
     throw new Error('owner-identity-storage-unavailable')
   }
   if (!globalThis.navigator?.locks) throw new Error('owner-identity-lock-unavailable')
+  if (!globalThis.crypto?.randomUUID) throw new Error('owner-identity-crypto-unavailable')
   return createLocalOwnerIdentityPort({
     storage,
     initializationLock: {
       runExclusive: (name, operation) => globalThis.navigator.locks.request(name, () => operation()),
     },
-    allocateUuid: () => {
-      if (!globalThis.crypto?.randomUUID) throw new Error('owner-identity-crypto-unavailable')
-      return globalThis.crypto.randomUUID()
-    },
+    allocateUuid: () => globalThis.crypto.randomUUID(),
   })
 }
+
+/** @deprecated Use createBrowserLocalOwnerIdentityPort; retained for callers of the dev-only adapter. */
+export const createBrowserLocalDevelopmentOwnerIdentityPort = createBrowserLocalOwnerIdentityPort
