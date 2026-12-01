@@ -3,6 +3,7 @@ export * from './world/bootstrap'
 export * from './world/event-catalog'
 export * from './world/reducer'
 export * from './world/preview-person-alias'
+export * from './world/preview-person-import'
 export * from './world/projector'
 
 export * from './world/initialize'
