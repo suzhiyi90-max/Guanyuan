@@ -9,6 +9,7 @@ import {
   p7bOpeningConfig,
   type P7bOpeningReceipt,
 } from '../game/p7b-opening'
+import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 
 type OpeningView =
   | { readonly status: 'loading' }
@@ -87,7 +88,26 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
 
           <section className="p7b-exam-note" aria-label="provisional 科举参数">
             <header><Clock3 size={16} /><b>科举参数 · provisional</b><span>不是正式史实</span></header>
-            <p>科次：{p7bOpeningConfig.exam.examName}；候榜节奏：{p7bOpeningConfig.exam.previewPacing.waitDaysBeforeResults} 日。数值仍集中在单一 provisional 配置，正式来源后补后可整体替换。</p>
+            <p>数值只读自已绑定的单一 provisional 配置；以下三轴状态描述参数可信度，不把临时值升格为正式史实。</p>
+            <div className="p7b-parameter-table-wrap">
+              <table className="p7b-parameter-table">
+                <caption className="sr-only">provisional 科举参数注册表</caption>
+                <thead><tr><th scope="col">参数</th><th scope="col">当前值</th><th scope="col">单位 / 范围</th><th scope="col">三轴状态</th><th scope="col">设计理由与验证</th></tr></thead>
+                <tbody>{p7bParameterRegistry.map(item => (
+                  <tr key={item.id} data-parameter-id={item.id}>
+                    <th scope="row">{item.label}<code>{item.id}</code></th>
+                    <td>{item.value}</td>
+                    <td>{item.unit} / {item.range}</td>
+                    <td><dl>{([
+                      [p7bParameterStatusLabels.productRule, item.productRule],
+                      [p7bParameterStatusLabels.historicalEvidence, item.historicalEvidence],
+                      [p7bParameterStatusLabels.validation, item.validation],
+                    ] as const).map(([label, status]) => <div key={label}><dt>{label}</dt><dd>{status}</dd></div>)}</dl></td>
+                    <td><p>{item.designReason}</p><p>{item.validationMethod}</p><small>版本 {item.version} · 责任 {item.responsible}</small></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
             <code>参数指纹 {p7bOpeningConfig.examFingerprint}</code>
           </section>
 
