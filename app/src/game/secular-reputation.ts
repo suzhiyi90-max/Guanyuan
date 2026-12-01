@@ -35,11 +35,18 @@ export interface SecularReputationView {
   readonly basis: string
 }
 
+/** 接风宴三择的既有事实投影（唯一判定处，供风评与身体账共用，避免两处内联分叉漂移）。 */
+function readBanquetChoice(state: GameState): { attended: boolean; delegated: boolean; audited: boolean } {
+  return {
+    attended: state.giftEntries.some(item => item.includes('亲赴')),
+    delegated: state.giftEntries.some(item => item.includes('代往')),
+    audited: state.giftEntries.some(item => item.includes('闭门查旧册')),
+  }
+}
+
 /** 从稳定事实派生世俗风评。纯函数：不修改 state，不读不写存档。 */
 export function deriveSecularReputation(state: GameState): SecularReputationView {
-  const attended = state.giftEntries.some(item => item.includes('亲赴'))
-  const delegated = state.giftEntries.some(item => item.includes('代往'))
-  const audited = state.giftEntries.some(item => item.includes('闭门查旧册'))
+  const { attended, delegated, audited } = readBanquetChoice(state)
   const commissioner = state.officialActions.includes('commissioner')
   const impeached = state.officialActions.includes('impeach')
   const suppressed = state.officialActions.includes('suppress')
@@ -120,5 +127,53 @@ export function derivePublicFundsAccount(state: GameState): PublicFundsAccountVi
     note: '差额三百尚未定性',
     detail: boundary,
     source: 'E-001 / 账房三数',
+  }
+}
+
+export interface PhysicalConditionView {
+  readonly value: string
+  readonly note: string
+  readonly detail: string
+  readonly source: string
+}
+
+/**
+ * 五本账「身体」同源派生（provisional 预览口径）。
+ * 只读既有礼簿三择事实：赴宴与闭门查旧册各耗一夜（疲劳+1），县丞代往不额外耗神。
+ * 疲劳只影响信息质量、不扣行动点；不预写疾病或数值，不生成新事实。
+ * 与风评共用 readBanquetChoice，避免"身体"与"风评"对同一夜事件各写一套口径。
+ * 零写入：不改 GameState、不新增事件 kind、不改 registry / 信封 / WorldTime / 历法 / genesis / 存档结构。
+ */
+export function derivePhysicalCondition(state: GameState): PhysicalConditionView {
+  const { attended, delegated, audited } = readBanquetChoice(state)
+  if (attended) {
+    return {
+      value: '席后略显困倦',
+      note: '疲劳影响信息质量，不扣行动点',
+      detail: '接风宴亲赴一夜，席间言语与酒都费了神；疲劳只影响信息质量，不扣行动点，也不预写疾病或早衰。',
+      source: '礼簿三择 / 亲赴 · 夜事件身体边界',
+    }
+  }
+  if (audited) {
+    return {
+      value: '夜查旧册后困倦',
+      note: '疲劳影响信息质量，不扣行动点',
+      detail: '闭门查旧册熬了一夜，借领状虽见，精神已损；疲劳只影响信息质量，不扣行动点，也不预写疾病或早衰。',
+      source: '礼簿三择 / 闭门查旧册 · 夜事件身体边界',
+    }
+  }
+  if (delegated) {
+    return {
+      value: '尚可',
+      note: '代往不额外耗神，疲劳只影响信息质量',
+      detail: '请县丞代赴，你未赴席，故无席间劳顿；信息是二手的，但身体未因此受损。不预写"困倦"这种未发生的身体变化。',
+      source: '礼簿三择 / 县丞代往 · 夜事件身体边界',
+    }
+  }
+  return {
+    value: '尚可',
+    note: '疲劳影响信息质量，不扣行动点',
+    detail: '尚无夜事件疲劳记录，不预写身体变化；疲劳只影响信息质量，不扣行动点。',
+    source: '夜事件 / 身体账边界',
   }
 }
