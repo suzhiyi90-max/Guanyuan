@@ -36,6 +36,7 @@ import { DecencyLine } from './DecencyLine'
 import { GrowthPreview } from './GrowthPreview'
 import { revealDepthOf, sharedHistoryOf, specialtyOf } from '../game/people'
 import { derivePhysicalCondition, derivePrivateFundsAccount, derivePublicFundsAccount, deriveSecularReputation } from '../game/secular-reputation'
+import type { GateGiftDecision } from '../game/gate-gift-decision'
 import type { GameState } from '../game/useGame'
 import type { NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
@@ -647,7 +648,7 @@ const homeStations = [
   { name: '厨房', label: '家用与虚报', status: '账位预留', icon: Utensils, title: '家用入私囊 大额另记', text: '月度家用与疾病 婚嫁 丧葬各有账位 当前只保留纸面结构 不预设金额 不执行月结', accounts: '私囊 · 身体' },
 ]
 
-export function LifeSection({ privateFunds, giftEntries, onOpenBanquet, onOpenAtlas, log, period, state, requestedSpace = 'gift', requestedStreetId = 'tea', requestVersion = 0, recentSpots, onRecentJump, readAcrossJump, onOpenRumor, onOpenPlace }: { privateFunds: number, giftEntries: string[], onOpenBanquet: () => void, onOpenAtlas: (stationId: StreetStationId) => void, log: GameLog, period: Period, state: GameState, requestedSpace?: LifeSpace, requestedStreetId?: StreetStationId, requestVersion?: number, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void }) {
+export function LifeSection({ privateFunds, giftEntries, onOpenBanquet, onOpenAtlas, log, period, state, gateDecisions = [], requestedSpace = 'gift', requestedStreetId = 'tea', requestVersion = 0, recentSpots, onRecentJump, readAcrossJump, onOpenRumor, onOpenPlace }: { privateFunds: number, giftEntries: string[], onOpenBanquet: () => void, onOpenAtlas: (stationId: StreetStationId) => void, log: GameLog, period: Period, state: GameState, gateDecisions?: readonly GateGiftDecision[], requestedSpace?: LifeSpace, requestedStreetId?: StreetStationId, requestVersion?: number, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, readAcrossJump?: (target: ReadAcrossTarget) => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void }) {
   const reduceMotion = useReducedMotion()
   const [space, setSpace] = useState<LifeSpace>(requestedSpace)
   const [selectedGift, setSelectedGift] = useState(0)
@@ -659,7 +660,7 @@ export function LifeSection({ privateFunds, giftEntries, onOpenBanquet, onOpenAt
   const activeSystems = space === 'gift' ? ['应酬', '馈赠'] : space === 'home' ? ['内宅'] : ['应酬', '享受']
   const [accountFocus, setAccountFocus] = useState('私囊')
   // P9 世俗风评同源链：与章末考语共用一处派生，五本账的「风评」不再是写死文案。
-  const secular = deriveSecularReputation(state)
+  const secular = deriveSecularReputation(state, gateDecisions)
   const publicFunds = derivePublicFundsAccount(state)
   const physical = derivePhysicalCondition(state)
   const privatePurse = derivePrivateFundsAccount(state)

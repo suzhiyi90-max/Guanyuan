@@ -22,9 +22,10 @@ import { savePreviewRuntimeSession } from '../persistence/runtime-save-orchestra
 import { exportPortableSave, type PortableSaveExportResult } from '../persistence/portable-save-export'
 import { commitPortableSaveFile, preparePortableSaveFile, type PortableSaveImportResult, type PortableSavePrepareResult } from '../persistence/portable-save-import'
 import type { SaveRepository, SaveWorldSummary, SaveRepositoryResult } from '../persistence/save-repository'
-import type { WorldId } from '../domain/event-ledger'
+import { createEventLedger, type WorldId } from '../domain/event-ledger'
 import type { RuntimeStartupView } from '../persistence/runtime-startup-types'
 import type { GeneratedEvent } from '../narrative/types'
+import { deriveGateGiftDecisions } from './gate-gift-decision'
 
 export { periods, goalReckoningOf, verdictOf, officialAvailableOf }
 export type { ReckoningRow, GoalReckoning, Verdict } from './engine'
@@ -128,6 +129,10 @@ export function useGuanyuanGame() {
     const tick = (event.payload as Record<string, unknown>).tick
     return isNpcWorldTick(tick) ? [tick] : []
   }), [state, startup])
+  const gateDecisions = useMemo(
+    () => deriveGateGiftDecisions(runtimeRef.current?.ledger ?? createEventLedger('preview-empty' as WorldId)),
+    [state, startup],
+  )
 
   // 启动期间不创建可交互的新世界：先列档、验链、重放，再一次性发布 session。
   useEffect(() => {
@@ -509,6 +514,7 @@ export function useGuanyuanGame() {
     resumed,
     startup,
     worldTicks,
+    gateDecisions,
     chooseSavedWorld,
     deleteSavedWorld,
     activeWorldId: runtimeRef.current?.worldId ?? null,

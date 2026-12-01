@@ -1,5 +1,6 @@
 import { ledgerThree } from '../data'
 import type { GameState } from './model'
+import type { GateGiftDecision } from './gate-gift-decision'
 
 /**
  * P9 世俗风评同源链（provisional 预览口径）。
@@ -12,8 +13,8 @@ import type { GameState } from './model'
  * - 礼簿三择（giftEntries）：亲赴 / 代往 / 闭门查旧册；
  * - 官方动作（officialActions）：覆勘 / 揭参 / 压文；
  * - 验收实迹（outcome）：河工结果只入风评，不改世俗账。
- * - 门包决策只写 log.rumor，会被后续日程覆盖，无稳定结构化字段，
- *   故不纳入本链，避免标签跨日漂移；此项登记待裁（P9 家人事件结构化来源）。
+ * - 门包决策按 C-GATE 从 world.event.resolved(gate-gift) 事件流只读派生，
+ *   不从 log.rumor 反推，也不因后续日程覆盖而丢失。
  */
 export const provisionalSecularReputationConfig = {
   notice: '风评是标签，不是数值：同一人的清与刻可以同时存在。',
@@ -46,7 +47,7 @@ function readBanquetChoice(state: GameState): { attended: boolean; delegated: bo
 }
 
 /** 从稳定事实派生世俗风评。纯函数：不修改 state，不读不写存档。 */
-export function deriveSecularReputation(state: GameState): SecularReputationView {
+export function deriveSecularReputation(state: GameState, gateDecisions: readonly GateGiftDecision[] = []): SecularReputationView {
   const { attended, delegated, audited } = readBanquetChoice(state)
   const commissioner = state.officialActions.includes('commissioner')
   const impeached = state.officialActions.includes('impeach')
@@ -62,6 +63,9 @@ export function deriveSecularReputation(state: GameState): SecularReputationView
   if (suppressed) secular.push('来文受压')
   if (impeached) secular.push('清刻并议')
   if (commissioner) secular.push('肯经覆勘')
+  const gateDecision = gateDecisions.at(-1)
+  if (gateDecision?.choice === 'allow') secular.push('门第难进')
+  if (gateDecision?.choice === 'forbid') secular.push('门第清静')
 
   const river: string[] = []
   if (outcome && (outcome.grade === '合龙' || outcome.grade === '合式')) river.push('河工可靠')

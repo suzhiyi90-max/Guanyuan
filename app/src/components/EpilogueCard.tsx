@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Check, ChevronDown, FileWarning, Printer, ScrollText, Stamp, X } from 'lucide-react'
 import { goalReckoningOf, type GameState } from '../game/useGame'
 import { deriveSecularReputation } from '../game/secular-reputation'
+import type { GateGiftDecision } from '../game/gate-gift-decision'
 import type { Verdict } from '../game/engine'
 import { AudienceEchoPanel, ImpressionSlips } from './PowerLedger'
 import { RuleChip } from './RuleBook'
@@ -170,7 +171,7 @@ function deedsOf(state: GameState): Deed[] {
   return deeds
 }
 
-export function EpilogueCard({ state, onClose, onAdvanceChapter, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onAdvanceChapter?: () => boolean, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+export function EpilogueCard({ state, gateDecisions = [], onClose, onAdvanceChapter, onOpenCausality, onLocate, onOpenReviewGroup, onOpenStreet, reviewOrigin, onBackReviewOrigin, onOpenFolio, verdict, onRestart, returnContext, onReturnContext }: { state: GameState, gateDecisions?: readonly GateGiftDecision[], onClose: () => void, onAdvanceChapter?: () => boolean, onOpenCausality?: () => void, onLocate?: (kind: LocateKind) => void, onOpenReviewGroup?: (focus: string) => void, onOpenStreet?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, onOpenFolio?: (key: FolioKey) => void, verdict?: Verdict, onRestart?: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [tab, setTab] = useViewMemory<RecordTab>('epilogue-tab', 'citation')
   // FE-096：卷页题签只记「翻过哪几页」，会话内内存、刷新即散；不是数值条，也不写存档。
   const [visited, setVisited] = useViewMemory<string>('epilogue-visited', '')
@@ -209,7 +210,7 @@ export function EpilogueCard({ state, onClose, onAdvanceChapter, onOpenCausality
   const tabIndex = tabs.findIndex(item => item.id === tab)
   const citation = citationOf(state)
   // P9 世俗风评同源链：守项考语与风评标签同出一处派生，消除两处内联分叉。
-  const secular = deriveSecularReputation(state)
+  const secular = deriveSecularReputation(state, gateDecisions)
 
   const shou = secular.integrity
   const cai = state.plan && state.officialActions.includes('commissioner')
