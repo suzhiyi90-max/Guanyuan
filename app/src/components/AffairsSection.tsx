@@ -14,6 +14,7 @@ import type { SectionId, TaskStage } from '../types'
 import { npcAutonomyOutcomeLabel, type NpcWorldTick } from '../game/npc-autonomy'
 import { formatWorldMoment, type EventTimeReading } from '../game/event-times'
 import { previewFixtureLabel } from '../game/region-scope'
+import type { FormalWorldView } from '../game/formal-world-status'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -73,9 +74,12 @@ interface Props {
   worldTicks?: readonly NpcWorldTick[]
   /** R6：事件时间六义只读投影（事件 id → 发生/入卷），缺省不显示。 */
   eventTimes?: Readonly<Record<string, EventTimeReading>>
+  /** P7b 交接：正式开局卷只读状态；未立时为 missing，不占事务盘版面。 */
+  formalWorld?: FormalWorldView | null
+  onOpenFormalWorld?: () => void
 }
 
-export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [], eventTimes }: Props) {
+export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [], eventTimes, formalWorld = null, onOpenFormalWorld }: Props) {
   const stage = taskStageOf(state)
   const aftermathClosed = aftermathClosedOf(state)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
@@ -332,6 +336,13 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
               <div><b>桑宅人情与私囊</b><small>{state.giftEntries.length ? `${state.giftEntries.length} 笔已入礼簿` : '接风帖仍在案角'}</small></div>
               <ArrowRight size={14} />
             </button>
+            {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
+              <button type="button" data-formal-thread="true" data-formal-state={formalWorld.state} onClick={onOpenFormalWorld}>
+                <ScrollText size={16} />
+                <div><b>{formalWorld.scope}</b><small>{formalWorld.headline}</small></div>
+                <ArrowRight size={14} />
+              </button>
+            )}
           </section>
 
           <section className="world-clock" data-focus-id="world-clock">

@@ -1,4 +1,4 @@
-import type { WorldId } from '../domain/event-ledger'
+import type { LedgerEvent, WorldId } from '../domain/event-ledger'
 import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
@@ -94,6 +94,46 @@ export interface P7bOpeningReceipt {
   readonly personCount: number
   readonly relationCount: number
   readonly streamHead: number
+  /** 只读账本尾迹：本卷已入卷事件的投影，供案头/事务盘/存档检阅，不参与判定。 */
+  readonly trail: P7bWorldTrail
+}
+
+/** 只读事件尾迹条目：标签由 kind 映射，时间由历法只读投影得出，不改写账本。 */
+export interface P7bWorldTrailEntry {
+  readonly seq: number
+  readonly kind: string
+  readonly label: string
+  readonly at: string | null
+}
+
+/**
+ * 只读尾迹。`contiguous` 只做核对：序列不从 1 连续即如实报断档，
+ * 界面不得据此补写、重排或修复账本。
+ */
+export interface P7bWorldTrail {
+  readonly entries: readonly P7bWorldTrailEntry[]
+  readonly head: number
+  readonly contiguous: boolean
+}
+
+const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
+  'world.initialized': '建立世界',
+  'person.created': '立玩家履历',
+})
+
+function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
+  const entries = events.slice(-limit).map(event => Object.freeze({
+    seq: event.seq,
+    kind: event.kind,
+    label: WORLD_TRAIL_KIND_LABEL[event.kind] ?? event.kind,
+    at: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
+  }))
+  const contiguous = events.length > 0 && events.every((event, index) => event.seq === index + 1)
+  return Object.freeze({
+    entries: Object.freeze(entries),
+    head: events.at(-1)?.seq ?? 0,
+    contiguous,
+  })
 }
 
 export type P7bOpeningLoadResult =
@@ -238,6 +278,7 @@ async function readReceipt(
       personCount: aggregate.persons.length,
       relationCount: aggregate.society.relations.length,
       streamHead: loaded.metadata.streamHead.seq,
+      trail: projectWorldTrail(loaded.ledger.events),
     }),
   })
 }

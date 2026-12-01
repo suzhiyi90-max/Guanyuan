@@ -321,6 +321,20 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                   <div className="save-folio-formal-head"><b>{formalWorld.scope}</b><small>独立库 · 不并入本列表</small></div>
                   <p className="save-folio-formal-headline">{formalWorld.headline}</p>
                   <small>{formalWorld.detail}</small>
+                  {formalWorld.trail.entries.length > 0 && (
+                    <>
+                      <ol className="save-folio-formal-trail" aria-label="本卷已入卷事件">
+                        {formalWorld.trail.entries.map(entry => (
+                          <li key={entry.seq} data-trail-seq={entry.seq}>
+                            <i>{entry.seq}</i>
+                            <span>{entry.label}</span>
+                            <small>{entry.at ?? '未载时'}</small>
+                          </li>
+                        ))}
+                      </ol>
+                      <small className="save-folio-formal-trailnote" data-contiguous={formalWorld.trail.contiguous}>{formalWorld.trailNote}</small>
+                    </>
+                  )}
                   <p className="save-folio-formal-note">与预览档分库（guanyuan-w6-runtime）：不导出、不删除、不迁移；本栏只读。</p>
                   {onOpenFormalWorld && <button type="button" className="save-folio-act" onClick={onOpenFormalWorld}>检阅开局卷</button>}
                 </section>

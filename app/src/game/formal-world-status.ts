@@ -4,10 +4,16 @@
  * 只把 `loadP7bOpening()` 的读取结果压成界面上可读的几行：不写世界、不写身份、
  * 不迁移旧档、不把正式卷混入预览夹具档。案头与存档读同一个函数，避免两处各写一套文案。
  */
-import type { P7bOpeningLoadResult, P7bOpeningReceipt } from './p7b-opening'
+import type { P7bOpeningLoadResult, P7bOpeningReceipt, P7bWorldTrail } from './p7b-opening'
 import { formalWorldScopeLabel } from './region-scope'
 
 export type FormalWorldState = 'missing' | 'incomplete' | 'ready' | 'stale' | 'rejected'
+
+const EMPTY_TRAIL: P7bWorldTrail = Object.freeze({
+  entries: Object.freeze([]),
+  head: 0,
+  contiguous: true,
+})
 
 export interface FormalWorldView {
   readonly state: FormalWorldState
@@ -20,8 +26,17 @@ export interface FormalWorldView {
   readonly worldId: string | null
   readonly worldTail: string | null
   readonly eventCount: number | null
+  /** 只读事件尾迹（最近若干件）；未立或无卷时为空，界面不得据此补写。 */
+  readonly trail: P7bWorldTrail
+  /** 序列自检结论：连续或断档，均由账本 seq 实测得出。 */
+  readonly trailNote: string
   /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
   readonly canOpen: boolean
+}
+
+function trailNoteOf(trail: P7bWorldTrail): string {
+  if (trail.contiguous) return `序列 1–${trail.head} 连续 · 只读投影`
+  return `序列断档（头 ${trail.head}）· 须复核，不自动修复`
 }
 
 function tailOf(worldId: string): string {
@@ -41,6 +56,8 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     worldId: receipt.worldId,
     worldTail: tailOf(receipt.worldId),
     eventCount: receipt.eventCount,
+    trail: receipt.trail,
+    trailNote: trailNoteOf(receipt.trail),
     canOpen: true,
   })
 }
@@ -57,6 +74,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       worldId: result.worldId,
       worldTail: tailOf(result.worldId),
       eventCount: null,
+      trail: EMPTY_TRAIL,
+      trailNote: '',
       canOpen: true,
     })
   }
@@ -69,6 +88,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       worldId: null,
       worldTail: null,
       eventCount: null,
+      trail: EMPTY_TRAIL,
+      trailNote: '',
       canOpen: true,
     })
   }
@@ -80,6 +101,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     worldId: null,
     worldTail: null,
     eventCount: null,
+    trail: EMPTY_TRAIL,
+    trailNote: '',
     canOpen: true,
   })
 }

@@ -8073,4 +8073,11 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
 .save-folio-formal-headline { margin: 0; font: 9.5px var(--serif); color: var(--ink-1); }
 .save-folio-formal > small { font: 8px var(--serif); line-height: 1.5; color: var(--ink-3); }
 .save-folio-formal-note { margin: 1px 0 0; font: 7.5px var(--serif); line-height: 1.5; color: var(--ink-3); }
+.save-folio-formal-trail { list-style: none; margin: 2px 0 0; padding: 4px 0 0; display: grid; gap: 1px; border-top: 1px dotted #d8c9ae; }
+.save-folio-formal-trail li { display: flex; align-items: baseline; gap: 6px; font: 8px var(--serif); line-height: 1.5; color: var(--ink-2); }
+.save-folio-formal-trail li i { flex: 0 0 auto; min-width: 11px; font: 7px var(--serif); font-style: normal; color: var(--ink-3); }
+.save-folio-formal-trail li span { flex: 1 1 auto; }
+.save-folio-formal-trail li small { flex: 0 0 auto; font: 7px var(--serif); color: var(--ink-3); }
+.save-folio-formal-trailnote { font: 7.5px var(--serif); color: var(--ink-3); }
+.save-folio-formal-trailnote[data-contiguous='false'] { color: #8a4436; }
 .save-folio-formal .save-folio-act { justify-self: start; margin-top: 3px; }
