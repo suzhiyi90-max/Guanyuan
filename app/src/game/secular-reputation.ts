@@ -1,3 +1,4 @@
+import { ledgerThree } from '../data'
 import type { GameState } from './model'
 
 /**
@@ -76,5 +77,48 @@ export function deriveSecularReputation(state: GameState): SecularReputationView
     summary: secular.length > 0 ? secular.slice(0, 2).join(' · ') : '新到任',
     integrity,
     basis: provisionalSecularReputationConfig.basis,
+  }
+}
+
+export interface PublicFundsAccountView {
+  readonly value: string
+  readonly note: string
+  readonly detail: string
+  readonly source: string
+}
+
+/**
+ * 五本账「公帑」同源派生（provisional 预览口径）。
+ * 只读 E-001 三数与已入卷的报部事实 state.ledgerReport：
+ * - 未报：「实收」是一个数，差额三百尚未定性；
+ * - 已报账面／实收：报部只记所选的那一个数，账页明说"报部不改证据真相"，
+ *   不把差额写成贪墨，也不替证据定性。与账房 chip、三向对读共用同一权威事实。
+ * 零写入：不改 GameState、不生成新事实、不新增事件 kind 或存档字段。
+ */
+export function derivePublicFundsAccount(state: GameState): PublicFundsAccountView {
+  const format = (value: number) => value.toLocaleString('zh-CN')
+  const report = state.ledgerReport
+  const boundary = `账面 ${format(ledgerThree.book)} 实收 ${format(ledgerThree.actual)} 差额 ${format(ledgerThree.gap)}只记作差额 报部不改证据真相 不用生活账替证据定性`
+  if (report === 'book') {
+    return {
+      value: `${format(ledgerThree.book)} 已报账面`,
+      note: '已报账面 · 差额三百仍待定性',
+      detail: `报部已记账面领出 ${format(ledgerThree.book)} 两；${boundary}`,
+      source: 'E-001 / 账房三数 / 报部回执',
+    }
+  }
+  if (report === 'actual') {
+    return {
+      value: `${format(ledgerThree.actual)} 已报实收`,
+      note: '已报实收 · 差额三百仍待定性',
+      detail: `报部已记河工实收 ${format(ledgerThree.actual)} 两；${boundary}`,
+      source: 'E-001 / 账房三数 / 报部回执',
+    }
+  }
+  return {
+    value: `${format(ledgerThree.actual)} 实收`,
+    note: '差额三百尚未定性',
+    detail: boundary,
+    source: 'E-001 / 账房三数',
   }
 }

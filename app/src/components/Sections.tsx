@@ -35,7 +35,7 @@ import { GateNote } from './StreetScene'
 import { DecencyLine } from './DecencyLine'
 import { GrowthPreview } from './GrowthPreview'
 import { revealDepthOf, sharedHistoryOf, specialtyOf } from '../game/people'
-import { deriveSecularReputation } from '../game/secular-reputation'
+import { derivePublicFundsAccount, deriveSecularReputation } from '../game/secular-reputation'
 import type { GameState } from '../game/useGame'
 import type { NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
@@ -660,8 +660,9 @@ export function LifeSection({ privateFunds, giftEntries, onOpenBanquet, onOpenAt
   const [accountFocus, setAccountFocus] = useState('私囊')
   // P9 世俗风评同源链：与章末考语共用一处派生，五本账的「风评」不再是写死文案。
   const secular = deriveSecularReputation(state)
+  const publicFunds = derivePublicFundsAccount(state)
   const lifeAccounts = [
-    { name: '公帑', value: '4,200 实收', note: '差额三百尚未定性', icon: CircleDollarSign, detail: '账面四千五百 实收四千二百 差额三百只记作差额 不用生活账替证据定性', source: 'E-001 / 账房三数' },
+    { name: '公帑', value: publicFunds.value, note: publicFunds.note, icon: CircleDollarSign, detail: publicFunds.detail, source: publicFunds.source },
     { name: '私囊', value: `${privateFunds} 两`, note: '俸禄、宴席、家用皆由此出', icon: Gift, detail: `当前私囊 ${privateFunds} 两 已有 ${giftEntries.length} 笔夜事件礼簿记录 数值只读原状态`, source: '原私囊状态 / 夜事件记录' },
     { name: '人情', value: `${giftEntries.length} 笔新账`, note: '承诺与旧欠没有好感条', icon: UserRound, detail: giftEntries.length ? giftEntries[activeGift] : '尚无夜事件人情新账 不预写承诺与旧欠', source: giftEntries.length ? `原簿第 ${activeGift + 1} 笔 / 与上方礼簿同步` : 'S-07 礼簿空态' },
     { name: '身体', value: giftEntries.length ? '略显困倦' : '尚可', note: '疲劳影响信息质量，不扣行动点', icon: Clock3, detail: giftEntries.length ? '夜事件后沿用略显困倦的原口径 疲劳只影响信息质量 不扣行动点' : '尚无夜事件疲劳记录 不预写身体变化', source: '夜事件 / 身体账边界' },
