@@ -88,7 +88,12 @@ export interface P7bOpeningReceipt {
   readonly rulesetVersion: string
   readonly contentPackVersion: string
   readonly locationCode: string
+  /** 当前世界时的历法只读投影（非 genesis 时点）：走时之后随之变化。 */
   readonly calendarLabel: string | null
+  /** 聚合当前的权威世界时。 */
+  readonly worldTime: WorldTime
+  /** 下一步的世界时与其历法投影；超出已裁历史坐标时为 null（不预支第三年）。 */
+  readonly nextStep: { readonly worldTime: WorldTime; readonly label: string } | null
   readonly configCurrent: boolean
   readonly eventCount: number
   readonly personCount: number
@@ -119,6 +124,7 @@ export interface P7bWorldTrail {
 const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'world.initialized': '建立世界',
   'person.created': '立玩家履历',
+  'world.time.advanced': '推进世界时',
 })
 
 function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
@@ -134,6 +140,27 @@ function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldT
     head: events.at(-1)?.seq ?? 0,
     contiguous,
   })
+}
+
+/**
+ * 正式卷走时的单步定义：晨→午→暮→夜→次日晨。
+ *
+ * 只换算世界时，不做政务、事务与人物日程结算——那些业务 kind 尚未定稿（C-R3 未 frozen），
+ * 本轮不为它们预支事件。跨日仍留在已裁的嘉靖二年坐标内。
+ */
+export function nextWorldTime(current: WorldTime): WorldTime {
+  switch (current.period) {
+    case '晨': return Object.freeze({ day: current.day, period: '午' as const })
+    case '午': return Object.freeze({ day: current.day, period: '暮' as const })
+    case '暮': return Object.freeze({ day: current.day, period: '夜' as const })
+    case '夜': return Object.freeze({ day: current.day + 1, period: '晨' as const })
+  }
+}
+
+function nextStepOf(current: WorldTime): { readonly worldTime: WorldTime; readonly label: string } | null {
+  const next = nextWorldTime(current)
+  const projected = projectP7bCalendar(next)
+  return projected ? Object.freeze({ worldTime: next, label: projected.label }) : null
 }
 
 export type P7bOpeningLoadResult =
@@ -272,7 +299,9 @@ async function readReceipt(
       rulesetVersion: metadata.rulesetVersion,
       contentPackVersion: metadata.contentPackVersion,
       locationCode: metadata.locationCode,
-      calendarLabel: projectP7bCalendar(initialized.requestWorldTime)?.label ?? null,
+      calendarLabel: projectP7bCalendar(aggregate.worldTime)?.label ?? null,
+      worldTime: Object.freeze({ ...aggregate.worldTime }),
+      nextStep: nextStepOf(aggregate.worldTime),
       configCurrent: compatibility === 'current',
       eventCount: loaded.ledger.events.length,
       personCount: aggregate.persons.length,
@@ -300,6 +329,65 @@ export async function loadP7bOpening(): Promise<P7bOpeningLoadResult> {
     return await readReceipt(runtime, ownerId, reservation.worldId)
   } catch (error) {
     return { status: 'rejected', reason: openingRejectionReason(error) }
+  }
+}
+
+export type P7bAdvanceResult =
+  | { readonly status: 'advanced'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'blocked'; readonly reason: string }
+
+/**
+ * 把正式卷的世界时推进一个时段（晨→午→暮→夜→次日晨）。
+ *
+ * 这是正式卷的第一条非 genesis 命令，走的是既有 `world.time.advance` 意图与
+ * 生产目录的 `world.time.advanced`（registry 1.4.0 已登记）——不新增 kind、
+ * 不升 registry 版本、不加信封字段、不改 WorldTime 模型。
+ *
+ * 硬边界：
+ * - 只用只读 peek 取本地身份；没有身份时如实 blocked，**不替界面创建身份**（C-R2）。
+ * - 只推进时钟，不做政务、事务、人物日程结算：业务 kind 未定稿，不为它们预支事件。
+ * - 下一时超出已裁历史坐标（嘉靖二年）即拒绝，不自动进第三年。
+ * - 提交失败不吞：rejected / conflict 原样带出，界面据此如实告示，不重试掩盖。
+ */
+export async function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
+  try {
+    const runtime = getBrowserRuntime()
+    const ownerId = peekBrowserLocalOwnerId()
+    if (!ownerId) return { status: 'blocked', reason: 'p7b-advance-no-owner' }
+    const reservation = await runtime.readReservation(ownerId)
+    if (!reservation) return { status: 'blocked', reason: 'p7b-advance-no-world' }
+    if (reservation.state !== 'binding-finalized') return { status: 'blocked', reason: 'p7b-advance-world-incomplete' }
+    const binding = await runtime.readOwnerPersonBinding(ownerId)
+    if (!binding || binding.worldId !== reservation.worldId) {
+      return { status: 'blocked', reason: 'p7b-advance-binding-mismatch' }
+    }
+    const adapter = runtime.createWorldAdapter(reservation.worldId, reservation.worldStartTime)
+    const aggregate = await adapter.queries.read(reservation.worldId)
+    if (!aggregate) return { status: 'blocked', reason: 'p7b-advance-projection-unavailable' }
+    const from = Object.freeze({ ...aggregate.worldTime })
+    const to = nextWorldTime(from)
+    if (!projectP7bCalendar(to)) return { status: 'blocked', reason: 'p7b-advance-beyond-coordinate' }
+    const submitted = await adapter.commands.submit({
+      worldId: reservation.worldId,
+      clientRequestId: `req:p7b:advance:${globalThis.crypto.randomUUID()}`,
+      actor: String(ownerId),
+      source: 'player-command',
+      intentKind: 'world.time.advance',
+      requestedAt: to,
+      expectedHead: aggregate.streamHead,
+      payload: {
+        from: { day: from.day, period: from.period },
+        to: { day: to.day, period: to.period },
+      },
+    })
+    if (submitted.status === 'rejected' || submitted.status === 'conflict') {
+      return { status: 'blocked', reason: `p7b-advance-${submitted.status}:${submitted.reason}` }
+    }
+    const next = await readReceipt(runtime, ownerId, reservation.worldId)
+    if (next.status === 'ready' || next.status === 'stale') return { status: 'advanced', receipt: next.receipt }
+    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-advance-receipt-unavailable' }
+  } catch (error) {
+    return { status: 'blocked', reason: openingRejectionReason(error) }
   }
 }
 

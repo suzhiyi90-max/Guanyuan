@@ -4,6 +4,7 @@ import { ArrowRight, Check, Clock3, FileCheck2, Landmark, RotateCcw, ScrollText,
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
 import {
+  advanceP7bWorldOnePeriod,
   createP7bOpening,
   loadP7bOpening,
   p7bOpeningConfig,
@@ -25,11 +26,14 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [view, setView] = useState<OpeningView>({ status: 'loading' })
   const [displayName, setDisplayName] = useState('')
   const [pending, setPending] = useState(false)
+  const [advancing, setAdvancing] = useState(false)
+  const [advanceError, setAdvanceError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
     setError(null)
+    setAdvanceError(null)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
@@ -50,6 +54,20 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
     else setError(result.reason)
     setPending(false)
+  }
+
+  const advance = async () => {
+    if (advancing) return
+    setAdvancing(true)
+    setAdvanceError(null)
+    const result = await advanceP7bWorldOnePeriod()
+    if (result.status === 'advanced') {
+      const nextState: 'ready' | 'stale' = result.receipt.configCurrent ? 'ready' : 'stale'
+      setView({ status: nextState, receipt: result.receipt })
+    } else {
+      setAdvanceError(result.reason)
+    }
+    setAdvancing(false)
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
@@ -133,7 +151,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           )}
 
           {receipt && (
-            <section className={`p7b-opening-receipt${view.status === 'stale' ? ' is-stale' : ''}`} data-world-id={receipt.worldId} aria-labelledby="p7b-receipt-title">
+            <section className={`p7b-opening-receipt${view.status === 'stale' ? ' is-stale' : ''}`} data-world-id={receipt.worldId} data-world-day={receipt.worldTime.day} data-world-period={receipt.worldTime.period} aria-labelledby="p7b-receipt-title">
               <header><FileCheck2 size={20} /><div><span>正式 genesis / 已持久化</span><h3 id="p7b-receipt-title">开局卷已经建立。</h3></div><b>{receipt.displayName}</b></header>
               <dl>
                 <div><dt>世界</dt><dd>{receipt.worldId}</dd></div>
@@ -145,8 +163,42 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 <div><dt>参数包</dt><dd>{receipt.contentPackVersion}</dd></div>
                 <div><dt>参数绑定</dt><dd>{receipt.configCurrent ? '当前配置' : '旧配置 · 只读'}</dd></div>
                 <div><dt>地点代码</dt><dd>{receipt.locationCode}</dd></div>
+                <div><dt>当前世界时</dt><dd>worldDay {receipt.worldTime.day} · {receipt.worldTime.period}</dd></div>
                 <div><dt>历法投影</dt><dd>{receipt.calendarLabel ?? '超出已裁历史坐标'}</dd></div>
               </dl>
+
+              <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
+                <header>
+                  <ScrollText size={14} />
+                  <b>本卷已入卷 {receipt.trail.head} 件</b>
+                  <small>{receipt.trail.contiguous ? `序列 1–${receipt.trail.head} 连续` : `序列断档（头 ${receipt.trail.head}）· 须复核，不自动修复`}</small>
+                </header>
+                <ol aria-label="本卷已入卷事件">
+                  {receipt.trail.entries.map(entry => (
+                    <li key={entry.seq} data-trail-seq={entry.seq}>
+                      <small>{entry.seq}</small>
+                      <span>{entry.label}</span>
+                      <em>{entry.at ?? '时点不可投影'}</em>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="p7b-opening-advance" data-can-advance={receipt.nextStep ? 'true' : 'false'}>
+                <Clock3 size={16} />
+                <div>
+                  <b>入下一时</b>
+                  <p>
+                    {receipt.nextStep
+                      ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
+                      : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
+                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——那些业务 kind 尚未定稿，不预支、不伪造。
+                  </p>
+                  {advanceError && <div className="p7b-opening-error" role="alert">走时未成：{advanceError}。世界时与账本未改写。</div>}
+                </div>
+                <button type="button" className="outline-button" data-advance="true" disabled={advancing || !receipt.nextStep} onClick={() => void advance()}>{advancing ? '正在推进世界时…' : '入下一时'}<ArrowRight size={14} /></button>
+              </div>
+
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
               <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onClose}>返回立志纸<ArrowRight size={15} /></button></footer>
             </section>
