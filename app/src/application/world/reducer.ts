@@ -60,6 +60,7 @@ import {
   type AssetRightGrantData,
   type PersonExposureCreationData,
   type LifeStateFactCreationData,
+  type PersonImportRollbackData,
 } from './event-catalog'
 
 function assertNextEvent(
@@ -1177,6 +1178,27 @@ function applyPersonExposureRecorded(
 }
 
 /** Apply one schema-validated event to the read-only world projection. */
+/**
+ * R4 / C-R4：导入回滚是独立治理事实，只追加、不删除 Person 与历史事件。
+ * 聚合层不新增映射状态——映射的 imported / rolled_back 由账本事件只读派生
+ * （application/world/preview-person-alias.ts），避免账本外第二权威。
+ * 这里只做「不能对非导入来源的人回滚」这一条可离线判定的守卫。
+ */
+function applyPersonImportRolledBack(
+  aggregate: WorldAggregate,
+  event: LedgerEvent<WorldDomainEventKind>,
+): WorldAggregate {
+  requireBootstrap(aggregate)
+  const payload = event.payload as unknown as PersonImportRollbackData
+  const record = aggregate.personOrigins.find(item => item.person === payload.person)
+  if (!record) throw new Error('world-reducer-rollback-person-unknown')
+  if (record.origin.kind !== 'preview-imported') throw new Error('world-reducer-rollback-person-not-imported')
+  return {
+    ...aggregate,
+    ...withEventCursor(aggregate, event),
+  }
+}
+
 export function reduceWorldDomainEvent(
   aggregate: WorldAggregate,
   event: LedgerEvent<WorldDomainEventKind>,
@@ -1250,6 +1272,8 @@ export function reduceWorldDomainEvent(
       return applyAssetRightRevoked(aggregate, event, context)
     case 'person.exposure.recorded':
       return applyPersonExposureRecorded(aggregate, event)
+    case 'person.import.rolled_back':
+      return applyPersonImportRolledBack(aggregate, event)
     default: {
       const unreachable: never = event.kind
       throw new Error(`world-reducer-unhandled-event:${String(unreachable)}`)

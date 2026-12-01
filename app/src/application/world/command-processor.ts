@@ -31,6 +31,7 @@ const intentKinds: Readonly<Record<string, WorldDomainEventKind>> = Object.freez
   'world.time.advance': 'world.time.advanced',
   'life.state.fact.record': 'life.state.fact.recorded',
   'person.create': 'person.created',
+  'person.import.rollback': 'person.import.rolled_back',
   'organization.register': 'organization.registered',
   'identity.assign': 'identity.assignment.added',
   'authorization.grant': 'authorization.granted',

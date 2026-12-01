@@ -290,6 +290,12 @@ export function validateWorldAggregate(
         || !sameScope || !sameValidity || !sameEvidence) {
         addIssue(issues, 'person', 'person-historical-origin-not-allowlisted', person.id)
       }
+    } else if (origin.kind === 'preview-imported') {
+      // C-R4：导入来源的映射与回滚状态由账本事件只读派生（preview-person-alias），
+      // 聚合层只承认该 origin 合法，不在此复制第二份映射表。
+      if (!origin.previewWorldId || !origin.slug || !origin.importClientRequestId) {
+        addIssue(issues, 'person', 'person-preview-import-origin-invalid', person.id)
+      }
     } else if (origin.kind === 'player-character') {
       playerOriginCount += 1
       if (aggregate.playerPersonId !== person.id) addIssue(issues, 'person', 'player-origin-reference-mismatch', person.id)

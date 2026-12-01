@@ -29,6 +29,16 @@ export type PersonOrigin =
       readonly scope: HistoricalPersonScope
     }
   | { readonly kind: 'player-character' }
+  /**
+   * R4 / C-R4：预览卷导入的正式人物。只记录来源坐标（哪个预览世界、哪个 slug、
+   * 哪一次导入请求），不携带预览侧 ID 成为第二身份权威——正式 PersonId 仍由账本分配。
+   */
+  | {
+      readonly kind: 'preview-imported'
+      readonly previewWorldId: string
+      readonly slug: string
+      readonly importClientRequestId: string
+    }
 
 export interface PersonOriginRecord {
   readonly person: PersonId

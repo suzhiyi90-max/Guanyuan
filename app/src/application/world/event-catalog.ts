@@ -25,6 +25,7 @@ import {
   type EventSchemaValidator,
   type EventSchemaValidationResult,
 } from '../../domain/event-registry'
+import type { PersonId, EventId } from '../../domain/shared/ids'
 import type { WorldTime } from '../../domain/shared/world-time'
 import { compareWorldTime, isValidWorldTime } from '../../domain/shared/world-time'
 
@@ -59,6 +60,7 @@ export type WorldDomainEventKind =
   | 'person.exposure.recorded'
   | 'schedule.entry.execution.recorded'
   | 'schedule.entry.deviation.recorded'
+  | 'person.import.rolled_back'
 
 export type PersonCreationData = Omit<Person, 'lifeState' | 'archiveState' | 'death'>
 export type IdentityAssignmentCreationData = Omit<IdentityAssignment, 'validFrom' | 'validTo' | 'sourceEvent'>
@@ -77,6 +79,11 @@ export type GoalTerminalStatus = Extract<GoalStatus, 'achieved' | 'abandoned' | 
 export type ScheduleEntryCreationData = Pick<ScheduleEntry, 'id' | 'scope' | 'person' | 'day' | 'period' | 'action' | 'place' | 'visibility'>
 export type ScheduleExecutionData = { readonly scheduleId: ScheduleEntry['id']; readonly resultEventId: import('../../domain/shared/ids').EventId }
 export type ScheduleDeviationData = { readonly scheduleId: ScheduleEntry['id']; readonly reason: string }
+export type PersonImportRollbackData = {
+  readonly person: PersonId
+  readonly importEvent: EventId
+  readonly reason: string
+}
 export type DebtCreationData = Pick<Debt, 'id' | 'creditor' | 'debtor' | 'principal' | 'kind'>
 export type AssetCreationData = Pick<Asset, 'id' | 'kind' | 'quantity' | 'custody' | 'valuation'>
 export type AssetRightGrantData = Omit<RightGrant, 'grantedBy'>
@@ -116,6 +123,7 @@ export interface WorldDomainEventPayloadMap {
   readonly 'person.exposure.recorded': { readonly exposure: PersonExposureCreationData }
   readonly 'schedule.entry.execution.recorded': ScheduleExecutionData
   readonly 'schedule.entry.deviation.recorded': ScheduleDeviationData
+  readonly 'person.import.rolled_back': PersonImportRollbackData
 }
 
 export type WorldDomainEventInput<Kind extends WorldDomainEventKind = WorldDomainEventKind> =
@@ -213,6 +221,11 @@ function isPersonOrigin(value: JsonValue | undefined): boolean {
     return value.scope.kind === 'location'
       && hasExactKeys(value.scope, ['kind', 'locationCode'])
       && isNonEmptyString(value.scope.locationCode)
+  }
+  if (value.kind === 'preview-imported') {
+    // C-R4：只带预览来源坐标与导入请求 id，不带预览侧人员 id（不双 id 并存）。
+    return hasExactKeys(value, ['kind', 'previewWorldId', 'slug', 'importClientRequestId'])
+      && [value.previewWorldId, value.slug, value.importClientRequestId].every(isNonEmptyString)
   }
   return value.kind === 'player-character' && hasExactKeys(value, ['kind'])
 }
@@ -511,6 +524,12 @@ function isScheduleDeviationPayload(payload: JsonValue): boolean {
     && isNonEmptyString(payload.scheduleId) && isNonEmptyString(payload.reason)
 }
 
+function isPersonImportRollbackPayload(payload: JsonValue): boolean {
+  return isRecord(payload) && hasExactKeys(payload, ['person', 'importEvent', 'reason'])
+    && isNonEmptyString(payload.person) && isNonEmptyString(payload.importEvent)
+    && isNonEmptyString(payload.reason)
+}
+
 const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly validate: EventSchemaValidator }> = [
   { kind: 'world.initialized', validate: isBootstrapMetadata },
   { kind: 'world.time.advanced', validate: isWorldTimeAdvancedPayload },
@@ -542,10 +561,11 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
   { kind: 'person.exposure.recorded', validate: isPersonExposurePayload },
   { kind: 'schedule.entry.execution.recorded', validate: isScheduleExecutionPayload },
   { kind: 'schedule.entry.deviation.recorded', validate: isScheduleDeviationPayload },
+  { kind: 'person.import.rolled_back', validate: isPersonImportRollbackPayload },
 ]
 
 export function createWorldDomainEventRegistry(): EventRegistry<WorldDomainEventKind> {
-  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.3.0')
+  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.4.0')
   for (const schema of schemas) {
     const result = registerEventSchema(registry, {
       kind: schema.kind,
@@ -630,6 +650,28 @@ export function createPersonCreatedEventInput(
     requestWorldTime: options.requestWorldTime,
     clientRequestId: options.clientRequestId,
     payload: { person, origin },
+  }
+}
+
+export function createPersonImportRolledBackEventInput(
+  person: PersonId,
+  importEvent: EventId,
+  reason: string,
+  options: {
+    readonly actor: string
+    readonly source: Extract<LedgerSource, 'player-command' | 'rule'>
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'person.import.rolled_back'> {
+  return {
+    source: options.source,
+    kind: 'person.import.rolled_back',
+    intentKind: 'person.import.rollback',
+    actor: options.actor,
+    requestWorldTime: options.requestWorldTime,
+    clientRequestId: options.clientRequestId,
+    payload: { person, importEvent, reason },
   }
 }
 
