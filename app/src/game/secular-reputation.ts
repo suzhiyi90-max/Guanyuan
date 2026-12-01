@@ -20,6 +20,7 @@ export const provisionalSecularReputationConfig = {
   empty: '到任日浅 风评未立',
   basis: '据礼簿往来、官方动作与验收实迹派生，不生成分值',
   banquetSpendThreshold: 40,
+  privateFundsNotice: 'provisional 预览：私囊余数只读原状态，支出只按礼簿原文复述，不据余数倒推未记录的开销。',
 } as const
 
 export interface SecularReputationView {
@@ -175,5 +176,55 @@ export function derivePhysicalCondition(state: GameState): PhysicalConditionView
     note: '疲劳影响信息质量，不扣行动点',
     detail: '尚无夜事件疲劳记录，不预写身体变化；疲劳只影响信息质量，不扣行动点。',
     source: '夜事件 / 身体账边界',
+  }
+}
+
+export interface PrivateFundsAccountView {
+  readonly value: string
+  readonly note: string
+  readonly detail: string
+  readonly source: string
+}
+
+/**
+ * 五本账「私囊」同源派生（provisional 预览口径）。
+ * 余数只读 state.privateFunds；支出只复述礼簿三择的原文，不从余数倒推未发生的开销。
+ * 与风评、身体账共用 readBanquetChoice，避免"私囊 / 身体 / 风评"对同一夜事件各写一套口径。
+ * 零写入：不改 GameState、不新增事件 kind、不改 registry / 信封 / WorldTime / 历法 / genesis / 存档结构。
+ */
+export function derivePrivateFundsAccount(state: GameState): PrivateFundsAccountView {
+  const { attended, delegated, audited } = readBanquetChoice(state)
+  const banquetEntry = [...state.giftEntries].reverse().find(entry => entry.includes('接风宴')) ?? null
+  const notice = provisionalSecularReputationConfig.privateFundsNotice
+  const value = `${state.privateFunds} 两`
+  if (attended) {
+    return {
+      value,
+      note: '亲赴 · 支出已记礼簿',
+      detail: `礼簿原文：${banquetEntry ?? '亲赴接风宴'}。${notice}`,
+      source: '私囊原状态 / 礼簿三择 · 亲赴',
+    }
+  }
+  if (delegated) {
+    return {
+      value,
+      note: '县丞代往 · 备礼已记礼簿',
+      detail: `礼簿原文：${banquetEntry ?? '县丞代往'}。${notice}`,
+      source: '私囊原状态 / 礼簿三择 · 代往',
+    }
+  }
+  if (audited) {
+    return {
+      value,
+      note: '闭门查旧册 · 未赴宴不预写支出',
+      detail: `礼簿原文：${banquetEntry ?? '未赴，闭门查旧册'}。${notice}`,
+      source: '私囊原状态 / 礼簿三择 · 查账',
+    }
+  }
+  return {
+    value,
+    note: '尚无夜宴取舍，不预写支出',
+    detail: `接风帖仍在案，礼簿未记一笔。${notice}`,
+    source: '私囊原状态 / 礼簿空态',
   }
 }

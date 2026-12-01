@@ -35,7 +35,7 @@ import { GateNote } from './StreetScene'
 import { DecencyLine } from './DecencyLine'
 import { GrowthPreview } from './GrowthPreview'
 import { revealDepthOf, sharedHistoryOf, specialtyOf } from '../game/people'
-import { derivePhysicalCondition, derivePublicFundsAccount, deriveSecularReputation } from '../game/secular-reputation'
+import { derivePhysicalCondition, derivePrivateFundsAccount, derivePublicFundsAccount, deriveSecularReputation } from '../game/secular-reputation'
 import type { GameState } from '../game/useGame'
 import type { NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
@@ -662,9 +662,10 @@ export function LifeSection({ privateFunds, giftEntries, onOpenBanquet, onOpenAt
   const secular = deriveSecularReputation(state)
   const publicFunds = derivePublicFundsAccount(state)
   const physical = derivePhysicalCondition(state)
+  const privatePurse = derivePrivateFundsAccount(state)
   const lifeAccounts = [
     { name: '公帑', value: publicFunds.value, note: publicFunds.note, icon: CircleDollarSign, detail: publicFunds.detail, source: publicFunds.source },
-    { name: '私囊', value: `${privateFunds} 两`, note: '俸禄、宴席、家用皆由此出', icon: Gift, detail: `当前私囊 ${privateFunds} 两 已有 ${giftEntries.length} 笔夜事件礼簿记录 数值只读原状态`, source: '原私囊状态 / 夜事件记录' },
+    { name: '私囊', value: privatePurse.value, note: privatePurse.note, icon: Gift, detail: privatePurse.detail, source: privatePurse.source },
     { name: '人情', value: `${giftEntries.length} 笔新账`, note: '承诺与旧欠没有好感条', icon: UserRound, detail: giftEntries.length ? giftEntries[activeGift] : '尚无夜事件人情新账 不预写承诺与旧欠', source: giftEntries.length ? `原簿第 ${activeGift + 1} 笔 / 与上方礼簿同步` : 'S-07 礼簿空态' },
     { name: '身体', value: physical.value, note: physical.note, icon: Clock3, detail: physical.detail, source: physical.source },
     { name: '风评', value: secular.summary, note: '只记录依据，不折算单一分数', icon: Scale, detail: `风评入册：${secular.tags.join(' · ')}。${secular.basis}`, source: secular.basis },
