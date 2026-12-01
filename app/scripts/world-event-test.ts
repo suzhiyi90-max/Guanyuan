@@ -98,8 +98,8 @@ let aggregate = createEmptyWorldAggregate(worldId, now)
 
 check('world domain event registry is frozen and versioned', registry.frozen
   && registry.registryId === 'guanyuan.world-domain'
-  && registry.registryVersion === '1.3.0'
-  && registry.schemas.length === 30)
+  && registry.registryVersion === '1.4.0'
+  && registry.schemas.length === 31)
 
 function applyAt<K extends WorldDomainEventKind>(
   input: WorldDomainEventInput<K>,
