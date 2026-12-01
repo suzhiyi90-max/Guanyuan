@@ -118,6 +118,10 @@ export function dispatchPreviewRuntimeIntent(
     requestWorldTime,
     clientRequestId: requestId,
     payload: intent.payload as unknown as JsonValue,
+    registryVersion: validation.schemaRef.registryVersion,
+    schemaVersion: validation.schemaRef.schemaVersion,
+    visibility: Object.freeze([]),
+    causedBy: null,
   }, requestWorldTime)
 
   if (appended.status === 'duplicate') {

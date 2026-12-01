@@ -15,8 +15,8 @@ function check(name: string, condition: boolean): void {
 const registry = createPreviewRuntimeRegistry()
 check('preview runtime registry is frozen and versioned', registry.frozen
   && registry.registryId === 'guanyuan.preview-runtime'
-  && registry.registryVersion === '0.2.0')
-check('preview registry contains all current non-AI runtime action schemas', registry.schemas.length === 13)
+  && registry.registryVersion === '0.3.0')
+check('preview registry contains all current non-AI runtime action schemas', registry.schemas.length === 15)
 check('candidate.validated remains the built-in ledger protocol, not a business schema',
   validateEventPayload(registry, 'candidate.validated', {}).status === 'schema-not-found')
 check('AI generated-event resolution has a strict registered payload schema',

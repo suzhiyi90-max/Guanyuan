@@ -108,6 +108,9 @@ try {
     return rows.sort((left, right) => left.seq - right.seq).map(row => row.event)
   }, worldId)
   assert(stored.length === 2, 'stored genesis event count mismatch')
+  assert(stored.every(event => event.registryVersion === '1.3.0' && event.schemaVersion === 1
+    && Array.isArray(event.visibility) && event.visibility.length === 0 && event.causedBy === null),
+  'formal genesis did not record the explicit R3 envelope')
   assert(stored[0]?.kind === 'world.initialized', 'canonical world.initialized is not first')
   assert(stored[0]?.payload?.scenarioPackId === 'scenario:p7b-jiajing-2-peixian', 'scenario pack id mismatch')
   assert(stored[0]?.payload?.contentPackVersion === parameterBinding.contentPackVersion, 'genesis did not persist the parameter package version')

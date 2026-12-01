@@ -1,7 +1,13 @@
 import { brandedId, type EventId } from './shared/ids'
 import { isValidWorldTime, type WorldTime } from './shared/world-time'
 import { validateEventPayload, type EventRegistry } from './event-registry'
-import type { JsonValue, LedgerEvent, WorldId } from './event-ledger'
+import {
+  LEGACY_LEDGER_REGISTRY_VERSION,
+  readLedgerEventEnvelope,
+  type JsonValue,
+  type LedgerEvent,
+  type WorldId,
+} from './event-ledger'
 
 export type StreamCursor =
   | { readonly kind: 'genesis'; readonly seq: 0 }
@@ -82,6 +88,12 @@ function cloneFreezeEvent<Kind extends string>(event: LedgerEvent<Kind>): Ledger
     requestWorldTime: Object.freeze({ ...event.requestWorldTime }),
     committedAt: Object.freeze({ ...event.committedAt }),
     payload,
+    ...(event.visibility === undefined ? {} : {
+      visibility: Object.freeze(event.visibility.map(item => Object.freeze({ ...item }))),
+    }),
+    ...(event.causedBy === undefined ? {} : {
+      causedBy: event.causedBy === null ? null : Object.freeze({ ...event.causedBy }),
+    }),
   })
 }
 
@@ -119,6 +131,31 @@ function isSystemReceipt(event: LedgerEvent): boolean {
     && typeof value.validatedBy === 'string' && value.validatedBy.trim().length > 0
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validEnvelopeMetadata(event: LedgerEvent): boolean {
+  if (event.registryVersion !== undefined
+    && (typeof event.registryVersion !== 'string' || !event.registryVersion.trim())) return false
+  if (event.schemaVersion !== undefined
+    && (!Number.isInteger(event.schemaVersion) || event.schemaVersion < 1)) return false
+  if (event.visibility !== undefined && (!Array.isArray(event.visibility)
+    || !event.visibility.every(item => isRecord(item)
+      && typeof item.observer === 'string' && item.observer.trim().length > 0
+      && ['public', 'contact', 'private', 'secret'].includes(String(item.level))))) return false
+  if (event.causedBy !== undefined) {
+    if (event.causedBy === null) return true
+    if (!isRecord(event.causedBy)) return false
+    if (event.causedBy.kind === 'value') {
+      if (Object.keys(event.causedBy).length !== 2
+        || typeof event.causedBy.value !== 'string' || !event.causedBy.value.trim()) return false
+    } else if (Object.keys(event.causedBy).length !== 1
+      || !['unknown', 'not-generated', 'n/a'].includes(String(event.causedBy.kind))) return false
+  }
+  return true
+}
+
 function validateEvent<Kind extends string>(
   event: LedgerEvent<Kind>,
   worldId: WorldId,
@@ -139,12 +176,17 @@ function validateEvent<Kind extends string>(
     || compareTime(event.committedAt, event.requestWorldTime) < 0
     || (event.source === 'ai-candidate' && (typeof event.candidateRef !== 'string' || !event.candidateRef.trim()
       || typeof event.validationRef !== 'string' || !event.validationRef.trim()))
-    || (event.source !== 'ai-candidate' && (event.candidateRef !== undefined || event.validationRef !== undefined))) {
+    || (event.source !== 'ai-candidate' && (event.candidateRef !== undefined || event.validationRef !== undefined))
+    || !validEnvelopeMetadata(event)) {
     return 'replay-event-metadata-invalid'
   }
   if (event.kind === 'candidate.validated') return isSystemReceipt(event) ? null : 'replay-system-receipt-invalid'
   const validation = validateEventPayload(registry, event.kind as Kind, event.payload)
   if (validation.status !== 'valid') return 'replay-schema-invalid'
+  const envelope = readLedgerEventEnvelope(event)
+  if (envelope.registryVersion !== registry.registryVersion
+    && envelope.registryVersion !== LEGACY_LEDGER_REGISTRY_VERSION) return 'replay-schema-invalid'
+  if (envelope.schemaVersion !== validation.schemaRef.schemaVersion) return 'replay-schema-invalid'
   if (event.source === 'ai-candidate') {
     const receipt = event.validationRef ? receipts.get(event.validationRef) : undefined
     const receiptPayload = receipt?.payload
@@ -153,7 +195,9 @@ function validateEvent<Kind extends string>(
       || Array.isArray(receiptPayload)) return 'replay-ai-candidate-receipt-invalid'
     const proof = receiptPayload as { readonly [key: string]: JsonValue }
     if (proof.candidate !== event.candidateRef || proof.targetKind !== event.kind
-      || proof.registryVersion !== registry.registryVersion
+      || (proof.registryVersion !== registry.registryVersion
+        && !(proof.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION
+          && envelope.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION))
       || proof.digestAlgorithm !== 'sha-256/canonical-json-v1'
       || typeof proof.payloadDigest !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(proof.payloadDigest)) {
       return 'replay-ai-candidate-receipt-invalid'

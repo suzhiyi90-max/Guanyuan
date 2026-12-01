@@ -26,7 +26,7 @@ export type PreviewRuntimeEventKind =
   | 'ai.generated-event.resolved'
 
 export const PREVIEW_RUNTIME_REGISTRY_ID = 'guanyuan.preview-runtime'
-export const PREVIEW_RUNTIME_REGISTRY_VERSION = '0.2.0'
+export const PREVIEW_RUNTIME_REGISTRY_VERSION = '0.3.0'
 export const PREVIEW_RUNTIME_SCHEMA_VERSION = 1
 
 type RecordValue = Record<string, unknown>
@@ -134,7 +134,8 @@ const definitions: readonly {
 ]
 
 /**
- * Creates the finite v0.1 registry for the current playable preview.
+ * Creates the finite v0.3.0 registry for the current playable preview.
+ * Existing kind schemas are unchanged from 0.2.0; no Q17 draft kind is admitted.
  * candidate.validated is intentionally not registered here: W3-D/W3-E
  * validate it as a fixed built-in ledger control event.
  */

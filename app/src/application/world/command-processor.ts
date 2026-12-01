@@ -196,6 +196,10 @@ export async function prepareWorldCommand(
     requestWorldTime: request.requestedAt,
     clientRequestId: request.clientRequestId,
     payload: request.payload as JsonValue,
+    registryVersion: schema.schemaRef.registryVersion,
+    schemaVersion: schema.schemaRef.schemaVersion,
+    visibility: Object.freeze([]),
+    causedBy: null,
   }, request.requestedAt)
 
   if (appended.status === 'duplicate') {

@@ -1,9 +1,25 @@
 import { brandedId, type EventId, type BrandedId } from './shared/ids'
 import { isValidWorldTime, type WorldTime } from './shared/world-time'
+import type { Field } from './shared/field'
+import type { Visibility } from './shared/visibility'
 import { validateEventPayload, type EventRegistry } from './event-registry'
 
 export type WorldId = BrandedId<'WorldId'>
 export type LedgerSource = 'player-command' | 'rule' | 'schedule' | 'ai-candidate'
+export type LedgerEventCausation = Field<EventId> | null
+
+/** C-R3: missing envelope metadata on legacy events resolves to these values. */
+export const LEGACY_LEDGER_REGISTRY_VERSION = '0.2.0'
+export const LEGACY_LEDGER_SCHEMA_VERSION = 1
+
+export interface ResolvedLedgerEventEnvelope {
+  readonly registryVersion: string
+  readonly schemaVersion: number
+  /** Empty means undeclared, never public. */
+  readonly visibility: readonly Visibility[]
+  /** null means explicitly no cause; unknown means no cause was recorded. */
+  readonly causedBy: LedgerEventCausation
+}
 
 export type JsonPrimitive = string | number | boolean | null
 export type JsonValue = JsonPrimitive | readonly JsonValue[] | { readonly [key: string]: JsonValue }
@@ -18,6 +34,10 @@ export interface LedgerEventInput<Kind extends string = string> {
   readonly payload: JsonValue
   readonly candidateRef?: string
   readonly validationRef?: EventId
+  readonly registryVersion?: string
+  readonly schemaVersion?: number
+  readonly visibility?: readonly Visibility[]
+  readonly causedBy?: LedgerEventCausation
 }
 
 export interface LedgerEvent<Kind extends string = string> extends LedgerEventInput<Kind> {
@@ -31,6 +51,32 @@ export interface LedgerIdempotencyRecord {
   readonly key: string
   readonly eventId: EventId
   readonly fingerprint: string
+}
+
+/**
+ * C-R3 read-only upcast. Missing legacy fields are interpreted without rewriting
+ * the event: undeclared visibility is not public and unknown cause is not no-cause.
+ */
+export function readLedgerEventEnvelope(event: Pick<LedgerEvent, 'registryVersion' | 'schemaVersion' | 'visibility' | 'causedBy'>): ResolvedLedgerEventEnvelope {
+  return Object.freeze({
+    registryVersion: event.registryVersion ?? LEGACY_LEDGER_REGISTRY_VERSION,
+    schemaVersion: event.schemaVersion ?? LEGACY_LEDGER_SCHEMA_VERSION,
+    visibility: Object.freeze([...(event.visibility ?? [])]),
+    causedBy: event.causedBy === undefined ? fieldUnknown() : event.causedBy,
+  })
+}
+
+function fieldUnknown(): Field<EventId> {
+  return Object.freeze({ kind: 'unknown' })
+}
+
+function preservedEnvelope(event: LedgerEvent): Pick<LedgerEventInput, 'registryVersion' | 'schemaVersion' | 'visibility' | 'causedBy'> {
+  return {
+    ...(event.registryVersion === undefined ? {} : { registryVersion: event.registryVersion }),
+    ...(event.schemaVersion === undefined ? {} : { schemaVersion: event.schemaVersion }),
+    ...(event.visibility === undefined ? {} : { visibility: event.visibility }),
+    ...(event.causedBy === undefined ? {} : { causedBy: event.causedBy }),
+  }
 }
 
 export interface EventLedger<Kind extends string = string> {
@@ -55,6 +101,10 @@ export type LedgerIssue =
   | 'ledger-ai-candidate-receipt-invalid'
   | 'ledger-ai-candidate-metadata-invalid'
   | 'ledger-ai-candidate-fact-duplicate'
+  | 'ledger-registry-version-invalid'
+  | 'ledger-schema-version-invalid'
+  | 'ledger-visibility-invalid'
+  | 'ledger-causation-invalid'
 
 export type AppendLedgerResult<Kind extends string = string> =
   | { readonly status: 'appended'; readonly ledger: EventLedger<Kind>; readonly event: LedgerEvent<Kind> }
@@ -127,6 +177,27 @@ function idempotencyKey<Kind extends string>(worldId: WorldId, input: LedgerEven
   ])
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isValidVisibility(value: unknown): value is Visibility {
+  return isRecord(value)
+    && typeof value.observer === 'string' && value.observer.trim().length > 0
+    && ['public', 'contact', 'private', 'secret'].includes(String(value.level))
+}
+
+function isValidCausation(value: unknown): value is LedgerEventCausation {
+  if (value === null) return true
+  if (!isRecord(value)) return false
+  if (value.kind === 'value') {
+    return Object.keys(value).length === 2
+      && typeof value.value === 'string' && value.value.trim().length > 0
+  }
+  return Object.keys(value).length === 1
+    && ['unknown', 'not-generated', 'n/a'].includes(String(value.kind))
+}
+
 function validateInput<Kind extends string>(
   ledger: EventLedger<Kind>,
   input: LedgerEventInput<Kind>,
@@ -146,6 +217,21 @@ function validateInput<Kind extends string>(
   if (isValidWorldTime(input.requestWorldTime) && isValidWorldTime(committedAt)
     && compareTime(committedAt, input.requestWorldTime) < 0) {
     issues.push('ledger-commit-time-before-request')
+  }
+  if (input.registryVersion !== undefined
+    && (typeof input.registryVersion !== 'string' || !input.registryVersion.trim())) {
+    issues.push('ledger-registry-version-invalid')
+  }
+  if (input.schemaVersion !== undefined
+    && (!Number.isInteger(input.schemaVersion) || input.schemaVersion < 1)) {
+    issues.push('ledger-schema-version-invalid')
+  }
+  if (input.visibility !== undefined
+    && (!Array.isArray(input.visibility) || !input.visibility.every(isValidVisibility))) {
+    issues.push('ledger-visibility-invalid')
+  }
+  if (input.causedBy !== undefined && !isValidCausation(input.causedBy)) {
+    issues.push('ledger-causation-invalid')
   }
   try { canonicalJson(input.payload) } catch { issues.push('ledger-payload-not-json') }
   return issues
@@ -214,6 +300,8 @@ function appendLedgerEventCore<Kind extends string>(
 
   const key = idempotencyKey(ledger.worldId, input)
   // Request time is part of the request's content, not its identity.
+  // Envelope metadata is derived by the append boundary, not supplied as business
+  // content; excluding it keeps retries idempotent across a registry upgrade.
   // A retry after the world clock advances must conflict rather than append a
   // second fact under the same clientRequestId.
   const fingerprint = canonicalJson([
@@ -240,6 +328,12 @@ function appendLedgerEventCore<Kind extends string>(
   const id = brandedId<'EventId'>(`evt:${ledger.worldId}:${seq}`)
   const event: LedgerEvent<Kind> = Object.freeze({
     ...input,
+    ...(input.visibility === undefined ? {} : {
+      visibility: Object.freeze(input.visibility.map(item => Object.freeze({ ...item }))),
+    }),
+    ...(input.causedBy === undefined ? {} : {
+      causedBy: input.causedBy === null ? null : Object.freeze({ ...input.causedBy }),
+    }),
     worldId: ledger.worldId,
     id,
     seq,
@@ -286,11 +380,20 @@ export async function appendCandidateValidationReceipt(
   },
   requestWorldTime: WorldTime,
   committedAt: WorldTime,
+  envelope?: Pick<LedgerEventInput, 'registryVersion' | 'schemaVersion' | 'visibility' | 'causedBy'>,
 ): Promise<AppendLedgerResult> {
+  const restoringLegacy = envelope !== undefined
+    && (envelope.registryVersion === undefined || envelope.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION)
+    && candidate.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION
   if (!candidate.candidateId.trim() || !candidate.targetKind.trim()
     || !candidate.validatedBy.trim() || !/^sha256:[0-9a-f]{64}$/u.test(candidate.payloadDigest)
-    || !registry.frozen || registry.registryVersion !== candidate.registryVersion
-    || !candidate.candidatePayload || validateEventPayload(registry, candidate.targetKind, candidate.candidatePayload).status !== 'valid') {
+    || !registry.frozen
+    || (registry.registryVersion !== candidate.registryVersion && !restoringLegacy)
+    || !candidate.candidatePayload) {
+    return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
+  }
+  const schema = validateEventPayload(registry, candidate.targetKind, candidate.candidatePayload)
+  if (schema.status !== 'valid') {
     return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
   }
   try {
@@ -316,6 +419,12 @@ export async function appendCandidateValidationReceipt(
     actor: 'system:candidate-validator',
     requestWorldTime,
     clientRequestId: `candidate-validation:${candidate.candidateId}`,
+    ...(envelope ?? {
+      registryVersion: registry.registryVersion,
+      schemaVersion: schema.schemaRef.schemaVersion,
+      visibility: Object.freeze([]),
+      causedBy: null,
+    }),
     payload: {
       candidate: candidate.candidateId,
       targetKind: candidate.targetKind,
@@ -336,23 +445,35 @@ export async function appendAiCandidateFact(
   registry: EventRegistry,
   input: Omit<LedgerEventInput, 'source'> & { readonly source: 'ai-candidate' },
   committedAt: WorldTime,
+  envelope?: Pick<LedgerEventInput, 'registryVersion' | 'schemaVersion' | 'visibility' | 'causedBy'>,
 ): Promise<AppendLedgerResult> {
-  if (!registry.frozen || !input.candidateRef || !input.validationRef
-    || validateEventPayload(registry, input.kind, input.payload).status !== 'valid') {
+  if (!registry.frozen || !input.candidateRef || !input.validationRef) {
+    return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
+  }
+  const schema = validateEventPayload(registry, input.kind, input.payload)
+  if (schema.status !== 'valid') {
     return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
   }
   const receipt = ledger.events.find(event => event.id === input.validationRef)
   const p = receipt?.payload
+  const restoringLegacy = envelope !== undefined
+    && (envelope.registryVersion === undefined || envelope.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION)
+    && p !== null && typeof p === 'object' && !Array.isArray(p)
+    && (p as { readonly [key: string]: JsonValue }).registryVersion === LEGACY_LEDGER_REGISTRY_VERSION
   if (!receipt || receipt.kind !== 'candidate.validated' || receipt.source !== 'rule'
     || receipt.seq >= ledger.head + 1 || p === null || typeof p !== 'object' || Array.isArray(p)
     || (p as { readonly [key: string]: JsonValue }).candidate !== input.candidateRef
     || (p as { readonly [key: string]: JsonValue }).targetKind !== input.kind
-    || (p as { readonly [key: string]: JsonValue }).registryVersion !== registry.registryVersion
+    || ((p as { readonly [key: string]: JsonValue }).registryVersion !== registry.registryVersion && !restoringLegacy)
     || (p as { readonly [key: string]: JsonValue }).digestAlgorithm !== 'sha-256/canonical-json-v1') {
     return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-receipt-invalid'] }
   }
   try {
-    const canonical = canonicalJson({ targetKind: input.kind, registryVersion: registry.registryVersion, payload: input.payload })
+    const canonical = canonicalJson({
+      targetKind: input.kind,
+      registryVersion: restoringLegacy ? LEGACY_LEDGER_REGISTRY_VERSION : registry.registryVersion,
+      payload: input.payload,
+    })
     const subtle = globalThis.crypto?.subtle
     if (!subtle) return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
     const digest = await subtle.digest('SHA-256', new TextEncoder().encode(canonical))
@@ -363,7 +484,17 @@ export async function appendAiCandidateFact(
   } catch {
     return { status: 'rejected', ledger, issues: ['ledger-ai-candidate-metadata-invalid'] }
   }
-  return appendLedgerEventCore(ledger, input, committedAt, false, true)
+  return appendLedgerEventCore(ledger, {
+    ...input,
+    ...(envelope ?? {
+      registryVersion: registry.registryVersion,
+      schemaVersion: schema.schemaRef.schemaVersion,
+      visibility: input.visibility ?? Object.freeze([]),
+      causedBy: input.causedBy === undefined
+        ? { kind: 'value', value: input.validationRef }
+        : input.causedBy,
+    }),
+  }, committedAt, false, true)
 }
 
 export function readLedgerEvents<Kind extends string>(
@@ -418,7 +549,7 @@ export async function restoreEventLedgerFromVerifiedEvents<Kind extends string>(
         payloadDigest: metadata.payloadDigest,
         registryVersion: metadata.registryVersion,
         validatedBy: metadata.validatedBy,
-      }, event.requestWorldTime, event.committedAt)
+      }, event.requestWorldTime, event.committedAt, preservedEnvelope(event))
       if (appended.status !== 'appended' || canonicalJson(appended.event) !== canonicalJson(event)) {
         return { status: 'rejected', issue: 'ledger-restore-ai-candidate-invalid' }
       }
@@ -436,8 +567,9 @@ export async function restoreEventLedgerFromVerifiedEvents<Kind extends string>(
         payload: event.payload,
         candidateRef: event.candidateRef!,
         validationRef: event.validationRef!,
+        ...preservedEnvelope(event),
       }
-      const appended = await appendAiCandidateFact(ledger, registry, input, event.committedAt)
+      const appended = await appendAiCandidateFact(ledger, registry, input, event.committedAt, preservedEnvelope(event))
       if (appended.status !== 'appended' || canonicalJson(appended.event) !== canonicalJson(event)) {
         return { status: 'rejected', issue: 'ledger-restore-ai-candidate-invalid' }
       }
@@ -452,6 +584,7 @@ export async function restoreEventLedgerFromVerifiedEvents<Kind extends string>(
       requestWorldTime: event.requestWorldTime,
       clientRequestId: event.clientRequestId,
       payload: event.payload,
+      ...preservedEnvelope(event),
     }
     const appended = appendLedgerEventCore(ledger, input, event.committedAt)
     if (appended.status !== 'appended' || canonicalJson(appended.event) !== canonicalJson(event)) {
