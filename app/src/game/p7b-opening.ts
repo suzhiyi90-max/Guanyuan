@@ -16,6 +16,7 @@ import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalDevelopmentOwnerIdentityPort } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
+import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
 
 function stableJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value)
@@ -46,14 +47,8 @@ const examFingerprint = fingerprintP7bExamConfig()
 export const p7bOpeningConfig = Object.freeze({
   id: 'p7b-jiajing-2-peixian',
   label: 'P7b · 嘉靖二年·沛县',
-  historicalCoordinate: Object.freeze({
-    display: '明嘉靖二年（1523）',
-    dynasty: '明',
-    reignTitle: '嘉靖',
-    reignYear: 2,
-    ceYear: 1523,
-    authority: 'owner-approved-2026-11-30',
-  }),
+  historicalCoordinate: p7bCalendarConfig.historicalCoordinate,
+  calendar: p7bCalendarConfig,
   location: Object.freeze({
     display: '南直隶徐州直隶州所属沛县',
     code: 'pei-county',
@@ -93,6 +88,7 @@ export interface P7bOpeningReceipt {
   readonly rulesetVersion: string
   readonly contentPackVersion: string
   readonly locationCode: string
+  readonly calendarLabel: string | null
   readonly configCurrent: boolean
   readonly eventCount: number
   readonly personCount: number
@@ -208,7 +204,7 @@ async function readReceipt(
   if (initialized?.kind !== 'world.initialized' || playerCreated?.kind !== 'person.created') {
     return { status: 'rejected', reason: 'p7b-opening-genesis-events-missing' }
   }
-  const metadata = initialized.payload as WorldBootstrapMetadata
+  const metadata = initialized.payload as unknown as WorldBootstrapMetadata
   if (metadata.scenarioPackId !== p7bOpeningConfig.genesis.scenarioPackId
     || metadata.locationCode !== p7bOpeningConfig.genesis.locationCode) {
     return { status: 'rejected', reason: 'p7b-opening-world-mismatch' }
@@ -237,6 +233,7 @@ async function readReceipt(
       rulesetVersion: metadata.rulesetVersion,
       contentPackVersion: metadata.contentPackVersion,
       locationCode: metadata.locationCode,
+      calendarLabel: projectP7bCalendar(initialized.requestWorldTime)?.label ?? null,
       configCurrent: compatibility === 'current',
       eventCount: loaded.ledger.events.length,
       personCount: aggregate.persons.length,

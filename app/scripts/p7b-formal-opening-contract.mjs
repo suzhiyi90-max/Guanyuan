@@ -29,6 +29,30 @@ try {
   assert(openingText.includes('明嘉靖二年（1523）'), 'approved historical coordinate missing')
   assert(openingText.includes('南直隶徐州直隶州所属沛县'), 'approved county missing')
   assert(openingText.includes('不是正式史实'), 'provisional exam parameters are not labelled')
+  assert(openingText.includes('嘉靖二年正月初一'), 'approved epoch label missing')
+
+  const calendar = await page.evaluate(async () => {
+    const { projectP7bCalendar, p7bCalendarConfig } = await import('/src/game/p7b-calendar.ts')
+    const day1 = Object.freeze({ day: 1, period: '晨' })
+    const day2 = Object.freeze({ day: 2, period: '午' })
+    const before = JSON.stringify({ day1, day2 })
+    const first = projectP7bCalendar(day1)
+    const second = projectP7bCalendar(day2)
+    return {
+      epoch: first?.label,
+      next: second?.label,
+      deterministic: first?.label === projectP7bCalendar(day1)?.label,
+      outside: projectP7bCalendar({ day: p7bCalendarConfig.maxDisplayWorldDay + 1, period: '晨' }),
+      invalid: projectP7bCalendar({ day: 0, period: '晨' }),
+      zeroWrite: before === JSON.stringify({ day1, day2 }),
+      projectionSource: first?.source,
+    }
+  })
+  assert(calendar.epoch === '嘉靖二年正月初一', 'worldDay 1 epoch projection mismatch')
+  assert(calendar.next === '嘉靖二年 · 第 2 日', 'worldDay 2 invented a lunar date or changed the reign year')
+  assert(calendar.deterministic && calendar.zeroWrite, 'calendar projection is not deterministic and read-only')
+  assert(calendar.outside === null && calendar.invalid === null, 'out-of-coordinate or invalid time was rendered as history')
+  assert(calendar.projectionSource === 'worldDay-readonly-projection', 'calendar projection authority boundary missing')
   for (const blank of ['县治', '县界', '河段与设施位置', '地图', '官员辖权']) {
     assert(openingText.includes(blank), `blank boundary missing: ${blank}`)
   }
@@ -66,6 +90,7 @@ try {
   assert(receiptText.includes('1 人 / 0 条关系'), 'new opening is not relation-free')
   assert(receiptText.includes('当前配置'), 'current parameter binding missing')
   assert(receiptText.includes(parameterBinding.contentPackVersion), 'parameter package version missing from receipt')
+  assert(receiptText.includes('历法投影\n嘉靖二年正月初一'), 'receipt did not derive its calendar label from the genesis event worldDay')
 
   const stored = await page.evaluate(async id => {
     const db = await new Promise((resolve, reject) => {
@@ -89,6 +114,7 @@ try {
   assert(stored[0]?.payload?.locationCode === 'pei-county', 'location code mismatch')
   assert(Array.isArray(stored[0]?.payload?.historicalNameAllowList) && stored[0].payload.historicalNameAllowList.length === 0, 'opening seeded a fixed historical name')
   assert(stored[0]?.requestWorldTime?.day === 1 && stored[0]?.requestWorldTime?.period === '晨', 'opening world time mismatch')
+  assert(!JSON.stringify(stored).includes('calendarLabel') && !JSON.stringify(stored).includes('epochWorldDay'), 'calendar display leaked into the ledger schema')
   assert(stored[1]?.kind === 'person.created' && stored[1]?.payload?.person?.displayName === '陈生', 'player genesis mismatch')
   assert(stored[1]?.payload?.origin?.kind === 'player-character', 'player origin mismatch')
   assert(!stored.some(event => event.kind.startsWith('relation.')), 'opening created a relation')

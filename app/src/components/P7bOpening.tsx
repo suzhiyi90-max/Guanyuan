@@ -72,9 +72,10 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 <div><dt>历史坐标</dt><dd>{p7bOpeningConfig.historicalCoordinate.display}</dd></div>
                 <div><dt>开局县名</dt><dd>{p7bOpeningConfig.location.display}</dd></div>
                 <div><dt>预置关系</dt><dd>0 条</dd></div>
-                <div><dt>开局世界时</dt><dd>第 1 日 · 晨</dd></div>
+                <div><dt>开局历法</dt><dd>{p7bOpeningConfig.calendar.epochLabel}</dd></div>
+                <div><dt>开局世界时</dt><dd>worldDay 1 · 晨</dd></div>
               </dl>
-              <p>正式 genesis 只建立世界与玩家人物，不预置座师、同年、师友、官员或人情债。</p>
+              <p>正式 genesis 只建立世界与玩家人物，不预置座师、同年、师友、官员或人情债。历法由 worldDay 只读换算；无已核明代朔闰表，不生成具体农历月日。</p>
             </section>
 
             <section className="p7b-opening-card is-blank" aria-labelledby="p7b-blank-title">
@@ -124,6 +125,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 <div><dt>参数包</dt><dd>{receipt.contentPackVersion}</dd></div>
                 <div><dt>参数绑定</dt><dd>{receipt.configCurrent ? '当前配置' : '旧配置 · 只读'}</dd></div>
                 <div><dt>地点代码</dt><dd>{receipt.locationCode}</dd></div>
+                <div><dt>历法投影</dt><dd>{receipt.calendarLabel ?? '超出已裁历史坐标'}</dd></div>
               </dl>
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
               <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onClose}>返回立志纸<ArrowRight size={15} /></button></footer>
