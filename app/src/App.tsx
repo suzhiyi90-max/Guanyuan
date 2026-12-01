@@ -191,7 +191,10 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     clues: state.clues.length,
     plan: state.plan?.detail ?? null,
     restored: game.restored,
-  }), [state.day, period, currentGoal, state.privateFunds, state.clues.length, state.plan, game.restored])
+    // R7/C-R7：存档属预览夹具世界，明示作用域，避免被当作嘉靖二年沛县正式档。
+    scopeLabel: `${previewFixtureLabel()} · 预览夹具`,
+    events: Object.keys(game.worldEventTimes).length,
+  }), [state.day, period, currentGoal, state.privateFunds, state.clues.length, state.plan, game.restored, game.worldEventTimes])
 
   const exportSave = useCallback(async () => {
     const result = await game.exportPortableSavePackage()

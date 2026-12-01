@@ -18,6 +18,10 @@ export interface SaveSummary {
   clues: number
   plan: string | null
   restored: boolean
+  /** 存档所属作用域（R7/C-R7）：预览夹具或正式，明示以防误认。 */
+  scopeLabel: string
+  /** 已入卷的世界事件数（只读，来自账本）。 */
+  events: number
 }
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
@@ -287,8 +291,8 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
         onClick={() => { setArmed(false); setOpen(value => !value) }}
       >
         <span className="save-folio-seal" aria-hidden="true">存</span>
-        <span className="save-folio-title"><b>存档案卷</b><small>{summary.restored ? '本机存档 · 可继续接续' : '本机存档待写入'}</small></span>
-        <span className="save-folio-day">第{dayNames[summary.day - 1]}日 · {summary.period}</span>
+        <span className="save-folio-title"><b>存档案卷</b><small title="本档属预览夹具世界，不是嘉靖二年沛县正式档">{summary.restored ? '本机存档 · 可继续接续' : '本机存档待写入'} · {summary.scopeLabel}</small></span>
+        <span className="save-folio-day">第{dayNames[summary.day - 1]}日 · {summary.period} · 已入卷 {summary.events} 件</span>
         <ChevronDown size={14} className="save-folio-chevron" aria-hidden="true" />
       </button>
 
