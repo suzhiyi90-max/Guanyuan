@@ -1,4 +1,5 @@
 import type { GameState } from './game/useGame'
+import { PREVIEW_FIXTURE_REGION } from './game/region-scope'
 
 /**
  * 权与名 · 只读投影
@@ -156,7 +157,7 @@ export function entitlementsOf(state: GameState, context: PowerContext, draft?: 
   }
 
   return {
-    context: 'seat', label: '本县签押', identity: '正印官 · 永济县知县', seat: '本县座位', place: '县衙 · 签押房',
+    context: 'seat', label: '本县签押', identity: `正印官 · ${PREVIEW_FIXTURE_REGION.name}知县`, seat: '本县座位', place: '县衙 · 签押房',
     note: '在本县是正印官，到府衙就是属官。身份随职位与场合切换，不是一条官威值。',
     rows: [
       row('能', '签押与用印', plan ? '本轮已签押一件抢护，续办须另立' : '印匣在手，签押须本人亲笔', 'ready', '知县 · 可为权'),

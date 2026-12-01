@@ -5,6 +5,7 @@ import type { GameState } from '../game/useGame'
 import type { DocMode, OfficialActionId } from '../types'
 import { printSurface } from '../printSurface'
 import { DocumentKindChain } from './DocumentKindChain'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 type EntryId = 'document' | 'review' | 'evidence' | 'outcome'
 
@@ -70,7 +71,7 @@ export function DossierFolio({ state, onOpenDocument, onOpenReview, onOpenEviden
         <div className="dossier-binding" aria-hidden="true"><i /><i /><b /></div>
         <div className="dossier-spine"><span>河工字</span><b>001</b></div>
         <div className="dossier-cover-body">
-          <span className="eyebrow">永济县署 / 河工卷宗</span>
+          <span className="eyebrow">{PREVIEW_FIXTURE_REGION.name}署 / 河工卷宗</span>
           <div className="dossier-title-slip"><h3>东堤<br />渗水案</h3></div>
           <p>呈文有版本 批答有来去<br />疑点有附纸 末端不预写</p>
           <span className="dossier-cover-note" aria-hidden="true">封面布面 · 待补专图（暂借素面）</span>

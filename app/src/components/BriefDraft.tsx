@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, FileWarning, Link2, ScrollText, Stamp, X } from 'lucide-react'
 import { officialAvailableOf, type GameState } from '../game/useGame'
@@ -33,7 +34,7 @@ export function draftsOf(state: GameState): Record<DraftKind, Draft | null> {
       '惟十日之内只能抢护，旧闸拆修应俟汛后另案详请；雇募夫役已取保正具结存案。',
       '理合具文详报，伏乞鉴核施行。',
     ],
-    signoff: `永济县知县 · 第${day}日${plan.period}`,
+    signoff: `${PREVIEW_FIXTURE_REGION.name}知县 · 第${day}日${plan.period}`,
   } : null
 
   const petition: Draft | null = officialAvailableOf(state) ? {
@@ -48,7 +49,7 @@ export function draftsOf(state: GameState): Record<DraftKind, Draft | null> {
         : '委员覆勘一节，伏乞早赐批行；卑职不敢以一面之词自定工法。',
       '卑职谨禀。',
     ],
-    signoff: `永济县知县 · 第${dayNames[state.day - 1]}日`,
+    signoff: `${PREVIEW_FIXTURE_REGION.name}知县 · 第${dayNames[state.day - 1]}日`,
   } : null
 
   const impeach: Draft | null = done.includes('impeach') ? {
@@ -59,7 +60,7 @@ export function draftsOf(state: GameState): Record<DraftKind, Draft | null> {
       '该书办身司文牍，于险工要务颟顸粉饰，实属失察。',
       '谨具揭参，伏候宪裁。',
     ],
-    signoff: `永济县知县 · 第${dayNames[state.day - 1]}日`,
+    signoff: `${PREVIEW_FIXTURE_REGION.name}知县 · 第${dayNames[state.day - 1]}日`,
   } : null
 
   return { brief, petition, impeach }

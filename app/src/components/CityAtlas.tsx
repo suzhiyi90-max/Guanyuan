@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, Clock3, EyeOff, MapPin, ScrollText, UserRound, Us
 import { cityLocationOf, cityLocations, streetStationOf, streetStations, type CityLocationId, type MapKnowledge, type StreetStationId } from '../city'
 import type { GameState } from '../game/useGame'
 import type { Period, SceneId } from '../types'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
@@ -93,7 +94,7 @@ export function CityAtlas({ state, period, scene, initialLocation, initialStreet
   return (
     <div className="city-atlas" data-city-location-active={activeLocationId} data-street-active={activeStreetId ?? ''}>
       <section className="city-map-paper" aria-label="县治城郭八处地点图" onKeyDown={handleLocationKeys} ref={node => { if (node) Array.from(node.querySelectorAll<HTMLButtonElement>('.city-location-node')).forEach((el, index) => { el.tabIndex = index === 0 ? 0 : -1 }) }}>
-        <div className="city-map-inscription"><span>永济县治</span><small>城郭抄样 · 地点索引</small></div>
+        <div className="city-map-inscription"><span>{PREVIEW_FIXTURE_REGION.name}治</span><small>城郭抄样 · 地点索引</small></div>
         <ScenePlate id="city-map" className="city-art-plate" />
         <div className="city-gate-caption" aria-hidden="true"><span>城门</span><i /><small>同城不记行程</small></div>
         {cityLocations.map(location => {

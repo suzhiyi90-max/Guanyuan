@@ -62,13 +62,31 @@ try {
   // 政令样牌位于事务盘子视图内，本契约只验证事务盘可达（接线未破坏启动），
   // 第二处落点（样牌）改用源码单源核对：不得再有写死的夹具字面量。
   const sources = await page.evaluate(async () => {
-    const app = await (await fetch('/src/App.tsx')).text()
-    const affairs = await (await fetch('/src/components/AffairsSection.tsx')).text()
-    return { app, affairs }
+    const files = [
+      '/src/App.tsx',
+      '/src/components/AffairsSection.tsx',
+      '/src/components/BriefDraft.tsx',
+      '/src/components/Sections.tsx',
+      '/src/components/ProfileFolio.tsx',
+      '/src/components/EpilogueCard.tsx',
+      '/src/components/DossierFolio.tsx',
+      '/src/components/CityAtlas.tsx',
+      '/src/components/AtlasDrawer.tsx',
+      '/src/components/OfficialReview.tsx',
+      '/src/power.ts',
+      '/src/sceneArt.ts',
+    ]
+    const texts = {}
+    for (const file of files) texts[file] = await (await fetch(file)).text()
+    return texts
   })
-  assert(!sources.app.includes('永济县 · 架空'), 'App still hardcodes the fixture label')
-  assert(!sources.affairs.includes('永济县 · 政令样牌'), 'AffairsSection still hardcodes the fixture label')
-  assert(sources.affairs.includes('previewFixtureLabel()'), 'AffairsSection does not read the single fixture label')
+  assert(!sources['/src/App.tsx'].includes('永济县 · 架空'), 'App still hardcodes the fixture label')
+  assert(!sources['/src/components/AffairsSection.tsx'].includes('永济县 · 政令样牌'), 'AffairsSection still hardcodes the fixture label')
+  assert(sources['/src/components/AffairsSection.tsx'].includes('previewFixtureLabel()'), 'AffairsSection does not read the single fixture label')
+  // R7 深化：夹具县名不得再以字面量散落（区域作用域模块之外 0 处）。
+  const leaked = Object.entries(sources).filter(([file, text]) => file !== '/src/game/region-scope.ts' && text.includes('永济县')).map(([file]) => file)
+  assert(leaked.length === 0, `fixture county name still hardcoded in: ${JSON.stringify(leaked)}`)
+  assert(Object.keys(sources).length === 12, 'source list drifted from the migrated file set')
 
   // 边界：正式与夹具互不推导。
   assert(scope.fixtureLabel === '永济县 · 架空', `fixture label drifted: ${scope.fixtureLabel}`)

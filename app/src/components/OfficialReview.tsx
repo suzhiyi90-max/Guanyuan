@@ -7,6 +7,7 @@ import { RuleChip } from './RuleBook'
 import { FolioSlip } from './FolioSlip'
 import type { GameState } from '../game/useGame'
 import type { OfficialActionId } from '../types'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 interface ActionSpec {
   id: OfficialActionId
@@ -93,7 +94,7 @@ export function OfficialReview({ state, onClose, onAction, returnContext, onRetu
             <div className="review-paper-route" aria-label="文书流转：府札到县卷，再候回文"><span>府札</span><i /><span>县卷</span><i /><span>回文</span></div>
             <motion.p className="review-verdict" initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .2, delay: reduceMotion ? 0 : .12 }}>委员覆勘 料价再核</motion.p>
             <div className="review-text">
-              <p>据永济县呈报东堤渗水并抢护缘由前来。堤工关系汛务，未便仅凭县呈遽准。仰即委员覆勘闸底情形，并将拨料数目、旧欠流转一并核查，限三日内详报，毋得粉饰。</p>
+              <p>据{PREVIEW_FIXTURE_REGION.name}呈报东堤渗水并抢护缘由前来。堤工关系汛务，未便仅凭县呈遽准。仰即委员覆勘闸底情形，并将拨料数目、旧欠流转一并核查，限三日内详报，毋得粉饰。</p>
               <p>至该县所称先行抢护一节，事出汛急，准其先办后报；惟雇募夫役须具结存案，不得派累。</p>
             </div>
             <div className="review-knowledge">

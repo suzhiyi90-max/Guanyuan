@@ -21,6 +21,7 @@ import type { ReviewOrigin } from '../reviewTrail'
 import { handleFolioReturnKey } from '../folioReturn'
 import { printSurface } from '../printSurface'
 import { SurfaceColophon } from './SurfaceColophon'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 type RecordTab = 'citation' | 'deeds' | 'reckoning' | 'legacy'
 
@@ -396,7 +397,7 @@ export function EpilogueCard({ state, gateDecisions = [], onClose, onAdvanceChap
       <motion.article className="epilogue-paper career-record" data-volume="closed" initial={{ y: 30, opacity: 0, rotateX: -3 }} animate={{ y: 0, opacity: 1, rotateX: 0 }} exit={{ y: 20, opacity: 0, rotateX: 2 }} transition={{ type: 'spring', stiffness: 220, damping: 27 }} onKeyDown={event => { handleFolioReturnKey(event) }}>
         <header className="career-head">
           <div className="career-heading">
-            <span className="eyebrow">永济县知县 · 第一章行状 / 第十日</span>
+            <span className="eyebrow">{PREVIEW_FIXTURE_REGION.name}知县 · 第一章行状 / 第十日</span>
             <h2>一任如何，要看做过什么。</h2>
             <p>考语不评分 行状不补写 每一句都能回到案卷</p>
             <FolioHead label="章末四页" title="第一章 · 行状" index={tabIndex + 1} total={tabs.length} visited={visitedPages} folioKey="epilogue" variant="grand" showBorrow />

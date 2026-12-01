@@ -1,6 +1,7 @@
 import { worldEvents } from './game/schedule'
 import type { GameState } from './game/useGame'
 import type { Period, SceneId } from './types'
+import { PREVIEW_FIXTURE_REGION } from './game/region-scope'
 
 /**
  * 场景美术接口（FE-033）
@@ -37,8 +38,8 @@ const countyBase = '/assets/yongji-county-base.png'
 export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
   'county-map': {
     src: countyBase,
-    alt: '永济县境古画底图：山川、城郭、河道与田畴',
-    credit: '永济县境古画底图 · 既有美术',
+    alt: `${PREVIEW_FIXTURE_REGION.name}境古画底图：山川、城郭、河道与田畴`,
+    credit: `${PREVIEW_FIXTURE_REGION.name}境古画底图 · 既有美术`,
     position: '50% 52%',
   },
   'city-map': {

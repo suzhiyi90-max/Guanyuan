@@ -42,6 +42,7 @@ import type { NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
 import type { PowerContext, PowerHandlers } from '../power'
 import type { GameLog, Period, SceneId } from '../types'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 const deskSections = [
   { id: 'urgent', label: '急务' },
@@ -331,7 +332,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
                 const hot = spotlight === person.id
                 return <motion.path key={person.id} className={`depth-${depth} ${spotlight ? (hot ? 'is-hot' : 'is-muted') : ''}`} d={`M 500 280 Q ${controlX.toFixed(1)} ${controlY.toFixed(1)} ${position.x} ${position.y}`} initial={{ pathLength: reduceMotion ? 1 : 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: reduceMotion ? 0 : .58, delay: reduceMotion ? 0 : index * .05 }} />
               })}</svg>
-              <div className="network-center" aria-label="玩家知县"><span>永济县</span><b>知县</b><i>你</i><small>亲历为界</small></div>
+              <div className="network-center" aria-label="玩家知县"><span>{PREVIEW_FIXTURE_REGION.name}</span><b>知县</b><i>你</i><small>亲历为界</small></div>
               {people.map((person, index) => {
                 const depth = revealDepthOf(person.id, state)
                 const position = networkPositions[index]

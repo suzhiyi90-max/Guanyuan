@@ -11,6 +11,7 @@ import type { LocationSceneId } from './LocationScene'
 import type { CityLocationId, MapKnowledge, StreetStationId } from '../city'
 import type { GameState } from '../game/useGame'
 import type { Period, SceneId } from '../types'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 export type AtlasView = 'map' | 'city' | 'journey' | 'arrival'
 type Knowledge = MapKnowledge
@@ -173,7 +174,7 @@ export function AtlasDrawer({ state, period, scene, initialView = 'map', initial
           <AnimatePresence mode="wait" initial={false}>
             {view === 'map' && <motion.div key="map" id="atlas-panel-map" role="tabpanel" aria-labelledby="atlas-tab-map" className="atlas-map-layout" {...pageMotion}>
               <section className="atlas-map-paper" data-folded={folded} aria-label="一县节点路段图" onKeyDown={handleNodeKeys} ref={node => { if (node) Array.from(node.querySelectorAll<HTMLButtonElement>('[data-node-id]')).forEach((el, index) => { el.tabIndex = index === 0 ? 0 : -1 }) }}>
-                <div className="atlas-map-inscription"><span>永济县舆图</span><small>官图抄样 · 旧补纸</small></div>
+                <div className="atlas-map-inscription"><span>{PREVIEW_FIXTURE_REGION.name}舆图</span><small>官图抄样 · 旧补纸</small></div>
                 <button className="atlas-fold-toggle" onClick={() => setFolded(value => !value)} aria-pressed={folded}>{folded ? '展卷' : '折页'}</button>
                 <ScenePlate id="county-map" className="atlas-art-plate" />
                 <svg className="atlas-route-network" viewBox="0 0 100 100" preserveAspectRatio="none">

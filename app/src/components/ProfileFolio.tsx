@@ -8,6 +8,7 @@ import { decencyFactsOf } from './DecencyLine'
 import { useOverlayDialog } from './useOverlayDialog'
 import { SurfaceColophon } from './SurfaceColophon'
 import { handleFolioReturnKey } from '../folioReturn'
+import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
 /**
  * S-25 自我 · 履历（FE-146 / C-154·155·156）：只读投影，不新增数值。
@@ -161,7 +162,7 @@ export function ProfileFolio({ state, onClose, onOpenPower, onOpenLedger, onOpen
                   ? <img src="/assets/magistrate-portrait.png" alt="知县官身小像 · 青灰官服半身像" />
                   : <div className="profile-portrait-blank"><span>{portrait === 'failed' ? '官身小像待补' : '官身小像'}</span></div>}
               </div>
-              <div className="profile-title-vertical" aria-label="永济县知县">永济县知县</div>
+              <div className="profile-title-vertical" aria-label={`${PREVIEW_FIXTURE_REGION.name}知县`}>{PREVIEW_FIXTURE_REGION.name}知县</div>
               <div className="profile-meta-signs">
                 <div className="profile-meta-sign"><span>任内</span><b>第{dayNames[state.day - 1]}日 / 十日之任</b></div>
                 <div className="profile-meta-sign"><span>洪峰</span><b>第 9 日汛 / 余 {Math.max(0, 9 - state.day)} 日</b></div>
