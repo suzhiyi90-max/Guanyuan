@@ -18,6 +18,7 @@ import { RecentlyRead, type RecentSpot } from './RecentlyRead'
 import { ReadAcross, type ReadAcrossTarget } from './ReadAcross'
 import { LastReviewChip } from './LastReviewChip'
 import { RumorTrail } from './RumorTrail'
+import type { FormalWorldView } from '../game/formal-world-status'
 import { PlaceTrail } from './PlaceTrail'
 import { FolioProgress, FolioSlip } from './FolioSlip'
 import { FolioIndex } from './FolioIndex'
@@ -51,7 +52,7 @@ const deskSections = [
   { id: 'log', label: '日志' },
 ] as const
 
-export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, worldTicks, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, worldTicks: readonly NpcWorldTick[], scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean }) {
+export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, worldTicks, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false, formalWorld = null, onOpenFormalWorld }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, worldTicks: readonly NpcWorldTick[], scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean, formalWorld?: FormalWorldView | null, onOpenFormalWorld?: () => void }) {
   // 场合决定有效身份：在签押房是正印官，在东堤是河工主持人，在夜书房只是私第里的官。
   const powerContext: PowerContext = scene === 'river' ? 'river' : scene === 'study' ? 'study' : 'seat'
   const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
@@ -101,6 +102,11 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
         {deskSections.map(item => <button key={item.id} type="button" className={deskSection === item.id ? 'is-current' : ''} aria-pressed={deskSection === item.id} onClick={() => deskJump(item.id)}>{item.label}</button>)}
       </nav>}
       <div className="aside-topline"><span>今日案头</span><small>第{dayNames[day - 1]}日 / 东堤险工</small></div>
+      {formalWorld && <div className="formal-world-strip" data-formal-state={formalWorld.state} title={formalWorld.detail}>
+        <b>{formalWorld.scope}</b>
+        <span>{formalWorld.headline}</span>
+        {onOpenFormalWorld && <button type="button" onClick={onOpenFormalWorld} aria-label="检阅正式开局卷">检阅</button>}
+      </div>}
       {guideOpen && onGuideDismiss && <FirstRunSlip onDismiss={onGuideDismiss} onPoint={withDeskIndex ? undefined : onGuidePoint} />}
       <section className="urgent-paper" id={`${idPrefix}-anchor-urgent`} data-desk-section="urgent">
         <div className="paper-pin" />

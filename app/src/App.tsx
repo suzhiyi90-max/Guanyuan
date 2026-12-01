@@ -49,6 +49,8 @@ import { goalReckoningOf, officialAvailableOf, periods, useGuanyuanGame, verdict
 import { routeCommandFeedback } from './game/commandFeedback'
 import { refusalFeedback } from './game/command-refusal'
 import { previewFixtureLabel, previewFixtureScopeLabel } from './game/region-scope'
+import { loadP7bOpening } from './game/p7b-opening'
+import { describeFormalWorld, type FormalWorldView } from './game/formal-world-status'
 import { useNarrator } from './narrative/useNarrator'
 import { effectById } from './narrative/effects'
 import { findGeneratedEvent } from './narrative/store'
@@ -195,6 +197,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     scopeLabel: previewFixtureScopeLabel(),
     events: Object.keys(game.worldEventTimes).length,
   }), [state.day, period, currentGoal, state.privateFunds, state.clues.length, state.plan, game.restored, game.worldEventTimes])
+
+  // P7b 交接 A：正式开局卷的只读状态。案头与存档共用一份视图，不写世界、不写身份、不迁移旧档。
+  const [formalWorld, setFormalWorld] = useState<FormalWorldView | null>(null)
+  const refreshFormalWorld = useCallback(async () => {
+    setFormalWorld(describeFormalWorld(await loadP7bOpening()))
+  }, [])
+  useEffect(() => { void refreshFormalWorld() }, [refreshFormalWorld])
 
   const exportSave = useCallback(async () => {
     const result = await game.exportPortableSavePackage()
@@ -895,6 +904,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     }
   }
 
+  const openFormalWorld = () => { setReturnSpot(captureSpot('今日案头', '正式开局卷')); setOverlay('opening') }
+
   const todayAsideProps = {
     day: state.day,
     onOpenDoc: () => openDocument('original'),
@@ -935,6 +946,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     onAwaitInk: openNarration,
     narrativeReady: narrator.ready,
     narrativeEnabled: narrator.enabled,
+    formalWorld,
+    onOpenFormalWorld: openFormalWorld,
   }
 
   useEffect(() => {
@@ -1072,8 +1085,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
         {overlay === 'exam' && <ImperialExamPreview key="exam" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'opening' && <P7bOpening key="opening" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => { setReturnSpot(captureSpot('立志纸', 'P7b 正式开局')); setOverlay('opening') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'opening' && <P7bOpening key="opening" onClose={() => { setOverlay(null); void refreshFormalWorld() }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => { setReturnSpot(captureSpot('立志纸', 'P7b 正式开局')); setOverlay('opening') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} formalWorld={formalWorld} onOpenFormalWorld={openFormalWorld} />}
       </AnimatePresence>
 
       <AnimatePresence>

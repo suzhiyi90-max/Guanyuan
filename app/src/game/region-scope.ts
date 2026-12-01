@@ -52,13 +52,19 @@ export function previewFixtureScopeLabel(): string {
   return `${previewFixtureLabel()} · 预览夹具`
 }
 
+/**
+ * 正式世界的作用域标签，如「沛县 · 正式世界」。
+ * 只由正式不变量拼装，不读预览夹具配置；与 `previewFixtureScopeLabel()` 并列使用、互不推导。
+ */
+export function formalWorldScopeLabel(): string {
+  return `${FORMAL_REGION_INVARIANTS.county} · 正式世界`
+}
+
 /** 判定某地点代码是否属于正式坐标；正式代码只认 p7b-opening 里的 `pei-county`。 */
 export function scopeOfLocationCode(code: string): RegionScope | null {
   if (code === 'pei-county') return 'formal'
   return null
-}
-
-/**
+}/**
  * 静态交叉守卫：正式文案里出现夹具县名、或夹具文案里出现正式县名，都视为串用。
  * 返回问题列表，空数组即未串用；本函数不改写任何文案。
  */

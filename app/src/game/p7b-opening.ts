@@ -3,7 +3,7 @@ import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
 import type { WorldBootstrapMetadata } from '../domain/world/metadata'
-import type { OwnerIdentityPort } from '../application/identity/owner'
+import type { OwnerId, OwnerIdentityPort } from '../application/identity/owner'
 import {
   startOwnerPlayerRuntime,
   type OwnerPlayerRuntimeStartupDependencies,
@@ -13,7 +13,7 @@ import type { WorldCommandAuthorizationPolicy } from '../application/world/autho
 import type { WorldBootstrapRequest } from '../application/world/bootstrap'
 import type { GenesisPersonFactoryPort } from '../application/world/genesis'
 import { initializeWorldThroughPorts } from '../application/world/initialize'
-import { createBrowserLocalOwnerIdentityPort } from '../infrastructure/local-owner-identity'
+import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
@@ -188,10 +188,9 @@ function createDependencies(runtime: IndexedDbWorldRuntime, identity: OwnerIdent
 
 async function readReceipt(
   runtime: IndexedDbWorldRuntime,
-  identity: OwnerIdentityPort,
+  ownerId: OwnerId,
   worldId: WorldId,
 ): Promise<P7bOpeningLoadResult> {
-  const ownerId = await identity.resolve()
   const reservation = await runtime.readReservation(ownerId)
   if (!reservation || reservation.worldId !== worldId) return { status: 'rejected', reason: 'p7b-opening-reservation-mismatch' }
   if (reservation.state !== 'binding-finalized') return { status: 'incomplete', worldId: String(worldId) }
@@ -252,11 +251,12 @@ function openingRejectionReason(error: unknown): string {
 export async function loadP7bOpening(): Promise<P7bOpeningLoadResult> {
   try {
     const runtime = getBrowserRuntime()
-    const identity = createBrowserLocalOwnerIdentityPort()
-    const ownerId = await identity.resolve()
+    // 只读查看：不初始化、不修复、不替换本地身份（C-R2：界面不得写身份）。
+    const ownerId = peekBrowserLocalOwnerId()
+    if (!ownerId) return { status: 'missing' }
     const reservation = await runtime.readReservation(ownerId)
     if (!reservation) return { status: 'missing' }
-    return await readReceipt(runtime, identity, reservation.worldId)
+    return await readReceipt(runtime, ownerId, reservation.worldId)
   } catch (error) {
     return { status: 'rejected', reason: openingRejectionReason(error) }
   }
@@ -268,9 +268,10 @@ export async function createP7bOpening(displayName: string): Promise<P7bOpeningC
   try {
     const runtime = getBrowserRuntime()
     const identity = createBrowserLocalOwnerIdentityPort()
+    const ownerId = await identity.resolve()
     const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), normalized)
     if (result.status === 'rejected') return { status: 'rejected', reason: result.reason }
-    const receipt = await readReceipt(runtime, identity, result.worldId)
+    const receipt = await readReceipt(runtime, ownerId, result.worldId)
     if (receipt.status === 'ready' || receipt.status === 'stale') return { status: receipt.status, receipt: receipt.receipt }
     return { status: 'rejected', reason: receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable' }
   } catch (error) {

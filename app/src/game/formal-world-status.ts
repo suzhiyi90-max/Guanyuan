@@ -1,0 +1,85 @@
+/**
+ * P7b 交接 A — 正式开局卷的只读状态视图。
+ *
+ * 只把 `loadP7bOpening()` 的读取结果压成界面上可读的几行：不写世界、不写身份、
+ * 不迁移旧档、不把正式卷混入预览夹具档。案头与存档读同一个函数，避免两处各写一套文案。
+ */
+import type { P7bOpeningLoadResult, P7bOpeningReceipt } from './p7b-opening'
+import { formalWorldScopeLabel } from './region-scope'
+
+export type FormalWorldState = 'missing' | 'incomplete' | 'ready' | 'stale' | 'rejected'
+
+export interface FormalWorldView {
+  readonly state: FormalWorldState
+  /** 作用域标签（由 region-scope 的正式不变量拼装），与预览夹具标签并列展示，不参与判定。 */
+  readonly scope: string
+  /** 一行结论，如「正式开局卷 · 嘉靖二年正月初一 · 已入卷 2 件」。 */
+  readonly headline: string
+  /** 第二行说明：世界、玩家、参数包状态；未立时说明本页仍属预览夹具。 */
+  readonly detail: string
+  readonly worldId: string | null
+  readonly worldTail: string | null
+  readonly eventCount: number | null
+  /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
+  readonly canOpen: boolean
+}
+
+function tailOf(worldId: string): string {
+  const trimmed = worldId.trim()
+  return trimmed.length <= 8 ? trimmed : trimmed.slice(-8)
+}
+
+function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): FormalWorldView {
+  const calendar = receipt.calendarLabel ?? 'worldDay 1 · 晨'
+  return Object.freeze({
+    state,
+    scope: formalWorldScopeLabel(),
+    headline: `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件`,
+    detail: state === 'stale'
+      ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
+      : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`,
+    worldId: receipt.worldId,
+    worldTail: tailOf(receipt.worldId),
+    eventCount: receipt.eventCount,
+    canOpen: true,
+  })
+}
+
+/** 纯函数：把读取结果转成界面视图；不访问存储、不创建身份、不改写任何卷。 */
+export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldView {
+  if (result.status === 'ready' || result.status === 'stale') return readyView(result.receipt, result.status)
+  if (result.status === 'incomplete') {
+    return Object.freeze({
+      state: 'incomplete' as const,
+      scope: formalWorldScopeLabel(),
+      headline: '正式开局卷未完成',
+      detail: `预约 ${tailOf(result.worldId)} 尚未完成绑定；进入开局卷可继续同一预约，不另开卷`,
+      worldId: result.worldId,
+      worldTail: tailOf(result.worldId),
+      eventCount: null,
+      canOpen: true,
+    })
+  }
+  if (result.status === 'rejected') {
+    return Object.freeze({
+      state: 'rejected' as const,
+      scope: formalWorldScopeLabel(),
+      headline: '正式开局卷未能检阅',
+      detail: `${result.reason}；未改写、未删除任何旧卷`,
+      worldId: null,
+      worldTail: null,
+      eventCount: null,
+      canOpen: true,
+    })
+  }
+  return Object.freeze({
+    state: 'missing' as const,
+    scope: formalWorldScopeLabel(),
+    headline: '正式开局卷未立',
+    detail: '本页案头、事务盘与存档仍属永济县 · 架空预览；正式世界须在立志纸另立，两者分库不互相推导',
+    worldId: null,
+    worldTail: null,
+    eventCount: null,
+    canOpen: true,
+  })
+}

@@ -82,6 +82,27 @@ export function createLocalOwnerIdentityPort(options: LocalOwnerIdentityOptions)
 }
 
 /**
+ * Read-only lookup: never initializes, repairs, or replaces the stored owner id.
+ * Used by read-only projections (desk / save folio) so that merely rendering a
+ * screen cannot create an identity (C-R2: UI must not write identity).
+ */
+export function peekLocalOwnerId(storage: OwnerIdentityStoragePort): OwnerId | null {
+  let stored: string | null
+  try {
+    stored = storage.getItem(LOCAL_OWNER_IDENTITY_STORAGE_KEY)
+  } catch {
+    throw new Error('owner-identity-storage-read-failed')
+  }
+  if (stored === null) return null
+  try {
+    return parseLocalOwnerId(stored)
+  } catch {
+    // Same refusal as resolve(): never silently replace a corrupt identity.
+    throw new Error('owner-identity-storage-corrupt')
+  }
+}
+
+/**
  * Browser composition is available in development. Production requires the
  * explicit build-time VITE_ENABLE_LOCAL_OWNER_IDENTITY=true switch; no runtime
  * fallback or temporary anonymous identity is permitted.
@@ -111,3 +132,23 @@ export function createBrowserLocalOwnerIdentityPort(
 
 /** @deprecated Use createBrowserLocalOwnerIdentityPort; retained for callers of the dev-only adapter. */
 export const createBrowserLocalDevelopmentOwnerIdentityPort = createBrowserLocalOwnerIdentityPort
+
+/**
+ * Read-only browser composition of {@link peekLocalOwnerId}: applies the same
+ * build-time capability gate, but requires neither navigator.locks nor
+ * crypto.randomUUID because it never allocates or writes an identity.
+ */
+export function peekBrowserLocalOwnerId(
+  environment: { readonly DEV: boolean; readonly VITE_ENABLE_LOCAL_OWNER_IDENTITY?: string } = import.meta.env,
+): OwnerId | null {
+  if (!environment.DEV && environment.VITE_ENABLE_LOCAL_OWNER_IDENTITY !== 'true') {
+    throw new Error('local-owner-identity-disabled')
+  }
+  let storage: Storage
+  try {
+    storage = window.localStorage
+  } catch {
+    throw new Error('owner-identity-storage-unavailable')
+  }
+  return peekLocalOwnerId(storage)
+}

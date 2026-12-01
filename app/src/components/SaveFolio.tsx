@@ -8,6 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown, Download, RotateCcw, ShieldAlert, Trash2, Upload, X } from 'lucide-react'
 import type { PortableSaveImportResult, PortableSavePrepareResult } from '../persistence/portable-save-import'
 import { previewFixtureScopeLabel } from '../game/region-scope'
+import type { FormalWorldView } from '../game/formal-world-status'
 import { PORTABLE_SAVE_MAX_BYTES } from '../persistence/strict-json'
 import type { SaveRepositoryResult, SaveWorldSummary } from '../persistence/save-repository'
 
@@ -27,7 +28,7 @@ export interface SaveSummary {
 
 const dayNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一']
 
-export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommitImport, onListSavedWorlds, onChooseSavedWorld, onDeleteSavedWorld, activeWorldId, extra }: { summary: SaveSummary, onExport?: () => void | Promise<void>, onReset: () => void, onPrepareImport?: (file: File) => Promise<PortableSavePrepareResult>, onCommitImport?: (file: File) => Promise<PortableSaveImportResult>, onListSavedWorlds?: () => Promise<SaveRepositoryResult<readonly SaveWorldSummary[]>>, onChooseSavedWorld?: (worldId: string) => Promise<void>, onDeleteSavedWorld?: (worldId: string) => Promise<{ readonly status: 'success'; readonly deleted: boolean } | { readonly status: 'rejected'; readonly issue: string }>, activeWorldId?: string | null, extra?: ReactNode }) {
+export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommitImport, onListSavedWorlds, onChooseSavedWorld, onDeleteSavedWorld, activeWorldId, extra, formalWorld = null, onOpenFormalWorld }: { summary: SaveSummary, onExport?: () => void | Promise<void>, onReset: () => void, onPrepareImport?: (file: File) => Promise<PortableSavePrepareResult>, onCommitImport?: (file: File) => Promise<PortableSaveImportResult>, onListSavedWorlds?: () => Promise<SaveRepositoryResult<readonly SaveWorldSummary[]>>, onChooseSavedWorld?: (worldId: string) => Promise<void>, onDeleteSavedWorld?: (worldId: string) => Promise<{ readonly status: 'success'; readonly deleted: boolean } | { readonly status: 'rejected'; readonly issue: string }>, activeWorldId?: string | null, extra?: ReactNode, formalWorld?: FormalWorldView | null, onOpenFormalWorld?: () => void }) {
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -314,6 +315,16 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                 <div><dt>疑点</dt><dd>{summary.clues} 条</dd></div>
                 <div><dt>抢护</dt><dd>{summary.plan ? '已发起' : '未发起'}<small>{summary.plan ? ' · 按日程走' : ''}</small></dd></div>
               </dl>
+
+              {formalWorld && (
+                <section className="save-folio-formal" data-formal-state={formalWorld.state} aria-label="正式世界卷">
+                  <div className="save-folio-formal-head"><b>{formalWorld.scope}</b><small>独立库 · 不并入本列表</small></div>
+                  <p className="save-folio-formal-headline">{formalWorld.headline}</p>
+                  <small>{formalWorld.detail}</small>
+                  <p className="save-folio-formal-note">与预览档分库（guanyuan-w6-runtime）：不导出、不删除、不迁移；本栏只读。</p>
+                  {onOpenFormalWorld && <button type="button" className="save-folio-act" onClick={onOpenFormalWorld}>检阅开局卷</button>}
+                </section>
+              )}
 
               <div className="save-folio-acts">
                 <button type="button" className="save-folio-act" onClick={handleExport} disabled={!onExport}>
