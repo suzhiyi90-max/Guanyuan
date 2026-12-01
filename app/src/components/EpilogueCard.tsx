@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Check, ChevronDown, FileWarning, Printer, ScrollText, Stamp, X } from 'lucide-react'
 import { goalReckoningOf, type GameState } from '../game/useGame'
+import { deriveSecularReputation } from '../game/secular-reputation'
 import type { Verdict } from '../game/engine'
 import { AudienceEchoPanel, ImpressionSlips } from './PowerLedger'
 import { RuleChip } from './RuleBook'
@@ -207,14 +208,10 @@ export function EpilogueCard({ state, onClose, onAdvanceChapter, onOpenCausality
   const failed = outcome && (outcome.grade === '失事' || outcome.grade === '溃口')
   const tabIndex = tabs.findIndex(item => item.id === tab)
   const citation = citationOf(state)
+  // P9 世俗风评同源链：守项考语与风评标签同出一处派生，消除两处内联分叉。
+  const secular = deriveSecularReputation(state)
 
-  const shou = state.officialActions.includes('suppress')
-    ? { text: '压文留隙 守字难称', note: '来文被压 把柄已留' }
-    : state.giftEntries.some(item => item.includes('亲赴'))
-      ? { text: '勤勉于公 酬酢未检', note: '接风宴亲赴二十两' }
-      : state.officialActions.includes('impeach')
-        ? { text: '持守过峻 清刻并见', note: '揭参已发 风评两端' }
-        : { text: '簿册自警 未敢遽断', note: '只据已见账目措辞' }
+  const shou = secular.integrity
   const cai = state.plan && state.officialActions.includes('commissioner')
     ? { text: '才具开展 调度有征', note: '签押与覆勘可以互证' }
     : state.plan
@@ -243,18 +240,7 @@ export function EpilogueCard({ state, onClose, onAdvanceChapter, onOpenCausality
     { text: state.officialActions.includes('commissioner') ? 'E-008 委员覆勘已入卷' : '委员覆勘未入卷', target: 'review' },
     { text: outcome ? `第${outcome.day}日验收 ${outcome.grade}` : '验收结果尚未入册', target: 'causality' },
   ]
-  const reputation = Array.from(new Set([
-    outcome && ['合龙', '合式'].includes(outcome.grade) ? '河工可靠' : null,
-    outcome?.grade === '苟延' ? '须再巡守' : null,
-    failed ? '抢险失宜' : null,
-    state.giftEntries.some(item => item.includes('闭门查旧册')) ? '不事酬酢' : null,
-    state.giftEntries.some(item => item.includes('亲赴')) ? '通达人情' : null,
-    state.giftEntries.some(item => item.includes('代往')) ? '礼数未失' : null,
-    state.officialActions.includes('impeach') ? '清刻并议' : null,
-    state.officialActions.includes('suppress') ? '来文受压' : null,
-    state.officialActions.includes('commissioner') ? '肯经覆勘' : null,
-  ].filter((item): item is string => Boolean(item)))).slice(0, 5)
-  if (reputation.length === 0) reputation.push('到任日浅 风评未立')
+  const reputation = secular.tags
 
   // FE-129：四页正文抽成 renderRecordPage：当前页与「印全卷」共用同一份内容，不改判定与文案。
   const renderRecordPage = (pageId: RecordTab) => (
