@@ -7,6 +7,7 @@ import { useOverlayDialog } from './useOverlayDialog'
 import { RuleChip } from './RuleBook'
 import { GrowthPreview } from './GrowthPreview'
 import { FolioSlip } from './FolioSlip'
+import { countRelationEntries, relationLedgerFoot } from '../game/relation-ledger'
 
 type DebtKind = 'owed' | 'owe' | 'hook'
 
@@ -30,7 +31,8 @@ export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBack
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const rows: Record<DebtKind, ReturnType<typeof debtRowsOf>> = { owed: debtRowsOf('owed'), owe: debtRowsOf('owe'), hook: debtRowsOf('hook') }
-  const total = rows.owed.length + rows.owe.length + rows.hook.length
+  // 三栏按「名目笔数」计数（同一人多笔同类名目按笔计），与条目标记、页脚合计同一口径。
+  const counts = countRelationEntries(people)
 
   // FE-064：从人情谱进来只把对应名目滚入视野，不新增条目、不改债务。
   useEffect(() => {
@@ -89,7 +91,7 @@ export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBack
                 <header>
                   <MetaIcon size={15} />
                   <div><b>{meta.label}</b><small>{meta.note}</small></div>
-                  <em>{list.length}</em>
+                  <em aria-label={`${counts[kind]} 笔名目`}>{counts[kind]}</em>
                 </header>
                 {list.length ? list.map(({ person, count }) => (
                   <motion.article key={person.id} data-person-id={person.id} className={`debt-entry ${person.id === focusPersonId ? 'is-from-network' : ''}`} data-debt-focus={person.id === focusPersonId ? 'true' : undefined} data-name-card="seam" initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
@@ -116,7 +118,7 @@ export function DebtLedger({ state, onClose, onOpenPerson, focusPersonId, onBack
         <GrowthPreview state={state} variant="slip" />
 
         <footer className="debt-foot">
-          <span>共 {total} 笔名目 · 只读 tokens 与礼簿 · 不折算人情数值 · 不写存档</span>
+          <span>{relationLedgerFoot(counts, state.giftEntries.length)}</span>
           <button className="primary-button" onClick={onClose}>合上簿子<ArrowRight size={15} /></button>
         </footer>
       </motion.div>
