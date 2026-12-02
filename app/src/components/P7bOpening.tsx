@@ -96,7 +96,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
 
   const issue = async (kind: 'xiangwen' | 'chengwen') => {
     if (documentPending) return
-    setDocumentPending('issue')
+    setDocumentPending(`issue:${kind}`)
     setDocumentError(null)
     applyDocumentResult(await issueP7bOpeningDocument(kind))
   }
@@ -247,7 +247,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   <small>{receipt.documentBoard.issueCount > 0 ? `投影 ${receipt.documentBoard.issueCount} 条问题 · 只报不改` : '账本唯一出处 · 只读回放'}</small>
                 </header>
                 {receipt.documentBoard.total === 0
-                  ? <p className="p7b-documents-empty">尚无文书。签一份详文只入卷一条签发事件：不改世界时、不结算事务、不写存档。</p>
+                  ? <p className="p7b-documents-empty">尚无文书。签一份呈文或详文只入卷一条签发事件：不改世界时、不结算事务、不写存档。</p>
                   : (
                     <ol className="p7b-documents-list" aria-label="本卷文书">
                       {receipt.documentBoard.documents.map(document => (
@@ -273,7 +273,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     </ol>
                   )}
                 <div className="p7b-documents-foot">
-                  <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue' ? '正在签发…' : '签一份详文'}</button>
+                  <button type="button" className="outline-button" data-issue-document="chengwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('chengwen')}>{documentPending === 'issue:chengwen' ? '正在签发呈文…' : '签一份呈文'}</button>
+                  <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue:xiangwen' ? '正在签发详文…' : '签一份详文'}</button>
                   <small>签发人与持有人都是本卷玩家；副本来源留空，不伪造抄本。</small>
                 </div>
                 {documentError && <div className="p7b-opening-error" role="alert">文书未入卷：{documentError}。账本与世界时未改写。</div>}

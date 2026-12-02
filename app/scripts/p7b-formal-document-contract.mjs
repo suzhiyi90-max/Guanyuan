@@ -5,7 +5,7 @@
  * A. 立卷后案头签一份详文：入卷一条 document.issued、文书卡显示「详文 · 第 1 版 · 已签发」，
  *    账本第 3 件即该签发事件；下批语「批（准）」后升至第 2 版并留一条流转。
  * B. 收卷 → 存档栏与案头头条同源显示「文书 1 件」；重开开局卷（重新从 IndexedDB 读数）
- *    文书仍在、状态已批，批语入口不再出现。
+ *    详文仍在、状态已批；再签一份呈文并再次收卷重开，两种文书与各自状态一致回放。
  *
  * 边界（不掩盖）：
  * - 只写既有 document.issued / document.transitioned 两条意图，不新增 kind、不升 registry 版本。
@@ -183,7 +183,7 @@ try {
     assert(box.scroll <= box.client + 1, `${width}px 正式卷栏横向溢出: ${box.scroll}/${box.client}`)
   }
 
-  // 重开开局卷：重新从 IndexedDB 读数，文书与批语状态必须一致（只读回放）。
+  // 路径 B：重开开局卷后，详文与批语从 IndexedDB 一致回放；再签一份呈文并再次收卷重开。
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: /P7b 嘉靖二年·沛县 · 正式开局/ }).click()
   const reopened = page.locator('.p7b-opening-receipt')
@@ -194,19 +194,37 @@ try {
   assert(replayed[0].decide.length === 0, '重开后已批文书仍出现批语入口')
   assert(replayed[0].meta.includes('批（准） seq 4'), `重开后流转溯源缺失: ${replayed[0].meta}`)
 
+  await page.locator('[data-issue-document="chengwen"]').click()
+  await waitForDocuments(2)
+  const withChengwen = await documentCards()
+  assert(withChengwen[1].head.includes('呈文') && withChengwen[1].head.includes('第 1 版'), `呈文签发卡不符: ${JSON.stringify(withChengwen[1])}`)
+  assert(withChengwen[1].status === 'issued' && withChengwen[1].meta.includes('签发 seq 5'), `呈文签发状态或序号不符: ${JSON.stringify(withChengwen[1])}`)
+  const afterChengwen = await ledgerRows(worldId)
+  assert(afterChengwen.length === 5 && afterChengwen[4].kind === 'document.issued', `呈文应只追加第 5 件签发事件: ${JSON.stringify(afterChengwen)}`)
+  assert(afterChengwen[4].source === 'player-command' && afterChengwen[4].document?.kind === 'chengwen', `呈文事件来源或种类不符: ${JSON.stringify(afterChengwen[4])}`)
+  assert(afterChengwen[4].document?.issuer === personId && afterChengwen[4].document?.holder === personId, '呈文签发人/持有人应为本卷玩家')
+
+  await page.getByRole('button', { name: '收起正式开局卷' }).click()
+  await openFormalFromSave()
+  await waitForDocuments(2)
+  const replayedBoth = await documentCards()
+  assert(replayedBoth[0].head.includes('详文') && replayedBoth[0].status === 'endorsed', `重开后详文状态丢失: ${JSON.stringify(replayedBoth)}`)
+  assert(replayedBoth[1].head.includes('呈文') && replayedBoth[1].status === 'issued', `重开后呈文状态丢失: ${JSON.stringify(replayedBoth)}`)
+
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: 980 })
     const box = await page.locator('.p7b-opening-documents').evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
     assert(box.scroll <= box.client + 1, `${width}px 文书块横向溢出: ${box.scroll}/${box.client}`)
+    await page.mouse.move(0, 0)
     await page.locator('.p7b-opening-documents').screenshot({ path: `${out}/${width}-documents.png` })
   }
 
   const finalRows = await ledgerRows(worldId)
-  assert(finalRows.length === 4, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
+  assert(finalRows.length === 5, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
   const finalSentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
   assert(finalSentinel === 'document-sentinel', `重开后 guanyuan.save.v1 被改写: ${finalSentinel}`)
 
-  console.log(`P7b formal document contract: passed (world=${tail}, ledger=4, documents=1, endorsed=v2)`)
+  console.log(`P7b formal document contract: passed (world=${tail}, ledger=5, documents=2, xiangwen=endorsed-v2, chengwen=issued-v1)`)
 } finally {
   await browser.close()
 }

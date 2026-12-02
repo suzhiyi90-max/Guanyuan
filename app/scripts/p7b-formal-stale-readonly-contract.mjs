@@ -120,13 +120,14 @@ try {
 
   const writeButtons = page.locator([
     '[data-issue-document="xiangwen"]',
+    '[data-issue-document="chengwen"]',
     '[data-document-decide="endorsed"]',
     '[data-document-decide="rejected"]',
     '[data-ledger-report="book"]',
     '[data-ledger-report="actual"]',
     '[data-advance="true"]',
   ].join(','))
-  assert(await writeButtons.count() === 6, `旧卷应保留六个可见但停用的写入口，实得 ${await writeButtons.count()}`)
+  assert(await writeButtons.count() === 7, `旧卷应保留七个可见但停用的写入口，实得 ${await writeButtons.count()}`)
   const enabled = await writeButtons.evaluateAll(nodes => nodes.filter(node => !node.disabled).map(node => node.textContent?.trim()))
 
   const direct = await page.evaluate(async id => {
