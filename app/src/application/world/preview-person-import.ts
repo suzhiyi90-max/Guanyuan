@@ -109,6 +109,12 @@ export interface PreviewPersonImportRequest {
   readonly index: PreviewPersonAliasIndex
   /** 默认 player-command；规则层导入（如批量播种）须显式声明。 */
   readonly sourceKind?: Extract<WorldCommandRequest['source'], 'player-command' | 'rule'>
+  /**
+   * C-R4B2：首版从预览卷导入的是「玩家角色」时显式传 true，reducer 据此把它
+   * 视作正式卷唯一玩家角色候选。缺省不写（兼容 R4 既有导入与回滚契约：
+   * 不带标记的 preview-imported 不是玩家角色，不占「一世界一个」位）。
+   */
+  readonly playerCharacter?: true
 }
 
 export type PreviewPersonImportOutcome =
@@ -175,14 +181,25 @@ export async function importPreviewPersonOnce(
   }
 
   const personId = input.person.id as PersonId
+  // C-R4B2：只有调用方显式声明「这是预览玩家角色」时才写 playerCharacter；
+  // 缺省保持 R4 既有 origin 形状（不带该键），不改回放基线与回滚契约。
+  const origin = input.playerCharacter === true
+    ? Object.freeze({
+        kind: 'preview-imported' as const,
+        previewWorldId: plan.source.previewWorldId,
+        slug: plan.source.slug,
+        importClientRequestId: plan.importClientRequestId,
+        playerCharacter: true as const,
+      })
+    : Object.freeze({
+        kind: 'preview-imported' as const,
+        previewWorldId: plan.source.previewWorldId,
+        slug: plan.source.slug,
+        importClientRequestId: plan.importClientRequestId,
+      })
   const event = createPersonCreatedEventInput(
     input.person,
-    Object.freeze({
-      kind: 'preview-imported' as const,
-      previewWorldId: plan.source.previewWorldId,
-      slug: plan.source.slug,
-      importClientRequestId: plan.importClientRequestId,
-    }),
+    origin,
     {
       actor: input.actor,
       source: input.sourceKind ?? 'player-command',

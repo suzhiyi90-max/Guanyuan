@@ -296,6 +296,12 @@ export function validateWorldAggregate(
       if (!origin.previewWorldId || !origin.slug || !origin.importClientRequestId) {
         addIssue(issues, 'person', 'person-preview-import-origin-invalid', person.id)
       }
+      // C-R4B2：带 playerCharacter 标记的导入是正式玩家角色候选，与 genesis 的
+      // player-character 共用「一世界一个」计数与 playerPersonId 引用校验。
+      if (origin.playerCharacter === true) {
+        playerOriginCount += 1
+        if (aggregate.playerPersonId !== person.id) addIssue(issues, 'person', 'player-origin-reference-mismatch', person.id)
+      }
     } else if (origin.kind === 'player-character') {
       playerOriginCount += 1
       if (aggregate.playerPersonId !== person.id) addIssue(issues, 'person', 'player-origin-reference-mismatch', person.id)

@@ -209,7 +209,12 @@ function applyPersonCreated(
     eventTimes: new Map<EventId, import('../../domain/shared/world-time').WorldTime>([[event.id, event.committedAt]]),
   })
   if (historyIssues.length > 0) throw new Error(`world-reducer-life-history-invalid:${historyIssues.join(',')}`)
-  if (payload.origin.kind === 'player-character' && aggregate.playerPersonId !== null) {
+  // C-R4B2：正式玩家角色候选有两类——genesis 的 `player-character`，以及
+  // 预览导入且带 `playerCharacter: true` 的 `preview-imported`。两类共用
+  // 「一世界一个玩家角色」闸；旧卷里不带标记的 preview-imported 不是玩家角色。
+  const isPlayerRoleCandidate = payload.origin.kind === 'player-character'
+    || (payload.origin.kind === 'preview-imported' && payload.origin.playerCharacter === true)
+  if (isPlayerRoleCandidate && aggregate.playerPersonId !== null) {
     throw new Error('world-reducer-player-character-already-exists')
   }
   const origin: PersonOrigin = payload.origin.kind === 'historical-minister'
@@ -226,7 +231,7 @@ function applyPersonCreated(
     ...aggregate,
     ...withEventCursor(aggregate, event),
     persons: Object.freeze([...aggregate.persons, person]),
-    playerPersonId: payload.origin.kind === 'player-character' ? person.id : aggregate.playerPersonId,
+    playerPersonId: isPlayerRoleCandidate ? person.id : aggregate.playerPersonId,
     personOrigins: Object.freeze([...aggregate.personOrigins, originRecord]),
     life: Object.freeze({
       ...aggregate.life,

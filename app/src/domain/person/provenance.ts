@@ -38,6 +38,13 @@ export type PersonOrigin =
       readonly previewWorldId: string
       readonly slug: string
       readonly importClientRequestId: string
+      /**
+       * C-R4B2（2026-12-02 裁定）：首版只从预览卷导入「玩家角色」，故新导入
+       * 必须显式带 `playerCharacter: true`，由 reducer 视作正式玩家角色候选。
+       * 字段为可选是为兼容 R4 阶段已落盘的旧导入事件（缺省视为非玩家角色，
+       * 不得据中文名或余数倒推），旧卷形状不变、不迁移。
+       */
+      readonly playerCharacter?: true
     }
 
 export interface PersonOriginRecord {

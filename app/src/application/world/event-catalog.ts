@@ -224,8 +224,14 @@ function isPersonOrigin(value: JsonValue | undefined): boolean {
   }
   if (value.kind === 'preview-imported') {
     // C-R4：只带预览来源坐标与导入请求 id，不带预览侧人员 id（不双 id 并存）。
-    return hasExactKeys(value, ['kind', 'previewWorldId', 'slug', 'importClientRequestId'])
-      && [value.previewWorldId, value.slug, value.importClientRequestId].every(isNonEmptyString)
+    // C-R4B2：可带 `playerCharacter: true` 标记玩家角色候选；旧卷缺省视为 false，
+    // 不新增必填字段、不改旧档形状；出现 false / 其它值一律拒绝（不静默归一）。
+    const baseKeys = ['kind', 'previewWorldId', 'slug', 'importClientRequestId']
+    const coordinatesValid = [value.previewWorldId, value.slug, value.importClientRequestId].every(isNonEmptyString)
+    if (!coordinatesValid) return false
+    if (value.playerCharacter === undefined) return hasExactKeys(value, baseKeys)
+    return value.playerCharacter === true
+      && hasExactKeys(value, [...baseKeys, 'playerCharacter'])
   }
   return value.kind === 'player-character' && hasExactKeys(value, ['kind'])
 }
