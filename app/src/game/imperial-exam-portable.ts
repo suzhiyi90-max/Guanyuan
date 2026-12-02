@@ -54,7 +54,7 @@ export async function createExamPreviewEnvelope(events: readonly ExamEvent[], ex
     exportedAt,
     eventCount: parsed.length,
     events: parsed,
-  }
+  } satisfies Omit<ExamPreviewEnvelope, 'checksum'>
   return Object.freeze({ ...payload, checksum: await checksumOf(payload) })
 }
 
