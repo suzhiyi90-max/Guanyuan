@@ -25,6 +25,8 @@
 7. **验收（≤2 条真实路径）**：①选一卷有玩家角色的预览卷→导入→正式卷玩家姓名与志向一致、映射可回查；②无玩家角色/已导入卷禁用或拒绝且账本零写入。
 
 > 本裁定补充 R4 v1.0：`preview-imported` 分支必须带 `playerCharacter` 标记；旧文档的 origin 结构以本文件为准。
+>
+> **开局流程补充（2026-12-02）**：正式开局显式二选一「新建玩家角色 / 以预览卷玩家角色开局」；导入模式不预建 genesis 玩家，复用 `world.initialized → person.created(preview-imported + playerCharacter:true) → 既有 checkpoint/binding`。完整契约见 `docs/reviews/P1-C-R4B2开局身份来源流程裁定-v1.0.md`。本补充不改变 §一「只导预览玩家角色」的来源裁定。
 
 ## 二、正式卷首批目录外业务 kind（C-BIZ）
 

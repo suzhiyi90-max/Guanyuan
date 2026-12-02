@@ -1392,3 +1392,10 @@
 - 首批业务 kind：`document.issued / document.transitioned / ledger.reported`；Document 按总纲 §8.4 六种＋揭/札/题销册；不新增 Affair 实体。
 - DEC-P1-02：10.6 唯一执行顺序，阶段 3/4/7/9/10 各负其责；DEC-P1-03：四档仅 C 层展示，底层分轴、状态不自动互推。
 - 总纲 9.6→9.10：owner 粘贴已交付替换文本即闭环，不再作施工闸门。剩余未批仅 W2 哨兵/职权随岗、restore 拒绝记录持久化等缝隙；纯文档变更，本轮不施工。
+
+### 治理节点（2026-12-02 · C-R4B2 开局身份来源流程 · 不占功能版本）
+
+- 新增 `docs/reviews/P1-C-R4B2开局身份来源流程裁定-v1.0.md`，正式开局显式二选一「新建玩家角色 / 预览卷玩家角色」。
+- 导入模式不预建 genesis 玩家，复用 `world.initialized → person.created(preview-imported + playerCharacter:true) → 既有 checkpoint/Owner binding`；readReceipt 接受两种合法 origin，旧卷不迁移。
+- 预览列表只读、仅唯一玩家角色卷可选；浏览不创建 Owner，明确确认开局才 resolve；已有正式玩家角色的世界拒绝导入且零写入。
+- W2、restore 与既有契约缝隙仍不扩；纯文档变更，本轮不施工。
