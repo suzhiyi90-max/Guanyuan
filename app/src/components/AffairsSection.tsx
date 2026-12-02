@@ -343,6 +343,29 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 <ArrowRight size={14} />
               </button>
             )}
+            {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
+              <button
+                type="button"
+                className="formal-documents"
+                data-formal-documents="true"
+                data-document-total={formalWorld.documentCount}
+                data-document-pending={formalWorld.documentPending}
+                data-document-decided={formalWorld.documentDecided}
+                data-report-state={formalWorld.reportLabel ? 'reported' : 'fresh'}
+                onClick={onOpenFormalWorld}
+              >
+                <ScrollText size={15} />
+                <div>
+                  <b>正式卷文书 {formalWorld.documentCount} 件{formalWorld.reportLabel ? ` · 报部 ${formalWorld.reportLabel}` : ' · 报部待选'}</b>
+                  <small>
+                    {formalWorld.documentCount === 0
+                      ? '案头尚无文书；进开局卷可签发详文'
+                      : `待批 ${formalWorld.documentPending} · 已批 ${formalWorld.documentDecided}${formalWorld.documentLatest ? ` · 最近 ${formalWorld.documentLatest}` : ''}`}
+                  </small>
+                </div>
+                <ArrowRight size={14} />
+              </button>
+            )}
           </section>
 
           <section className="world-clock" data-focus-id="world-clock">

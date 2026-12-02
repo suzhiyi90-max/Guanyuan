@@ -5,6 +5,7 @@
  * 不迁移旧档、不把正式卷混入预览夹具档。案头与存档读同一个函数，避免两处各写一套文案。
  */
 import type { P7bOpeningLoadResult, P7bOpeningReceipt, P7bWorldTrail } from './p7b-opening'
+import type { P7bDocumentBoard, P7bDocumentEntry } from './p7b-documents'
 import { formalWorldScopeLabel } from './region-scope'
 
 export type FormalWorldState = 'missing' | 'incomplete' | 'ready' | 'stale' | 'rejected'
@@ -34,6 +35,12 @@ export interface FormalWorldView {
   readonly trailNote: string
   /** 已入卷文书件数（只读投影，未立时为 0）；存档与案头同读一处，不各算一套。 */
   readonly documentCount: number
+  /** 待批文书件数（账本投影里仍为 issued 的文书）。 */
+  readonly documentPending: number
+  /** 已下批语文书件数（endorsed / rejected）。 */
+  readonly documentDecided: number
+  /** 最近一份文书的「种类 · 第 N 版 · 状态」；无文书时为 null，界面不得补写。 */
+  readonly documentLatest: string | null
   /** 已报部口径（账本投影）；未报部为 null，界面不得据本地状态推断报过。 */
   readonly reportLabel: string | null
   /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
@@ -50,9 +57,27 @@ function tailOf(worldId: string): string {
   return trimmed.length <= 8 ? trimmed : trimmed.slice(-8)
 }
 
+/** 只读汇总：待批 / 已批 / 最近一份，全部来自文书板，不另算一套。 */
+function documentSummaryOf(board: P7bDocumentBoard): { pending: number; decided: number; latest: string | null } {
+  let pending = 0
+  let decided = 0
+  let latest: P7bDocumentEntry | null = null
+  for (const document of board.documents) {
+    if (document.status === 'issued') pending += 1
+    else decided += 1
+    if (!latest || document.seq > latest.seq) latest = document
+  }
+  return {
+    pending,
+    decided,
+    latest: latest ? `${latest.kindLabel} · 第 ${latest.version} 版 · ${latest.statusLabel}` : null,
+  }
+}
+
 function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): FormalWorldView {
   const calendar = receipt.calendarLabel ?? 'worldDay 1 · 晨'
   const reported = receipt.documentBoard.reports[0] ?? null
+  const summary = documentSummaryOf(receipt.documentBoard)
   const base = state === 'stale'
     ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
     : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`
@@ -69,6 +94,9 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     trail: receipt.trail,
     trailNote: trailNoteOf(receipt.trail),
     documentCount: receipt.documentBoard.total,
+    documentPending: summary.pending,
+    documentDecided: summary.decided,
+    documentLatest: summary.latest,
     reportLabel: reported?.label ?? null,
     canOpen: true,
   })
@@ -89,6 +117,9 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
+      documentPending: 0,
+      documentDecided: 0,
+      documentLatest: null,
       reportLabel: null,
       canOpen: true,
     })
@@ -105,6 +136,9 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
+      documentPending: 0,
+      documentDecided: 0,
+      documentLatest: null,
       reportLabel: null,
       canOpen: true,
     })
@@ -120,6 +154,9 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     trail: EMPTY_TRAIL,
     trailNote: '',
     documentCount: 0,
+    documentPending: 0,
+    documentDecided: 0,
+    documentLatest: null,
     reportLabel: null,
     canOpen: true,
   })

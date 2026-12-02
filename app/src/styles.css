@@ -1648,6 +1648,9 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .thread-list > button > div { flex: 1; }
 .thread-list b { font: 500 12px var(--serif); color: var(--ink-0); }
 .thread-list small { display: block; font-size: 9px; color: var(--ink-3); margin-top: 4px; }
+.thread-list > button.formal-documents { border-top-style: dashed; color: var(--ink-2); }
+.thread-list > button.formal-documents b { font-size: 11px; color: var(--ink-1); }
+.thread-list > button.formal-documents:hover { background: #eef0e4; }
 .world-clock { margin-top: 18px; }
 .world-clock article { border-top: 1px solid #ded2bd; padding: 12px 0; }
 .world-clock article > span { font-size: 8px; color: var(--cinnabar); letter-spacing: .1em; }
