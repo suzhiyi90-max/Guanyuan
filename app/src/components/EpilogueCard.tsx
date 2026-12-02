@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Check, ChevronDown, FileWarning, Printer, ScrollText, Stamp, X } from 'lucide-react'
 import { goalReckoningOf, type GameState } from '../game/useGame'
+import { deriveOfficialCitation } from '../game/official-citation'
 import { deriveSecularReputation } from '../game/secular-reputation'
 import type { GateGiftDecision } from '../game/gate-gift-decision'
 import type { Verdict } from '../game/engine'
@@ -62,17 +63,6 @@ const officialDeeds: Record<string, { title: string; summary: string; detail: st
   citation: { title: '拟考语入册', summary: '只据本局实迹措辞 日后可被翻出', detail: '不预写卓异 不显示生成权重 也不把一句考语当成分数' },
   impeach: { title: '具揭参劾', summary: '揭参封发 清名与刻名并至', detail: '所参为书办失察 揭参之后县里人情与责任均已留痕' },
   suppress: { title: '压下来文', summary: '来文入匣 幕友已见 把柄留于人手', detail: '文书没有消失 只是暂不应答 日后再被提起时仍须分辩' },
-}
-
-function citationOf(state: GameState): string {
-  if (state.outcome) {
-    if (state.outcome.grade === '合龙') return '才具开展 河工尚能集事'
-    if (state.outcome.grade === '合式') return '办事勤勉 调度未纯'
-    return '抢护未固 担当与工法俱须再议'
-  }
-  if (state.plan && state.officialActions.includes('commissioner')) return '才具开展 河工尚能集事'
-  if (state.plan) return '办事勤勉 调度未纯'
-  return '河工未举 考语无实迹可附'
 }
 
 function deedsOf(state: GameState): Deed[] {
@@ -209,7 +199,7 @@ export function EpilogueCard({ state, gateDecisions = [], onClose, onAdvanceChap
   const deeds = deedsOf(state)
   const failed = outcome && (outcome.grade === '失事' || outcome.grade === '溃口')
   const tabIndex = tabs.findIndex(item => item.id === tab)
-  const citation = citationOf(state)
+  const citation = deriveOfficialCitation(state)
   // P9 世俗风评同源链：守项考语与风评标签同出一处派生，消除两处内联分叉。
   const secular = deriveSecularReputation(state, gateDecisions)
 

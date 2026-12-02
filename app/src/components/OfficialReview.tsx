@@ -6,6 +6,7 @@ import { EntitlementSheet } from './PowerLedger'
 import { RuleChip } from './RuleBook'
 import { FolioSlip } from './FolioSlip'
 import type { GameState } from '../game/useGame'
+import { deriveOfficialCitation } from '../game/official-citation'
 import type { OfficialActionId } from '../types'
 import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 
@@ -27,18 +28,6 @@ const actions: ActionSpec[] = [
   { id: 'impeach', name: '揭参', cost: '1 时段 · 高风险', can: '具揭参劾书办失察 稿封发河厅', cannot: '保证揭参必准 也不能不伤县里和气', effect: '责任与风评 · 清名与刻名并至', danger: true },
   { id: 'suppress', name: '压案', cost: '不耗时段 · 留把柄', can: '把来文压进匣底 暂不应答', cannot: '让来文消失 幕友已经看见', effect: '责任 · 把柄留在人手里', danger: true },
 ]
-
-function citationOf(state: GameState): string {
-  // 与 S-10 同一口径：验收已下时以结果为先，避免同一局两处考语不一致。
-  if (state.outcome) {
-    if (state.outcome.grade === '合龙') return '才具开展 河工尚能集事'
-    if (state.outcome.grade === '合式') return '办事勤勉 调度未纯'
-    return '抢护未固 担当与工法俱须再议'
-  }
-  if (state.plan && state.officialActions.includes('commissioner')) return '才具开展 河工尚能集事'
-  if (state.plan) return '办事勤勉 调度未纯'
-  return '到任伊始 河工未固'
-}
 
 export function OfficialReview({ state, onClose, onAction, returnContext, onReturnContext }: { state: GameState, onClose: () => void, onAction: (id: OfficialActionId) => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const [selected, setSelected] = useState<OfficialActionId>('commissioner')
@@ -156,7 +145,7 @@ export function OfficialReview({ state, onClose, onAction, returnContext, onRetu
                     <div><dt>变</dt><dd>{action.effect}</dd></div>
                   </dl>
                   {isDone && <motion.span className="action-archive-seal" aria-hidden="true" initial={{ opacity: 0, scale: reduceMotion ? 1 : 1.35, rotate: reduceMotion ? -5 : -12 }} animate={{ opacity: 1, scale: 1, rotate: -5 }} transition={{ duration: reduceMotion ? 0 : .22, ease: 'easeOut' }}>入卷</motion.span>}
-                  {action.id === 'citation' && citationWritten && <p className="citation-line">考语 · {citationOf(state)}</p>}
+                  {action.id === 'citation' && citationWritten && <p className="citation-line">考语 · {deriveOfficialCitation(state)}</p>}
                   <AnimatePresence mode="wait" initial={false}>
                     {confirming === action.id ? (
                       <motion.div key="confirm" className="action-confirm" initial={{ opacity: 0, y: reduceMotion ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -4 }} transition={{ duration: reduceMotion ? 0 : .16 }}>
