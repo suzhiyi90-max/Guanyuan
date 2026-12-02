@@ -1383,3 +1383,12 @@
 - R4 落点：`PersonOrigin` 扩 `preview-imported` 分支、导入走既有 `person.created`、映射表只读派生；仅新增回滚 kind `person.import.rolled_back`（按 C-R3 准入登记）。
 - Q17↔W1：生产目录 30 kind 为唯一运行时权威；C-Q17 的 13 个草案名降级为历史命名、经映射表归类；目录外 17 个实现 kind 为合法扩展；不改实现与存档。
 - 总纲 9.6→9.10 由 owner 下一版写回，不阻塞施工；R4 施工解锁。纯文档变更，本轮不施工。
+
+
+### 治理节点（2026-12-02 · 待裁总收口 · 不占功能版本）
+
+- 新增 `docs/reviews/P1-待裁总收口-R4B2-业务kind-DEC0203-总纲写回-v1.0.md`，四项待裁一次收口。
+- R4-B-2：只导预览卷玩家角色，只带姓名/志向/已确认出生，正式字段由 provisional genesis 补齐；`preview-imported` 补 `playerCharacter: true`，已有玩家角色时拒绝。
+- 首批业务 kind：`document.issued / document.transitioned / ledger.reported`；Document 按总纲 §8.4 六种＋揭/札/题销册；不新增 Affair 实体。
+- DEC-P1-02：10.6 唯一执行顺序，阶段 3/4/7/9/10 各负其责；DEC-P1-03：四档仅 C 层展示，底层分轴、状态不自动互推。
+- 总纲 9.6→9.10：owner 粘贴已交付替换文本即闭环，不再作施工闸门。剩余未批仅 W2 哨兵/职权随岗、restore 拒绝记录持久化等缝隙；纯文档变更，本轮不施工。
