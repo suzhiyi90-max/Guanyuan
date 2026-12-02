@@ -351,6 +351,8 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 data-document-total={formalWorld.documentCount}
                 data-document-pending={formalWorld.documentPending}
                 data-document-decided={formalWorld.documentDecided}
+                data-document-endorsed={formalWorld.documentEndorsed}
+                data-document-rejected={formalWorld.documentRejected}
                 data-report-state={formalWorld.reportLabel ? 'reported' : 'fresh'}
                 onClick={onOpenFormalWorld}
               >
@@ -360,7 +362,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   <small>
                     {formalWorld.documentCount === 0
                       ? '案头尚无文书；进开局卷可签发详文'
-                      : `待批 ${formalWorld.documentPending} · 已批 ${formalWorld.documentDecided}${formalWorld.documentLatest ? ` · 最近 ${formalWorld.documentLatest}` : ''}`}
+                      : `待批 ${formalWorld.documentPending} · 已准 ${formalWorld.documentEndorsed} · 已驳 ${formalWorld.documentRejected}${formalWorld.documentLatest ? ` · 最近 ${formalWorld.documentLatest}` : ''}`}
                   </small>
                 </div>
                 <ArrowRight size={14} />

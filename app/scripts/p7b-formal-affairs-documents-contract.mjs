@@ -79,7 +79,7 @@ const assertReadyLine = async (line, stage) => {
   assert(facts.pending === '1' && facts.decided === '0', `${stage}: 待批/已批计数不符: ${facts.pending}/${facts.decided}`)
   assert(facts.report === 'reported', `${stage}: 报部状态应为 reported: ${facts.report}`)
   assert(facts.text.includes('正式卷文书 1 件') && facts.text.includes('报部 据实开报'), `${stage}: 行首文案缺文书/报部口径: ${facts.text}`)
-  assert(facts.text.includes('待批 1 · 已批 0'), `${stage}: 待批/已批文案不符: ${facts.text}`)
+  assert(facts.text.includes('待批 1 · 已准 0 · 已驳 0'), `${stage}: 待批/已准/已驳文案不符: ${facts.text}`)
   assert(facts.text.includes('最近 详文 · 第 1 版 · 已签发'), `${stage}: 最近文书文案不符: ${facts.text}`)
   return facts
 }

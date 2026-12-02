@@ -37,8 +37,12 @@ export interface FormalWorldView {
   readonly documentCount: number
   /** 待批文书件数（账本投影里仍为 issued 的文书）。 */
   readonly documentPending: number
-  /** 已下批语文书件数（endorsed / rejected）。 */
+  /** 已下批语文书件数（endorsed / rejected 合计，向后兼容的聚合口径）。 */
   readonly documentDecided: number
+  /** 已批准文书件数（endorsed）。与「已驳」分列，驳回不计入批准。 */
+  readonly documentEndorsed: number
+  /** 已驳回文书件数（rejected）。 */
+  readonly documentRejected: number
   /** 最近一份文书的「种类 · 第 N 版 · 状态」；无文书时为 null，界面不得补写。 */
   readonly documentLatest: string | null
   /** 已报部口径（账本投影）；未报部为 null，界面不得据本地状态推断报过。 */
@@ -57,19 +61,23 @@ function tailOf(worldId: string): string {
   return trimmed.length <= 8 ? trimmed : trimmed.slice(-8)
 }
 
-/** 只读汇总：待批 / 已批 / 最近一份，全部来自文书板，不另算一套。 */
-function documentSummaryOf(board: P7bDocumentBoard): { pending: number; decided: number; latest: string | null } {
+/** 只读汇总：待批 / 已准 / 已驳 / 最近一份，全部来自文书板，不另算一套。 */
+function documentSummaryOf(board: P7bDocumentBoard): { pending: number; endorsed: number; rejected: number; latest: string | null } {
   let pending = 0
-  let decided = 0
+  let endorsed = 0
+  let rejected = 0
   let latest: P7bDocumentEntry | null = null
   for (const document of board.documents) {
+    // 驳回不等于批准：聚合计数把「已准」与「已驳」分开，避免把 rejected 误并进「已批」。
     if (document.status === 'issued') pending += 1
-    else decided += 1
+    else if (document.status === 'rejected') rejected += 1
+    else endorsed += 1
     if (!latest || document.seq > latest.seq) latest = document
   }
   return {
     pending,
-    decided,
+    endorsed,
+    rejected,
     latest: latest ? `${latest.kindLabel} · 第 ${latest.version} 版 · ${latest.statusLabel}` : null,
   }
 }
@@ -95,7 +103,9 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     trailNote: trailNoteOf(receipt.trail),
     documentCount: receipt.documentBoard.total,
     documentPending: summary.pending,
-    documentDecided: summary.decided,
+    documentDecided: summary.endorsed + summary.rejected,
+    documentEndorsed: summary.endorsed,
+    documentRejected: summary.rejected,
     documentLatest: summary.latest,
     reportLabel: reported?.label ?? null,
     canOpen: true,
@@ -119,6 +129,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentCount: 0,
       documentPending: 0,
       documentDecided: 0,
+      documentEndorsed: 0,
+      documentRejected: 0,
       documentLatest: null,
       reportLabel: null,
       canOpen: true,
@@ -138,6 +150,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentCount: 0,
       documentPending: 0,
       documentDecided: 0,
+      documentEndorsed: 0,
+      documentRejected: 0,
       documentLatest: null,
       reportLabel: null,
       canOpen: true,
@@ -156,6 +170,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     documentCount: 0,
     documentPending: 0,
     documentDecided: 0,
+    documentEndorsed: 0,
+    documentRejected: 0,
     documentLatest: null,
     reportLabel: null,
     canOpen: true,
