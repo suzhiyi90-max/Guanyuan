@@ -554,17 +554,24 @@ export async function issueP7bOpeningDocument(
   })
 }
 
+/** 玩家批语只作该次流转的 Field<string>；限制长度，空白仍保留 unknown 语义。 */
+export const P7B_DOCUMENT_NOTE_MAX_LENGTH = 240
+
 /**
  * 对一份「已签发」文书下一句批语（准／驳）。
  *
  * 前置只认账本投影里的当前状态：已经批过、驳过或未知文书一律拒绝，
- * 不在界面预扣、不凭本地缓存判重。批语内容不由界面代写，用 `unknown` 字段如实留空。
+ * 不在界面预扣、不凭本地缓存判重。批语只取玩家输入并去除首尾空白；
+ * 空白仍写 unknown，界面与 AI 均不代写。
  */
 export async function decideP7bOpeningDocument(
   documentId: string,
   action: 'endorsed' | 'rejected',
+  note = '',
 ): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
+    const normalizedNote = note.trim()
+    if (normalizedNote.length > P7B_DOCUMENT_NOTE_MAX_LENGTH) return { blocked: 'p7b-document-note-too-long' }
     const projection = rebuildDocumentProjection(context.events)
     const current = projection.documents.find(item => String(item.id) === documentId)
     if (!current) return { blocked: 'p7b-document-unknown' }
@@ -576,7 +583,7 @@ export async function decideP7bOpeningDocument(
         action,
         actor: context.personId,
         at: { day: context.worldTime.day, period: context.worldTime.period },
-        note: { kind: 'unknown' },
+        note: normalizedNote ? field.value(normalizedNote) : field.unknown,
       },
     }
   })

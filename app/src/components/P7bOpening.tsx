@@ -9,6 +9,7 @@ import {
   decideP7bOpeningDocument,
   issueP7bOpeningDocument,
   loadP7bOpening,
+  P7B_DOCUMENT_NOTE_MAX_LENGTH,
   p7bOpeningConfig,
   reportP7bLedger,
   type P7bOpeningReceipt,
@@ -33,6 +34,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [advancing, setAdvancing] = useState(false)
   const [advanceError, setAdvanceError] = useState<string | null>(null)
   const [documentPending, setDocumentPending] = useState<string | null>(null)
+  const [documentNotes, setDocumentNotes] = useState<Readonly<Record<string, string>>>({})
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [reportPending, setReportPending] = useState<LedgerReportChoice | null>(null)
   const [reportError, setReportError] = useState<string | null>(null)
@@ -105,7 +107,15 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (documentPending) return
     setDocumentPending(documentId)
     setDocumentError(null)
-    applyDocumentResult(await decideP7bOpeningDocument(documentId, action))
+    const result = await decideP7bOpeningDocument(documentId, action, documentNotes[documentId] ?? '')
+    applyDocumentResult(result)
+    if (result.status === 'committed') {
+      setDocumentNotes(current => {
+        const next = { ...current }
+        delete next[documentId]
+        return next
+      })
+    }
   }
 
   // 报部二选一：只入卷「选了哪一口径」，界面不代写数额、不预判差额性质。
@@ -259,15 +269,33 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                           </div>
                           <p className="p7b-document-meta">
                             签发 seq {document.seq} · {document.issuedAt ?? '时点不可投影'}
-                            {document.trace.length > 0 && <> · 流转 {document.trace.map(item => `${item.actionLabel} seq ${item.seq}`).join(' → ')}</>}
+                            {document.trace.map(item => (
+                              <span className="p7b-document-trace" key={item.seq}>
+                                {` · ${item.actionLabel} seq ${item.seq}`}
+                                <span className="p7b-document-note" data-document-note-text>{item.note === null ? '批语留白' : `批语：${item.note}`}</span>
+                              </span>
+                            ))}
                           </p>
                           {document.canDecide && (
-                            <div className="p7b-document-actions">
-                              <button type="button" className="outline-button" data-document-decide="endorsed" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
-                              <button type="button" className="outline-button" data-document-decide="rejected" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
+                            <div className="p7b-document-decision">
+                              <label htmlFor={`p7b-note-${document.id}`}>玩家批语 <small>可留白 · 最多 {P7B_DOCUMENT_NOTE_MAX_LENGTH} 字</small></label>
+                              <textarea
+                                id={`p7b-note-${document.id}`}
+                                data-document-note
+                                rows={3}
+                                maxLength={P7B_DOCUMENT_NOTE_MAX_LENGTH}
+                                value={documentNotes[document.id] ?? ''}
+                                disabled={configReadOnly || documentPending !== null}
+                                placeholder="只记你亲手写下的批语；空白仍记为未知"
+                                onChange={event => setDocumentNotes(current => ({ ...current, [document.id]: event.target.value }))}
+                              />
+                              <div className="p7b-document-actions">
+                                <button type="button" className="outline-button" data-document-decide="endorsed" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
+                                <button type="button" className="outline-button" data-document-decide="rejected" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
+                              </div>
                             </div>
                           )}
-                          {!document.canDecide && <p className="p7b-document-closed">已下批语，不再重复用印；批语内容未由界面代写。</p>}
+                          {!document.canDecide && <p className="p7b-document-closed">此文书已结批，不再重复用印；流转与批语均按账本回放。</p>}
                         </li>
                       ))}
                     </ol>

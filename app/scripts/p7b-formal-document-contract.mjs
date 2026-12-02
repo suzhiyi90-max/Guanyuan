@@ -3,14 +3,15 @@
  *
  * 两条真实用户路径：
  * A. 立卷后案头签一份详文：入卷一条 document.issued、文书卡显示「详文 · 第 1 版 · 已签发」，
- *    账本第 3 件即该签发事件；下批语「批（准）」后升至第 2 版并留一条流转。
+ *    账本第 3 件即该签发事件；填写玩家批语后「批（准）」升至第 2 版，流转与批语同源回放。
  * B. 收卷 → 存档栏与案头头条同源显示「文书 1 件」；重开开局卷（重新从 IndexedDB 读数）
- *    详文仍在、状态已批；再签一份呈文并再次收卷重开，两种文书与各自状态一致回放。
+ *    详文与批语仍在；再签呈文、以空白批语批驳并再次重开，呈文状态与 unknown 留白一致。
  *
  * 边界（不掩盖）：
  * - 只写既有 document.issued / document.transitioned 两条意图，不新增 kind、不升 registry 版本。
  * - 不碰 guanyuan.save.v1（sentinel 前后一致），不迁移预览档、不改世界时。
- * - 不验并发双提交、不验批语文案（批语由界面留空为 unknown 字段）。
+ * - 批语只取玩家输入并 trim；空白仍写 unknown，不由界面或 AI 代写。
+ * - 不验并发双提交、不验文书正文（Document 契约没有正文字段）。
  */
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -57,6 +58,7 @@ const documentCards = () => page.locator('.p7b-documents-list > li').evaluateAll
   statusLabel: node.querySelector('[data-document-status-label]')?.textContent?.trim() ?? '',
   head: node.querySelector('.p7b-document-head')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
   meta: node.querySelector('.p7b-document-meta')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  notes: [...node.querySelectorAll('[data-document-note-text]')].map(item => item.textContent?.replace(/\s+/g, ' ').trim() ?? ''),
   decide: [...node.querySelectorAll('[data-document-decide]')].map(button => button.getAttribute('data-document-decide')),
 })))
 
@@ -128,7 +130,8 @@ try {
   assert(afterIssue[2].document?.issuer === personId && afterIssue[2].document?.holder === personId, `签发人/持有人应为本卷玩家: ${JSON.stringify(afterIssue[2].document)}`)
   assert(JSON.stringify(afterIssue[2].document?.copyOf) === JSON.stringify({ kind: 'not-generated' }), `副本来源应留空: ${JSON.stringify(afterIssue[2].document?.copyOf)}`)
 
-  // 批（准）
+  // 批（准）：批语完全来自玩家输入，命令边界只去除首尾空白。
+  await page.locator('[data-document-note]').first().fill('  所陈尚可，准。  ')
   await page.locator('[data-document-decide="endorsed"]').first().click()
   await page.waitForFunction(() => {
     const node = document.querySelector('.p7b-documents-list > li')
@@ -138,13 +141,14 @@ try {
   assert(decided[0].head.includes('第 2 版'), `批后应升到第 2 版: ${decided[0].head}`)
   assert(decided[0].statusLabel === '已批', `批后状态应为已批: ${decided[0].statusLabel}`)
   assert(decided[0].meta.includes('批（准） seq 4'), `流转行应记批（准）: ${decided[0].meta}`)
+  assert(decided[0].notes.includes('批语：所陈尚可，准。'), `文书卡未回放玩家批语: ${JSON.stringify(decided[0].notes)}`)
   assert(decided[0].decide.length === 0, `已批文书不应再出现批语入口: ${decided[0].decide.join(',')}`)
 
   const afterDecide = await ledgerRows(worldId)
   assert(afterDecide.length === 4, `批后账本应为 4 件，实得 ${afterDecide.length}`)
   assert(afterDecide[3].kind === 'document.transitioned', `第 4 件应为 document.transitioned: ${afterDecide[3].kind}`)
   assert(afterDecide[3].action === 'endorsed', `流转动作应为 endorsed: ${afterDecide[3].action}`)
-  assert(JSON.stringify(afterDecide[3].note) === JSON.stringify({ kind: 'unknown' }), `批语应留空为 unknown: ${JSON.stringify(afterDecide[3].note)}`)
+  assert(JSON.stringify(afterDecide[3].note) === JSON.stringify({ kind: 'value', value: '所陈尚可，准。' }), `批语应为 trim 后的玩家原话: ${JSON.stringify(afterDecide[3].note)}`)
   assert(afterDecide[3].documentId === afterDecide[2].document?.id, '流转未指向同一份文书')
 
   const sentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
@@ -193,6 +197,7 @@ try {
   assert(replayed[0].status === 'endorsed' && replayed[0].head.includes('第 2 版'), `重开后文书回放不符: ${JSON.stringify(replayed[0])}`)
   assert(replayed[0].decide.length === 0, '重开后已批文书仍出现批语入口')
   assert(replayed[0].meta.includes('批（准） seq 4'), `重开后流转溯源缺失: ${replayed[0].meta}`)
+  assert(replayed[0].notes.includes('批语：所陈尚可，准。'), `重开后玩家批语丢失: ${JSON.stringify(replayed[0].notes)}`)
 
   await page.locator('[data-issue-document="chengwen"]').click()
   await waitForDocuments(2)
@@ -204,12 +209,42 @@ try {
   assert(afterChengwen[4].source === 'player-command' && afterChengwen[4].document?.kind === 'chengwen', `呈文事件来源或种类不符: ${JSON.stringify(afterChengwen[4])}`)
   assert(afterChengwen[4].document?.issuer === personId && afterChengwen[4].document?.holder === personId, '呈文签发人/持有人应为本卷玩家')
 
+  // 同一真实路径补看输入态：窄屏可完整输入，随后用纯空白覆盖以验 unknown。
+  await page.locator('[data-document-note]').fill('待核，不预写结论')
+  await page.setViewportSize({ width: 512, height: 980 })
+  const inputBox = await page.locator('.p7b-opening-documents').evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+  assert(inputBox.scroll <= inputBox.client + 1, `512px 批语输入态横向溢出: ${inputBox.scroll}/${inputBox.client}`)
+  await page.locator('.p7b-opening-documents').screenshot({ path: `${out}/512-document-note-input.png` })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
+  // 绕过 textarea maxLength 直调命令：超长批语在提交前拒绝，账本不变。
+  const overlong = await page.evaluate(async id => {
+    const api = await import('/src/game/p7b-opening.ts')
+    return api.decideP7bOpeningDocument(id, 'rejected', '长'.repeat(241))
+  }, withChengwen[1].id)
+  assert(overlong.status === 'blocked' && overlong.reason === 'p7b-document-note-too-long', `超长批语未被命令边界拒绝: ${JSON.stringify(overlong)}`)
+  assert((await ledgerRows(worldId)).length === 5, '超长批语拒绝后账本不应新增事件')
+
+  // 路径 B：呈文以纯空白批语批驳，仍按旧口径写 unknown，不伪造玩家意见。
+  await page.locator('[data-document-note]').fill('   ')
+  await page.locator('[data-document-decide="rejected"]').click()
+  await page.waitForFunction(() => {
+    const cards = document.querySelectorAll('.p7b-documents-list > li')
+    return cards.length === 2 && cards[1]?.getAttribute('data-document-status') === 'rejected'
+  }, null, { timeout: 25000 })
+  const rejected = await documentCards()
+  assert(rejected[1].statusLabel === '已驳' && rejected[1].head.includes('第 2 版'), `呈文批驳状态不符: ${JSON.stringify(rejected[1])}`)
+  assert(rejected[1].notes.includes('批语留白'), `空白批语应如实显示留白: ${JSON.stringify(rejected[1].notes)}`)
+  const afterReject = await ledgerRows(worldId)
+  assert(afterReject.length === 6 && afterReject[5].kind === 'document.transitioned', `批驳应只追加第 6 件流转事件: ${JSON.stringify(afterReject)}`)
+  assert(afterReject[5].action === 'rejected' && JSON.stringify(afterReject[5].note) === JSON.stringify({ kind: 'unknown' }), `空白批语应写 unknown: ${JSON.stringify(afterReject[5])}`)
+
   await page.getByRole('button', { name: '收起正式开局卷' }).click()
   await openFormalFromSave()
   await waitForDocuments(2)
   const replayedBoth = await documentCards()
-  assert(replayedBoth[0].head.includes('详文') && replayedBoth[0].status === 'endorsed', `重开后详文状态丢失: ${JSON.stringify(replayedBoth)}`)
-  assert(replayedBoth[1].head.includes('呈文') && replayedBoth[1].status === 'issued', `重开后呈文状态丢失: ${JSON.stringify(replayedBoth)}`)
+  assert(replayedBoth[0].head.includes('详文') && replayedBoth[0].status === 'endorsed' && replayedBoth[0].notes.includes('批语：所陈尚可，准。'), `重开后详文或批语丢失: ${JSON.stringify(replayedBoth)}`)
+  assert(replayedBoth[1].head.includes('呈文') && replayedBoth[1].status === 'rejected' && replayedBoth[1].notes.includes('批语留白'), `重开后呈文状态或留白丢失: ${JSON.stringify(replayedBoth)}`)
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: 980 })
@@ -220,11 +255,11 @@ try {
   }
 
   const finalRows = await ledgerRows(worldId)
-  assert(finalRows.length === 5, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
+  assert(finalRows.length === 6, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
   const finalSentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
   assert(finalSentinel === 'document-sentinel', `重开后 guanyuan.save.v1 被改写: ${finalSentinel}`)
 
-  console.log(`P7b formal document contract: passed (world=${tail}, ledger=5, documents=2, xiangwen=endorsed-v2, chengwen=issued-v1)`)
+  console.log(`P7b formal document contract: passed (world=${tail}, ledger=6, documents=2, xiangwen=endorsed-v2-player-note, chengwen=rejected-v2-unknown-note)`)
 } finally {
   await browser.close()
 }
