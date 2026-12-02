@@ -16,8 +16,14 @@ import {
 import type { EventRegistry } from '../../domain/event-registry'
 import type { StreamCursor } from '../../domain/event-replay'
 import type { WorldAggregate } from '../../domain/world/aggregate'
+import {
+  ENABLED_DOCUMENT_KINDS,
+  rebuildDocumentProjection,
+  type DocumentKind,
+} from '../../domain/world/document'
 import type { WorldDomainEventKind } from './event-catalog'
 import {
+  cBizSourceViolation,
   validateWorldDomainEventPayload,
 } from './event-catalog'
 import type {
@@ -58,6 +64,9 @@ const intentKinds: Readonly<Record<string, WorldDomainEventKind>> = Object.freez
   'asset.right.grant': 'asset.right.granted',
   'asset.right.revoke': 'asset.right.revoked',
   'person.exposure.record': 'person.exposure.recorded',
+  'document.issue': 'document.issued',
+  'document.transition': 'document.transitioned',
+  'ledger.report': 'ledger.reported',
 })
 
 export interface PrepareWorldCommandOptions {
@@ -156,6 +165,45 @@ function conflict(
 }
 
 /**
+ * C-BIZ 命令层前置闸：复用唯一的只读文书投影判定，避免 UI 成为第二权威。
+ * 只在三个业务 kind 上运行，既有 31 kind 的受理路径逐字不变。
+ */
+function cBizGateError(
+  kind: WorldDomainEventKind,
+  payload: JsonValue,
+  ledger: EventLedger<WorldDomainEventKind>,
+): string | null {
+  if (kind !== 'document.issued' && kind !== 'document.transitioned' && kind !== 'ledger.reported') return null
+  const record = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload as { readonly [key: string]: JsonValue }
+    : null
+  if (!record) return `world-command-cbiz-payload-invalid:${kind}`
+  const projection = rebuildDocumentProjection(ledger.events)
+  if (kind === 'document.issued') {
+    const document = record.document
+    const documentRecord = document !== null && typeof document === 'object' && !Array.isArray(document)
+      ? document as { readonly [key: string]: JsonValue }
+      : null
+    if (!documentRecord || typeof documentRecord.id !== 'string' || typeof documentRecord.kind !== 'string') {
+      return 'world-command-cbiz-payload-invalid:document.issued'
+    }
+    if (projection.documents.some(item => item.id === documentRecord.id)) {
+      return 'world-command-document-issued-duplicate'
+    }
+    if (!ENABLED_DOCUMENT_KINDS.includes(documentRecord.kind as DocumentKind)) {
+      return 'world-command-document-kind-disabled'
+    }
+    return null
+  }
+  if (kind === 'document.transitioned') {
+    if (typeof record.documentId !== 'string') return 'world-command-cbiz-payload-invalid:document.transitioned'
+    const current = projection.documents.find(item => item.id === record.documentId)
+    return current ? null : 'world-command-document-transition-unknown'
+  }
+  return projection.reports.length > 0 ? 'world-command-ledger-report-duplicate' : null
+}
+
+/**
  * Prepare one command against an immutable canonical ledger snapshot.
  *
  * A prepared result is not committed. The caller must atomically persist its
@@ -184,9 +232,17 @@ export async function prepareWorldCommand(
   if (!kind) {
     return rejected(request, aggregate.streamHead, 'world-command-intent-unsupported')
   }
+  const sourceViolation = cBizSourceViolation(kind, request.source)
+  if (sourceViolation) {
+    return rejected(request, aggregate.streamHead, sourceViolation)
+  }
   const schema = validateWorldDomainEventPayload(registry, kind, request.payload)
   if (schema.status !== 'valid') {
     return rejected(request, aggregate.streamHead, `world-command-payload-${schema.status}:${kind}`)
+  }
+  const gateError = cBizGateError(kind, request.payload, ledger)
+  if (gateError) {
+    return rejected(request, aggregate.streamHead, gateError)
   }
 
   const appended = appendLedgerEvent(ledger, {

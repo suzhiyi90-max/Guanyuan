@@ -1204,6 +1204,19 @@ function applyPersonImportRolledBack(
   }
 }
 
+/**
+ * C-BIZ 首版：三个业务 kind 只推进聚合游标，不扩聚合形状。
+ * 文书当前状态与报部选择由 `domain/world/document.ts` 从账本只读重建；
+ * 聚合不持有第二份权威，也不为未入卷事实预留字段（不写 guanyuan.save.v1）。
+ */
+function applyCBizCursorOnly(
+  aggregate: WorldAggregate,
+  event: LedgerEvent<WorldDomainEventKind>,
+): WorldAggregate {
+  requireBootstrap(aggregate)
+  return Object.freeze({ ...aggregate, ...withEventCursor(aggregate, event) })
+}
+
 export function reduceWorldDomainEvent(
   aggregate: WorldAggregate,
   event: LedgerEvent<WorldDomainEventKind>,
@@ -1279,6 +1292,10 @@ export function reduceWorldDomainEvent(
       return applyPersonExposureRecorded(aggregate, event)
     case 'person.import.rolled_back':
       return applyPersonImportRolledBack(aggregate, event)
+    case 'document.issued':
+    case 'document.transitioned':
+    case 'ledger.reported':
+      return applyCBizCursorOnly(aggregate, event)
     default: {
       const unreachable: never = event.kind
       throw new Error(`world-reducer-unhandled-event:${String(unreachable)}`)

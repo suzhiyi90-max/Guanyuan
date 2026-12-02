@@ -14,6 +14,12 @@ import type { EntityRef, FailureKind, KnowledgeEntry, Message, MessagePropagatio
 import type { Goal, ScheduleEntry, GoalStatus } from '../../domain/planning/model'
 import type { Debt, Asset, AssetRightKind, RightGrant } from '../../domain/economy/model'
 import type { WorldBootstrapMetadata } from '../../domain/world/metadata'
+import type {
+  Document,
+  DocumentId,
+  DocumentTransitionAction,
+  LedgerReportChoice,
+} from '../../domain/world/document'
 import type { LifeStateFact } from '../../domain/life/state'
 import type { WorldBootstrapDescriptor } from './bootstrap'
 import {
@@ -61,6 +67,9 @@ export type WorldDomainEventKind =
   | 'schedule.entry.execution.recorded'
   | 'schedule.entry.deviation.recorded'
   | 'person.import.rolled_back'
+  | 'document.issued'
+  | 'document.transitioned'
+  | 'ledger.reported'
 
 export type PersonCreationData = Omit<Person, 'lifeState' | 'archiveState' | 'death'>
 export type IdentityAssignmentCreationData = Omit<IdentityAssignment, 'validFrom' | 'validTo' | 'sourceEvent'>
@@ -83,6 +92,14 @@ export type PersonImportRollbackData = {
   readonly person: PersonId
   readonly importEvent: EventId
   readonly reason: string
+}
+export interface DocumentTransitionData {
+  readonly documentId: DocumentId
+  readonly action: DocumentTransitionAction
+  readonly actor: PersonId | string
+  readonly at: WorldTime
+  readonly note: { readonly kind: 'value'; readonly value: string }
+    | { readonly kind: 'unknown' | 'not-generated' | 'n/a' }
 }
 export type DebtCreationData = Pick<Debt, 'id' | 'creditor' | 'debtor' | 'principal' | 'kind'>
 export type AssetCreationData = Pick<Asset, 'id' | 'kind' | 'quantity' | 'custody' | 'valuation'>
@@ -124,6 +141,9 @@ export interface WorldDomainEventPayloadMap {
   readonly 'schedule.entry.execution.recorded': ScheduleExecutionData
   readonly 'schedule.entry.deviation.recorded': ScheduleDeviationData
   readonly 'person.import.rolled_back': PersonImportRollbackData
+  readonly 'document.issued': { readonly document: Document }
+  readonly 'document.transitioned': DocumentTransitionData
+  readonly 'ledger.reported': { readonly choice: LedgerReportChoice }
 }
 
 export type WorldDomainEventInput<Kind extends WorldDomainEventKind = WorldDomainEventKind> =
@@ -536,6 +556,63 @@ function isPersonImportRollbackPayload(payload: JsonValue): boolean {
     && isNonEmptyString(payload.reason)
 }
 
+const DOCUMENT_KINDS = [
+  'chengwen', 'bingtie', 'xiangwen', 'pi', 'weiren', 'kaoyu', 'jie', 'zha', 'tixiao',
+] as const
+const DOCUMENT_STATUSES = ['issued', 'endorsed', 'rejected', 'sealed', 'filed'] as const
+const DOCUMENT_ACTIONS = ['presented', 'endorsed', 'rejected', 'sealed', 'filed'] as const
+
+function isDocumentValue(value: JsonValue | undefined): boolean {
+  if (!value || !isRecord(value) || !hasExactKeys(value, [
+    'id', 'kind', 'issuer', 'holder', 'copyOf', 'version', 'subjectRefs', 'visibility', 'status',
+  ])) return false
+  return [value.id, value.issuer, value.holder].every(isNonEmptyString)
+    && DOCUMENT_KINDS.includes(value.kind as typeof DOCUMENT_KINDS[number])
+    && DOCUMENT_STATUSES.includes(value.status as typeof DOCUMENT_STATUSES[number])
+    && isField(value.copyOf, isNonEmptyString)
+    && typeof value.version === 'number' && Number.isInteger(value.version) && value.version >= 1
+    && Array.isArray(value.subjectRefs) && value.subjectRefs.every(isEntityRef)
+    && isVisibility(value.visibility)
+}
+
+function isDocumentIssuedPayload(payload: JsonValue): boolean {
+  return isRecord(payload) && hasExactKeys(payload, ['document'])
+    && isDocumentValue(payload.document)
+}
+
+function isDocumentTransitionPayload(payload: JsonValue): boolean {
+  // C-BIZ 载荷固定五键；version 是文书状态，由事件回放递增，不作为请求字段。
+  return isRecord(payload) && hasExactKeys(payload, ['documentId', 'action', 'actor', 'at', 'note'])
+    && isNonEmptyString(payload.documentId)
+    && DOCUMENT_ACTIONS.includes(payload.action as typeof DOCUMENT_ACTIONS[number])
+    && isNonEmptyString(payload.actor)
+    && isWorldTimeValue(payload.at)
+    && isField(payload.note, isNonEmptyString)
+}
+
+function isLedgerReportPayload(payload: JsonValue): boolean {
+  return isRecord(payload) && hasExactKeys(payload, ['choice'])
+    && (payload.choice === 'book' || payload.choice === 'actual')
+}
+
+/** C-BIZ：allowedSources 是目录级准入，未列入的来源在命令层直接拒绝，不写账本。 */
+export const C_BIZ_EVENT_SOURCES: Readonly<Record<
+  'document.issued' | 'document.transitioned' | 'ledger.reported',
+  readonly LedgerSource[]
+>> = Object.freeze({
+  'document.issued': Object.freeze(['rule', 'player-command'] as const),
+  'document.transitioned': Object.freeze(['rule', 'player-command'] as const),
+  'ledger.reported': Object.freeze(['player-command'] as const),
+})
+
+export function cBizSourceViolation(kind: WorldDomainEventKind, source: LedgerSource): string | null {
+  const allowed = (C_BIZ_EVENT_SOURCES as Readonly<Record<string, readonly LedgerSource[] | undefined>>)[kind]
+  if (!allowed) return null
+  return allowed.includes(source)
+    ? null
+    : `world-command-source-not-allowed:${kind}:${source}`
+}
+
 const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly validate: EventSchemaValidator }> = [
   { kind: 'world.initialized', validate: isBootstrapMetadata },
   { kind: 'world.time.advanced', validate: isWorldTimeAdvancedPayload },
@@ -568,10 +645,13 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
   { kind: 'schedule.entry.execution.recorded', validate: isScheduleExecutionPayload },
   { kind: 'schedule.entry.deviation.recorded', validate: isScheduleDeviationPayload },
   { kind: 'person.import.rolled_back', validate: isPersonImportRollbackPayload },
+  { kind: 'document.issued', validate: isDocumentIssuedPayload },
+  { kind: 'document.transitioned', validate: isDocumentTransitionPayload },
+  { kind: 'ledger.reported', validate: isLedgerReportPayload },
 ]
 
 export function createWorldDomainEventRegistry(): EventRegistry<WorldDomainEventKind> {
-  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.4.0')
+  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.5.0')
   for (const schema of schemas) {
     const result = registerEventSchema(registry, {
       kind: schema.kind,
@@ -678,6 +758,65 @@ export function createPersonImportRolledBackEventInput(
     requestWorldTime: options.requestWorldTime,
     clientRequestId: options.clientRequestId,
     payload: { person, importEvent, reason },
+  }
+}
+
+export function createDocumentIssuedEventInput(
+  document: Document,
+  options: {
+    readonly actor: string
+    readonly source: Extract<LedgerSource, 'player-command' | 'rule'>
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'document.issued'> {
+  return {
+    source: options.source,
+    kind: 'document.issued',
+    intentKind: 'document.issue',
+    actor: options.actor,
+    requestWorldTime: options.requestWorldTime,
+    clientRequestId: options.clientRequestId,
+    payload: { document },
+  }
+}
+
+export function createDocumentTransitionedEventInput(
+  transition: DocumentTransitionData,
+  options: {
+    readonly actor: string
+    readonly source: Extract<LedgerSource, 'player-command' | 'rule'>
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'document.transitioned'> {
+  return {
+    source: options.source,
+    kind: 'document.transitioned',
+    intentKind: 'document.transition',
+    actor: options.actor,
+    requestWorldTime: options.requestWorldTime,
+    clientRequestId: options.clientRequestId,
+    payload: { ...transition },
+  }
+}
+
+export function createLedgerReportedEventInput(
+  choice: LedgerReportChoice,
+  options: {
+    readonly actor: string
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'ledger.reported'> {
+  return {
+    source: 'player-command',
+    kind: 'ledger.reported',
+    intentKind: 'ledger.report',
+    actor: options.actor,
+    requestWorldTime: options.requestWorldTime,
+    clientRequestId: options.clientRequestId,
+    payload: { choice },
   }
 }
 
