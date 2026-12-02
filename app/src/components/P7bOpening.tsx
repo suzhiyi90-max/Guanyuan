@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, Check, Clock3, FileCheck2, FileText, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
+import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
 import {
@@ -10,8 +10,10 @@ import {
   issueP7bOpeningDocument,
   loadP7bOpening,
   p7bOpeningConfig,
+  reportP7bLedger,
   type P7bOpeningReceipt,
 } from '../game/p7b-opening'
+import type { LedgerReportChoice } from '../domain/world/document'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 
 type OpeningView =
@@ -32,6 +34,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [advanceError, setAdvanceError] = useState<string | null>(null)
   const [documentPending, setDocumentPending] = useState<string | null>(null)
   const [documentError, setDocumentError] = useState<string | null>(null)
+  const [reportPending, setReportPending] = useState<LedgerReportChoice | null>(null)
+  const [reportError, setReportError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
 
@@ -40,6 +44,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setError(null)
     setAdvanceError(null)
     setDocumentError(null)
+    setReportError(null)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
@@ -100,6 +105,21 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setDocumentPending(documentId)
     setDocumentError(null)
     applyDocumentResult(await decideP7bOpeningDocument(documentId, action))
+  }
+
+  // 报部二选一：只入卷「选了哪一口径」，界面不代写数额、不预判差额性质。
+  const report = async (choice: LedgerReportChoice) => {
+    if (reportPending) return
+    setReportPending(choice)
+    setReportError(null)
+    const result = await reportP7bLedger(choice)
+    if (result.status === 'committed') {
+      setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setReportError(null)
+    } else {
+      setReportError(result.reason)
+    }
+    setReportPending(null)
   }
 
   return (
@@ -258,6 +278,34 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 {documentError && <div className="p7b-opening-error" role="alert">文书未入卷：{documentError}。账本与世界时未改写。</div>}
               </section>
 
+              {(() => {
+                const reported = receipt.documentBoard.reports[0] ?? null
+                return (
+                  <section className="p7b-ledger-report" data-report-plan={receipt.documentBoard.reportPlan} data-report-choice={reported?.choice ?? ''} aria-labelledby="p7b-report-title">
+                    <header>
+                      <BookOpenCheck size={14} />
+                      <b id="p7b-report-title">账房 · 报部</b>
+                      <small>{reported ? `已报部 seq ${reported.seq}` : '两口径待选 · 只入卷一条'}</small>
+                    </header>
+                    {reported ? (
+                      <p className="p7b-report-done" data-report-seq={reported.seq}>
+                        已报部 <b>{reported.label}</b> · {reported.at ?? '时点不可投影'}
+                        <span>一经报部不再改口；账本只留这一句选择，差额性质未定，不改证据与真相。</span>
+                      </p>
+                    ) : (
+                      <>
+                        <p className="p7b-report-note">照簿开报与据实开报二选一。只入卷所选的那一个数：本版不录数额、不结算、不改世界时；报过之后不再改口。</p>
+                        <div className="p7b-report-actions">
+                          <button type="button" className="outline-button" data-ledger-report="book" disabled={reportPending !== null} onClick={() => void report('book')}>{reportPending === 'book' ? '正在报部…' : '照簿开报'}</button>
+                          <button type="button" className="outline-button" data-ledger-report="actual" disabled={reportPending !== null} onClick={() => void report('actual')}>{reportPending === 'actual' ? '正在报部…' : '据实开报'}</button>
+                        </div>
+                      </>
+                    )}
+                    {reportError && <div className="p7b-opening-error" role="alert">报部未入卷：{reportError}。账本与世界时未改写。</div>}
+                  </section>
+                )
+              })()}
+
               <div className="p7b-opening-advance" data-can-advance={receipt.nextStep ? 'true' : 'false'}>
                 <Clock3 size={16} />
                 <div>
@@ -266,7 +314,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     {receipt.nextStep
                       ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
                       : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
-                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开文书链，其余业务 kind 不预支、不伪造。
+                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开文书链与账房报部，其余业务 kind 不预支、不伪造。
                   </p>
                   {advanceError && <div className="p7b-opening-error" role="alert">走时未成：{advanceError}。世界时与账本未改写。</div>}
                 </div>

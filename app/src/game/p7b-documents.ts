@@ -8,6 +8,7 @@
 import type { LedgerEvent } from '../domain/event-ledger'
 import { isFieldValue } from '../domain/shared/field'
 import {
+  planLedgerReport,
   rebuildDocumentProjection,
   type DocumentKind,
   type DocumentStatus,
@@ -76,11 +77,17 @@ export interface P7bDocumentReportView {
   readonly choice: LedgerReportChoice
   readonly label: string
   readonly seq: number
+  /** 报部时点的历法只读投影；无法投影时为 null，界面不得补写。 */
+  readonly at: string | null
 }
+
+export type P7bLedgerReportPlan = 'fresh' | 'already-reported'
 
 export interface P7bDocumentBoard {
   readonly documents: readonly P7bDocumentEntry[]
   readonly reports: readonly P7bDocumentReportView[]
+  /** 报部入口的只读判定：由账本投影给出，界面不另立一套「报过没有」。 */
+  readonly reportPlan: P7bLedgerReportPlan
   /** 投影自报的问题条数（重复签发、未启用 kind、未知文书等）；界面只显示计数，不修账。 */
   readonly issueCount: number
   readonly total: number
@@ -89,6 +96,7 @@ export interface P7bDocumentBoard {
 export const EMPTY_DOCUMENT_BOARD: P7bDocumentBoard = Object.freeze({
   documents: Object.freeze([]),
   reports: Object.freeze([]),
+  reportPlan: 'fresh' as const,
   issueCount: 0,
   total: 0,
 })
@@ -111,10 +119,21 @@ function issuedOriginOf(events: readonly LedgerEvent[]): ReadonlyMap<string, { r
   return origins
 }
 
+/** 报部事件的时点索引：只按 seq 取该事件自己的 requestWorldTime，不推测先后。 */
+function reportedAtOf(events: readonly LedgerEvent[]): ReadonlyMap<number, string | null> {
+  const at = new Map<number, string | null>()
+  for (const event of events) {
+    if (event.kind !== 'ledger.reported') continue
+    at.set(event.seq, projectP7bCalendar(event.requestWorldTime)?.label ?? null)
+  }
+  return at
+}
+
 /** 只读：账本 → 文书板。任何分支都不回写事件、不补条、不改序号。 */
 export function projectP7bDocumentBoard(events: readonly LedgerEvent[]): P7bDocumentBoard {
   const projection = rebuildDocumentProjection(events)
   const origins = issuedOriginOf(events)
+  const reportedAt = reportedAtOf(events)
   const documents = projection.documents.map(document => {
     const id = String(document.id)
     const origin = origins.get(id)
@@ -146,7 +165,9 @@ export function projectP7bDocumentBoard(events: readonly LedgerEvent[]): P7bDocu
       choice: report.choice,
       label: P7B_LEDGER_REPORT_LABEL[report.choice] ?? report.choice,
       seq: report.seq,
+      at: reportedAt.get(report.seq) ?? null,
     }))),
+    reportPlan: planLedgerReport(projection.reports),
     issueCount: projection.issues.length,
     total: documents.length,
   })

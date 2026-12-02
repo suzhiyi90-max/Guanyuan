@@ -636,6 +636,15 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-document-closed { margin-top: 5px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-documents-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 9px; }
 .p7b-documents-foot > small { flex: 1 1 200px; min-width: 0; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.p7b-ledger-report { margin-top: 12px; padding: 11px 12px; border: 1px solid #778a7b33; background: #6f7f4a08; }
+.p7b-ledger-report > header { display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); }
+.p7b-ledger-report > header > b { margin-left: 0; color: var(--ink-0); font: 600 11px var(--serif); }
+.p7b-ledger-report > header > small { margin-left: auto; color: var(--ink-3); font: 7.5px var(--serif); text-align: right; white-space: nowrap; }
+.p7b-report-note { margin-top: 7px; color: var(--ink-2); font: 8px/1.75 var(--serif); }
+.p7b-report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.p7b-report-done { margin-top: 7px; color: var(--ink-1); font: 8.5px/1.75 var(--serif); overflow-wrap: anywhere; }
+.p7b-report-done > b { color: var(--cinnabar-dark); font: 600 9.5px var(--serif); }
+.p7b-report-done > span { display: block; margin-top: 3px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-opening-advance { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 11px 12px; border: 1px dashed #b58a4266; background: #b58a420a; }
 .p7b-opening-advance > svg { flex: none; margin-top: 2px; color: var(--cinnabar-dark); }
 .p7b-opening-advance > div { flex: 1; min-width: 0; }
@@ -659,6 +668,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .p7b-opening-receipt header > b { width: 100%; margin-left: 0; }
   .p7b-opening-advance { flex-wrap: wrap; }
   .p7b-opening-advance button { width: 100%; }
+}
+@media (max-width: 560px) {
+  .p7b-ledger-report > header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 3px 8px; }
+  .p7b-ledger-report > header > small { grid-column: 1 / -1; margin-left: 0; text-align: left; }
 }
 .exam-preview-backdrop { background: #14110ec9; }
 .exam-preview-paper { width: min(1280px, calc(100% - 48px)); height: min(94vh, 1040px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #cdbfa8; background: var(--paper-0); box-shadow: 0 28px 90px #0007; }

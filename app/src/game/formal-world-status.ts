@@ -34,6 +34,8 @@ export interface FormalWorldView {
   readonly trailNote: string
   /** 已入卷文书件数（只读投影，未立时为 0）；存档与案头同读一处，不各算一套。 */
   readonly documentCount: number
+  /** 已报部口径（账本投影）；未报部为 null，界面不得据本地状态推断报过。 */
+  readonly reportLabel: string | null
   /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
   readonly canOpen: boolean
 }
@@ -50,19 +52,24 @@ function tailOf(worldId: string): string {
 
 function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): FormalWorldView {
   const calendar = receipt.calendarLabel ?? 'worldDay 1 · 晨'
+  const reported = receipt.documentBoard.reports[0] ?? null
+  const base = state === 'stale'
+    ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
+    : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`
   return Object.freeze({
     state,
     scope: formalWorldScopeLabel(),
-    headline: `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件 · 文书 ${receipt.documentBoard.total} 件`,
-    detail: state === 'stale'
-      ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
-      : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`,
+    headline: reported
+      ? `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件 · 文书 ${receipt.documentBoard.total} 件 · 报部 ${reported.label}`
+      : `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件 · 文书 ${receipt.documentBoard.total} 件`,
+    detail: base,
     worldId: receipt.worldId,
     worldTail: tailOf(receipt.worldId),
     eventCount: receipt.eventCount,
     trail: receipt.trail,
     trailNote: trailNoteOf(receipt.trail),
     documentCount: receipt.documentBoard.total,
+    reportLabel: reported?.label ?? null,
     canOpen: true,
   })
 }
@@ -82,6 +89,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
+      reportLabel: null,
       canOpen: true,
     })
   }
@@ -97,6 +105,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
+      reportLabel: null,
       canOpen: true,
     })
   }
@@ -111,6 +120,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     trail: EMPTY_TRAIL,
     trailNote: '',
     documentCount: 0,
+    reportLabel: null,
     canOpen: true,
   })
 }

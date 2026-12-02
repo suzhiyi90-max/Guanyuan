@@ -1,6 +1,6 @@
 import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
 import type { StreamCursor } from '../domain/event-replay'
-import { rebuildDocumentProjection } from '../domain/world/document'
+import { rebuildDocumentProjection, planLedgerReport, type LedgerReportChoice } from '../domain/world/document'
 import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
@@ -558,5 +558,21 @@ export async function decideP7bOpeningDocument(
         note: { kind: 'unknown' },
       },
     }
+  })
+}
+
+/**
+ * 账房报部二选一（照簿开报 / 据实开报）。
+ *
+ * - 载荷只有 `choice`（C-BIZ 冻结形状）：本版不录数额、不结算、不改世界时。
+ * - 前置由 `planLedgerReport` 按账本投影给出，界面不另立「报过没有」的一套；
+ *   一经报部不再改口，重复报部由命令层与投影两处拒。
+ * - 只写一条 `ledger.reported`，不动存档、不动预览档。
+ */
+export async function reportP7bLedger(choice: LedgerReportChoice): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildDocumentProjection(context.events)
+    if (planLedgerReport(projection.reports) !== 'fresh') return { blocked: 'p7b-ledger-already-reported' }
+    return { intentKind: 'ledger.report', payload: { choice } }
   })
 }
