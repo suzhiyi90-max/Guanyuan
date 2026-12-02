@@ -68,7 +68,8 @@ export interface P7bDocumentEntry {
   /** 签发事件的账本序号；0 表示签发位置未在账本中定位到（异常只报不改）。 */
   readonly seq: number
   readonly issuedAt: string | null
-  /** 只放行「已签发」文书的批语动作，其余状态在界面上不提供入口。 */
+  /** 只放行「已签发」文书的出示与批语动作，其余状态在界面上不提供入口。 */
+  readonly canPresent: boolean
   readonly canDecide: boolean
   /** 已批准文书才可用印；已用印文书才可归档。均由账本当前状态派生。 */
   readonly canSeal: boolean
@@ -158,6 +159,7 @@ export function projectP7bDocumentBoard(events: readonly LedgerEvent[]): P7bDocu
       version: document.version,
       seq: origin?.seq ?? 0,
       issuedAt: origin?.at ?? null,
+      canPresent: document.status === 'issued',
       canDecide: document.status === 'issued',
       canSeal: document.status === 'endorsed',
       canFile: document.status === 'sealed',

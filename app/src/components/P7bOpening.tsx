@@ -119,7 +119,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     }
   }
 
-  const transition = async (documentId: string, action: 'sealed' | 'filed') => {
+  const transition = async (documentId: string, action: 'presented' | 'sealed' | 'filed') => {
     if (documentPending) return
     setDocumentPending(`${documentId}:${action}`)
     setDocumentError(null)
@@ -303,13 +303,14 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                               </div>
                             </div>
                           )}
-                          {(document.canSeal || document.canFile) && (
+                          {(document.canPresent || document.canSeal || document.canFile) && (
                             <div className="p7b-document-actions">
+                              {document.canPresent && <button type="button" className="outline-button" data-document-transition="presented" disabled={configReadOnly || documentPending !== null} onClick={() => void transition(document.id, 'presented')}>{documentPending === `${document.id}:presented` ? '正在出示…' : '出示留痕'}</button>}
                               {document.canSeal && <button type="button" className="outline-button" data-document-transition="sealed" disabled={configReadOnly || documentPending !== null} onClick={() => void transition(document.id, 'sealed')}>{documentPending === `${document.id}:sealed` ? '正在用印…' : '用印'}</button>}
                               {document.canFile && <button type="button" className="outline-button" data-document-transition="filed" disabled={configReadOnly || documentPending !== null} onClick={() => void transition(document.id, 'filed')}>{documentPending === `${document.id}:filed` ? '正在归档…' : '归档'}</button>}
                             </div>
                           )}
-                          {!document.canDecide && !document.canSeal && !document.canFile && (
+                          {!document.canPresent && !document.canDecide && !document.canSeal && !document.canFile && (
                             <p className="p7b-document-closed">{document.status === 'filed' ? '此文书已归档；完整流转按账本回放。' : document.status === 'rejected' ? '此文书已驳回；流转与批语均按账本回放。' : '此文书已结批；流转与批语均按账本回放。'}</p>
                           )}
                         </li>

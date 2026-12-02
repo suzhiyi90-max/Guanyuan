@@ -590,19 +590,23 @@ export async function decideP7bOpeningDocument(
 }
 
 /**
- * 结批后的文书收口：已批准 → 用印 → 归档。
+ * 文书流转：已签发 → 出示（仍可结批）；已批准 → 用印 → 归档。
  *
- * 驳回不在本路径另行转正或归档；未知文书与越序动作在提交前拒绝。
- * 用印、归档都只追加既有 document.transitioned，note 保持 unknown，不代写批语。
+ * 出示保持已签发状态并递增版本；驳回不在本路径另行转正或归档。
+ * 未知文书与越序动作在提交前拒绝；三类动作只追加既有 document.transitioned，
+ * note 保持 unknown，不代写批语。
  */
 export async function transitionP7bOpeningDocument(
   documentId: string,
-  action: 'sealed' | 'filed',
+  action: 'presented' | 'sealed' | 'filed',
 ): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildDocumentProjection(context.events)
     const current = projection.documents.find(item => String(item.id) === documentId)
     if (!current) return { blocked: 'p7b-document-unknown' }
+    if (action === 'presented' && current.status !== 'issued') {
+      return { blocked: 'p7b-document-present-requires-issued' }
+    }
     if (action === 'sealed' && current.status !== 'endorsed') {
       return { blocked: 'p7b-document-seal-requires-endorsed' }
     }

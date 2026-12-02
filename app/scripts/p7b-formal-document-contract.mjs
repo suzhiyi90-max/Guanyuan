@@ -4,7 +4,7 @@
  * 两条真实用户路径：
  * A. 立卷后案头签一份详文，填写玩家批语并批准，再依次用印、归档；事务盘最近条目
  *    与存档栏同读账本，收卷重开后完整流转仍在。
- * B. 再签呈文、以空白批语批驳并再次重开，呈文保持驳回终态与 unknown 留白。
+ * B. 再签呈文、出示留痕后以空白批语批驳并再次重开，出示与驳回均按账本回放。
  *
  * 边界（不掩盖）：
  * - 只写既有 document.issued / document.transitioned 两条意图，不新增 kind、不升 registry 版本。
@@ -246,6 +246,20 @@ try {
   assert(afterChengwen.length === 7 && afterChengwen[6].kind === 'document.issued', `呈文应只追加第 7 件签发事件: ${JSON.stringify(afterChengwen)}`)
   assert(afterChengwen[6].source === 'player-command' && afterChengwen[6].document?.kind === 'chengwen', `呈文事件来源或种类不符: ${JSON.stringify(afterChengwen[6])}`)
   assert(afterChengwen[6].document?.issuer === personId && afterChengwen[6].document?.holder === personId, '呈文签发人/持有人应为本卷玩家')
+  assert(withChengwen[1].transitions.join(',') === 'presented', `已签发呈文应给出示入口: ${withChengwen[1].transitions.join(',')}`)
+
+  // 路径 B：出示只留一条 presented 事实，状态仍为已签发、版本递增，之后仍可批语。
+  await page.locator('[data-document-transition="presented"]').click()
+  await page.waitForFunction(() => {
+    const cards = document.querySelectorAll('.p7b-documents-list > li')
+    return cards.length === 2 && cards[1]?.querySelector('.p7b-document-meta')?.textContent?.includes('出示 seq 8')
+  }, null, { timeout: 25000 })
+  const presented = await documentCards()
+  assert(presented[1].status === 'issued' && presented[1].head.includes('第 2 版'), `出示后应保持已签发并递增版本: ${JSON.stringify(presented[1])}`)
+  assert(presented[1].decide.join(',') === 'endorsed,rejected', '出示后不应关闭批语入口')
+  const afterPresent = await ledgerRows(worldId)
+  assert(afterPresent.length === 8 && afterPresent[7].action === 'presented', `出示应只追加第 8 件 presented 事件: ${JSON.stringify(afterPresent)}`)
+  assert(JSON.stringify(afterPresent[7].note) === JSON.stringify({ kind: 'unknown' }), '出示不应代写批语')
 
   // 同一真实路径补看输入态：窄屏可完整输入，随后用纯空白覆盖以验 unknown。
   await page.locator('[data-document-note]').fill('待核，不预写结论')
@@ -261,9 +275,9 @@ try {
     return api.decideP7bOpeningDocument(id, 'rejected', '长'.repeat(241))
   }, withChengwen[1].id)
   assert(overlong.status === 'blocked' && overlong.reason === 'p7b-document-note-too-long', `超长批语未被命令边界拒绝: ${JSON.stringify(overlong)}`)
-  assert((await ledgerRows(worldId)).length === 7, '超长批语拒绝后账本不应新增事件')
+  assert((await ledgerRows(worldId)).length === 8, '超长批语拒绝后账本不应新增事件')
 
-  // 路径 B：呈文以纯空白批语批驳，仍按旧口径写 unknown，不伪造玩家意见。
+  // 路径 B：呈文出示后以纯空白批语批驳，仍按旧口径写 unknown，不伪造玩家意见。
   await page.locator('[data-document-note]').fill('   ')
   await page.locator('[data-document-decide="rejected"]').click()
   await page.waitForFunction(() => {
@@ -271,25 +285,31 @@ try {
     return cards.length === 2 && cards[1]?.getAttribute('data-document-status') === 'rejected'
   }, null, { timeout: 25000 })
   const rejected = await documentCards()
-  assert(rejected[1].statusLabel === '已驳' && rejected[1].head.includes('第 2 版'), `呈文批驳状态不符: ${JSON.stringify(rejected[1])}`)
+  assert(rejected[1].statusLabel === '已驳' && rejected[1].head.includes('第 3 版'), `呈文出示后批驳状态或版本不符: ${JSON.stringify(rejected[1])}`)
   assert(rejected[1].notes.includes('批语留白'), `空白批语应如实显示留白: ${JSON.stringify(rejected[1].notes)}`)
-  assert(rejected[1].transitions.length === 0, `驳回文书不应进入本节点的用印／归档路径: ${rejected[1].transitions.join(',')}`)
+  assert(rejected[1].transitions.length === 0, `驳回文书不应再出现出示／用印／归档路径: ${rejected[1].transitions.join(',')}`)
   const afterReject = await ledgerRows(worldId)
-  assert(afterReject.length === 8 && afterReject[7].kind === 'document.transitioned', `批驳应只追加第 8 件流转事件: ${JSON.stringify(afterReject)}`)
-  assert(afterReject[7].action === 'rejected' && JSON.stringify(afterReject[7].note) === JSON.stringify({ kind: 'unknown' }), `空白批语应写 unknown: ${JSON.stringify(afterReject[7])}`)
+  assert(afterReject.length === 9 && afterReject[8].kind === 'document.transitioned', `批驳应只追加第 9 件流转事件: ${JSON.stringify(afterReject)}`)
+  assert(afterReject[8].action === 'rejected' && JSON.stringify(afterReject[8].note) === JSON.stringify({ kind: 'unknown' }), `空白批语应写 unknown: ${JSON.stringify(afterReject[8])}`)
   const rejectedFile = await page.evaluate(async id => {
     const api = await import('/src/game/p7b-opening.ts')
     return api.transitionP7bOpeningDocument(id, 'filed')
   }, rejected[1].id)
   assert(rejectedFile.status === 'blocked' && rejectedFile.reason === 'p7b-document-file-requires-sealed', `驳回后归档未被拒绝: ${JSON.stringify(rejectedFile)}`)
-  assert((await ledgerRows(worldId)).length === 8, '驳回后归档拒绝不得新增事件')
+  assert((await ledgerRows(worldId)).length === 9, '驳回后归档拒绝不得新增事件')
+  const rejectedPresent = await page.evaluate(async id => {
+    const api = await import('/src/game/p7b-opening.ts')
+    return api.transitionP7bOpeningDocument(id, 'presented')
+  }, rejected[1].id)
+  assert(rejectedPresent.status === 'blocked' && rejectedPresent.reason === 'p7b-document-present-requires-issued', `驳回后出示未被拒绝: ${JSON.stringify(rejectedPresent)}`)
+  assert((await ledgerRows(worldId)).length === 9, '驳回后出示拒绝不得新增事件')
 
   await page.getByRole('button', { name: '收起正式开局卷' }).click()
   await openFormalFromSave()
   await waitForDocuments(2)
   const replayedBoth = await documentCards()
   assert(replayedBoth[0].head.includes('详文') && replayedBoth[0].status === 'filed' && replayedBoth[0].head.includes('第 4 版') && replayedBoth[0].notes.includes('批语：所陈尚可，准。'), `重开后详文收口或批语丢失: ${JSON.stringify(replayedBoth)}`)
-  assert(replayedBoth[1].head.includes('呈文') && replayedBoth[1].status === 'rejected' && replayedBoth[1].notes.includes('批语留白'), `重开后呈文状态或留白丢失: ${JSON.stringify(replayedBoth)}`)
+  assert(replayedBoth[1].head.includes('呈文') && replayedBoth[1].head.includes('第 3 版') && replayedBoth[1].status === 'rejected' && replayedBoth[1].meta.includes('出示 seq 8') && replayedBoth[1].notes.includes('批语留白'), `重开后呈文出示、状态或留白丢失: ${JSON.stringify(replayedBoth)}`)
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: 980 })
@@ -309,11 +329,11 @@ try {
   }
 
   const finalRows = await ledgerRows(worldId)
-  assert(finalRows.length === 8, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
+  assert(finalRows.length === 9, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
   const finalSentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
   assert(finalSentinel === 'document-sentinel', `重开后 guanyuan.save.v1 被改写: ${finalSentinel}`)
 
-  console.log(`P7b formal document contract: passed (world=${tail}, ledger=8, documents=2, xiangwen=filed-v4-player-note, chengwen=rejected-v2-unknown-note)`)
+  console.log(`P7b formal document contract: passed (world=${tail}, ledger=9, documents=2, xiangwen=filed-v4-player-note, chengwen=presented-rejected-v3-unknown-note)`)
 } finally {
   await browser.close()
 }
