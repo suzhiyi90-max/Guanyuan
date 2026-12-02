@@ -1,4 +1,6 @@
-import type { LedgerEvent, WorldId } from '../domain/event-ledger'
+import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
+import type { StreamCursor } from '../domain/event-replay'
+import { rebuildDocumentProjection } from '../domain/world/document'
 import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
@@ -17,6 +19,7 @@ import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '..
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
+import { projectP7bDocumentBoard, type P7bDocumentBoard } from './p7b-documents'
 
 function stableJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value)
@@ -101,6 +104,8 @@ export interface P7bOpeningReceipt {
   readonly streamHead: number
   /** 只读账本尾迹：本卷已入卷事件的投影，供案头/事务盘/存档检阅，不参与判定。 */
   readonly trail: P7bWorldTrail
+  /** 只读文书板：由 document.issued / document.transitioned 重建，界面不得据文书名反推内容。 */
+  readonly documentBoard: P7bDocumentBoard
 }
 
 /** 只读事件尾迹条目：标签由 kind 映射，时间由历法只读投影得出，不改写账本。 */
@@ -130,6 +135,9 @@ const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'world.initialized': '建立世界',
   'person.created': '立玩家履历',
   'world.time.advanced': '推进世界时',
+  'document.issued': '签发文书',
+  'document.transitioned': '文书流转',
+  'ledger.reported': '账目报部',
 })
 
 function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
@@ -315,6 +323,7 @@ async function readReceipt(
       relationCount: aggregate.society.relations.length,
       streamHead: loaded.metadata.streamHead.seq,
       trail: projectWorldTrail(loaded.ledger.events),
+      documentBoard: projectP7bDocumentBoard(loaded.ledger.events),
     }),
   })
 }
@@ -413,4 +422,141 @@ export async function createP7bOpening(displayName: string): Promise<P7bOpeningC
   } catch (error) {
     return { status: 'rejected', reason: openingRejectionReason(error) }
   }
+}
+
+/** 本轮可选签发种类：只放 C-BIZ 首版启用的详文与呈文，其余 kind 仍只登记枚举。 */
+export type P7bIssuableDocumentKind = 'xiangwen' | 'chengwen'
+
+export type P7bDocumentCommandResult =
+  | { readonly status: 'committed'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'blocked'; readonly reason: string }
+
+interface P7bPlayerCommandContext {
+  readonly worldId: WorldId
+  readonly personId: string
+  readonly worldTime: WorldTime
+  readonly head: StreamCursor
+  readonly events: readonly LedgerEvent[]
+}
+
+type P7bPlayerCommandPlan = { readonly intentKind: string; readonly payload: JsonValue }
+type P7bPlayerCommandPlanResult = P7bPlayerCommandPlan | { readonly blocked: string }
+
+/**
+ * 正式卷玩家命令的公共前置：只读 peek 身份、读预约与绑定、读账本与聚合，再交回调组载荷。
+ *
+ * 与走时同一条通路：只经既有 `WorldCommandPort` 提交既有意图，不新增 kind、
+ * 不升 registry 版本、不加信封字段；受理失败原样带出，不重试掩盖。
+ */
+async function runP7bPlayerCommand(
+  build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
+): Promise<P7bDocumentCommandResult> {
+  try {
+    const runtime = getBrowserRuntime()
+    const ownerId = peekBrowserLocalOwnerId()
+    if (!ownerId) return { status: 'blocked', reason: 'p7b-document-no-owner' }
+    const reservation = await runtime.readReservation(ownerId)
+    if (!reservation) return { status: 'blocked', reason: 'p7b-document-no-world' }
+    if (reservation.state !== 'binding-finalized') return { status: 'blocked', reason: 'p7b-document-world-incomplete' }
+    const binding = await runtime.readOwnerPersonBinding(ownerId)
+    if (!binding || binding.worldId !== reservation.worldId) {
+      return { status: 'blocked', reason: 'p7b-document-binding-mismatch' }
+    }
+    const loaded = await runtime.loadLedger(reservation.worldId)
+    if (loaded.status !== 'loaded') {
+      return { status: 'blocked', reason: loaded.status === 'rejected' ? loaded.reason : 'p7b-document-ledger-missing' }
+    }
+    const adapter = runtime.createWorldAdapter(reservation.worldId, reservation.worldStartTime)
+    const aggregate = await adapter.queries.read(reservation.worldId)
+    if (!aggregate) return { status: 'blocked', reason: 'p7b-document-projection-unavailable' }
+    const plan = build({
+      worldId: reservation.worldId,
+      personId: String(binding.personId),
+      worldTime: Object.freeze({ ...aggregate.worldTime }),
+      head: aggregate.streamHead,
+      events: loaded.ledger.events,
+    })
+    if ('blocked' in plan) return { status: 'blocked', reason: plan.blocked }
+    const submitted = await adapter.commands.submit({
+      worldId: reservation.worldId,
+      clientRequestId: `req:p7b:${plan.intentKind}:${globalThis.crypto.randomUUID()}`,
+      actor: String(binding.personId),
+      source: 'player-command',
+      intentKind: plan.intentKind,
+      requestedAt: Object.freeze({ ...aggregate.worldTime }),
+      expectedHead: aggregate.streamHead,
+      payload: plan.payload,
+    })
+    if (submitted.status === 'rejected' || submitted.status === 'conflict') {
+      return { status: 'blocked', reason: `p7b-document-${submitted.status}:${submitted.reason}` }
+    }
+    const next = await readReceipt(runtime, ownerId, reservation.worldId)
+    if (next.status === 'ready' || next.status === 'stale') return { status: 'committed', receipt: next.receipt }
+    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-document-receipt-unavailable' }
+  } catch (error) {
+    return { status: 'blocked', reason: openingRejectionReason(error) }
+  }
+}
+
+/**
+ * 案头签发一份文书（本版只开详文与呈文）。
+ *
+ * - 签发人、持有人都是本卷玩家；副本来源记 `not-generated`，不伪造抄本。
+ * - 文书 id 用「世界 + 签发时的账本长度」拼装；重复签发由命令层与投影两处拒。
+ * - 只写一条 `document.issued`：不结算事务、不改世界时、不动存档。
+ */
+export async function issueP7bOpeningDocument(
+  kind: P7bIssuableDocumentKind = 'xiangwen',
+): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildDocumentProjection(context.events)
+    const id = `document:${context.worldId}:${context.events.length + 1}`
+    if (projection.documents.some(item => String(item.id) === id)) {
+      return { blocked: 'p7b-document-id-collision' }
+    }
+    return {
+      intentKind: 'document.issue',
+      payload: {
+        document: {
+          id,
+          kind,
+          issuer: context.personId,
+          holder: context.personId,
+          copyOf: { kind: 'not-generated' },
+          version: 1,
+          subjectRefs: [],
+          visibility: { observer: context.personId, level: 'private' },
+          status: 'issued',
+        },
+      },
+    }
+  })
+}
+
+/**
+ * 对一份「已签发」文书下一句批语（准／驳）。
+ *
+ * 前置只认账本投影里的当前状态：已经批过、驳过或未知文书一律拒绝，
+ * 不在界面预扣、不凭本地缓存判重。批语内容不由界面代写，用 `unknown` 字段如实留空。
+ */
+export async function decideP7bOpeningDocument(
+  documentId: string,
+  action: 'endorsed' | 'rejected',
+): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildDocumentProjection(context.events)
+    const current = projection.documents.find(item => String(item.id) === documentId)
+    if (!current) return { blocked: 'p7b-document-unknown' }
+    if (current.status !== 'issued') return { blocked: 'p7b-document-not-open' }
+    return {
+      intentKind: 'document.transition',
+      payload: {
+        documentId,
+        action,
+        actor: context.personId,
+        at: { day: context.worldTime.day, period: context.worldTime.period },
+        note: { kind: 'unknown' },
+      },
+    }
+  })
 }

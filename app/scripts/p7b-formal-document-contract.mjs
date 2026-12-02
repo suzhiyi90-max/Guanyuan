@@ -1,0 +1,212 @@
+/**
+ * P7b 交接 E / 正式卷文书链最小可用路径 定向契约。
+ *
+ * 两条真实用户路径：
+ * A. 立卷后案头签一份详文：入卷一条 document.issued、文书卡显示「详文 · 第 1 版 · 已签发」，
+ *    账本第 3 件即该签发事件；下批语「批（准）」后升至第 2 版并留一条流转。
+ * B. 收卷 → 存档栏与案头头条同源显示「文书 1 件」；重开开局卷（重新从 IndexedDB 读数）
+ *    文书仍在、状态已批，批语入口不再出现。
+ *
+ * 边界（不掩盖）：
+ * - 只写既有 document.issued / document.transitioned 两条意图，不新增 kind、不升 registry 版本。
+ * - 不碰 guanyuan.save.v1（sentinel 前后一致），不迁移预览档、不改世界时。
+ * - 不验并发双提交、不验批语文案（批语由界面留空为 unknown 字段）。
+ */
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5521'
+const out = process.env.P7B_DOCUMENT_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7b-document`
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+const page = await context.newPage()
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message)
+}
+const flat = value => value.replace(/\s+/g, ' ').trim()
+
+const ledgerRows = worldId => page.evaluate(async id => {
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open('guanyuan-w6-runtime', 1)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('indexeddb-open-failed'))
+  })
+  const rows = await new Promise((resolve, reject) => {
+    const transaction = db.transaction('worldEvents', 'readonly')
+    const request = transaction.objectStore('worldEvents').index('worldId').getAll(id)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('indexeddb-read-failed'))
+  })
+  db.close()
+  return rows.map(row => ({
+    seq: row.seq,
+    kind: row.event?.kind,
+    source: row.event?.source,
+    actor: row.event?.actor,
+    document: row.event?.payload?.document,
+    documentId: row.event?.payload?.documentId,
+    action: row.event?.payload?.action,
+    note: row.event?.payload?.note,
+  })).sort((a, b) => a.seq - b.seq)
+}, worldId)
+
+const documentCards = () => page.locator('.p7b-documents-list > li').evaluateAll(nodes => nodes.map(node => ({
+  id: node.getAttribute('data-document-id'),
+  status: node.getAttribute('data-document-status'),
+  statusLabel: node.querySelector('[data-document-status-label]')?.textContent?.trim() ?? '',
+  head: node.querySelector('.p7b-document-head')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  meta: node.querySelector('.p7b-document-meta')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  decide: [...node.querySelectorAll('[data-document-decide]')].map(button => button.getAttribute('data-document-decide')),
+})))
+
+const waitForDocuments = count => page.waitForFunction(expected => {
+  return document.querySelectorAll('.p7b-documents-list > li').length === expected
+}, count, { timeout: 25000 })
+
+const openFormalFromSave = async () => {
+  await page.locator('.goal-seal').click()
+  await page.locator('.save-folio').waitFor({ state: 'visible' })
+  await page.locator('.save-folio-head').click()
+  await page.locator('.save-folio-formal').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: /P7b 嘉靖二年·沛县 · 正式开局/ }).click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+}
+
+try {
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.locator('.prologue').waitFor({ state: 'visible' })
+  await page.evaluate(() => localStorage.setItem('guanyuan.save.v1', 'document-sentinel'))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.prologue').waitFor({ state: 'visible' })
+
+  await page.locator('.goal-card').first().click()
+  await page.locator('.start-button').click()
+  await page.locator('.prologue').waitFor({ state: 'detached' })
+  await page.locator('.today-aside').waitFor({ state: 'visible' })
+
+  // 立卷
+  await openFormalFromSave()
+  await page.locator('#p7b-player-name').fill('陈生')
+  await page.getByRole('button', { name: '建立正式开局卷' }).click()
+  const receipt = page.locator('.p7b-opening-receipt')
+  await receipt.waitFor({ state: 'visible', timeout: 30000 })
+  const worldId = await receipt.getAttribute('data-world-id')
+  assert(Boolean(worldId), '正式回执缺 data-world-id')
+  const tail = worldId.slice(-8)
+
+  const playerRow = page.locator('.p7b-opening-receipt dl > div').filter({ hasText: '玩家' })
+  const personId = flat(await playerRow.locator('dd').innerText())
+  assert(personId.length > 0, '回执缺玩家 personId')
+
+  // 路径 A：立卷时还没有文书。
+  const board = page.locator('.p7b-opening-documents')
+  await board.waitFor({ state: 'visible' })
+  assert(await board.getAttribute('data-document-count') === '0', '立卷时文书件数应为 0')
+  assert(await page.locator('.p7b-documents-list > li').count() === 0, '立卷时不应有文书卡')
+  assert(flat(await board.innerText()).includes('尚无文书'), `空态文案不符: ${flat(await board.innerText())}`)
+
+  // 签发一份详文
+  await page.locator('[data-issue-document="xiangwen"]').click()
+  await waitForDocuments(1)
+  const issued = await documentCards()
+  assert(issued.length === 1, `签发后应有一张文书卡，实得 ${issued.length}`)
+  assert(issued[0].head.includes('详文'), `文书种类应为详文: ${issued[0].head}`)
+  assert(issued[0].head.includes('第 1 版'), `新签发应为第 1 版: ${issued[0].head}`)
+  assert(issued[0].status === 'issued' && issued[0].statusLabel === '已签发', `新签发状态不符: ${JSON.stringify(issued[0])}`)
+  assert(issued[0].meta.includes('签发 seq 3'), `签发序号应为账本第 3 件: ${issued[0].meta}`)
+  assert(issued[0].decide.join(',') === 'endorsed,rejected', `已签发文书应给两条批语入口: ${issued[0].decide.join(',')}`)
+  assert(await board.getAttribute('data-document-count') === '1', '文书件数未随签发更新')
+  assert(flat(await page.locator('.p7b-opening-trail header').innerText()).includes('序列 1–3 连续'), '签发后账本序列自检不符')
+
+  const afterIssue = await ledgerRows(worldId)
+  assert(afterIssue.length === 3, `签发后账本应为 3 件，实得 ${afterIssue.length}`)
+  assert(afterIssue[2].kind === 'document.issued', `第 3 件应为 document.issued: ${afterIssue[2].kind}`)
+  assert(afterIssue[2].source === 'player-command', `签发来源应为 player-command: ${afterIssue[2].source}`)
+  assert(afterIssue[2].document?.kind === 'xiangwen', `签发种类应为 xiangwen: ${JSON.stringify(afterIssue[2].document)}`)
+  assert(afterIssue[2].document?.version === 1 && afterIssue[2].document?.status === 'issued', '签发文书的版本/状态不符')
+  assert(afterIssue[2].document?.issuer === personId && afterIssue[2].document?.holder === personId, `签发人/持有人应为本卷玩家: ${JSON.stringify(afterIssue[2].document)}`)
+  assert(JSON.stringify(afterIssue[2].document?.copyOf) === JSON.stringify({ kind: 'not-generated' }), `副本来源应留空: ${JSON.stringify(afterIssue[2].document?.copyOf)}`)
+
+  // 批（准）
+  await page.locator('[data-document-decide="endorsed"]').first().click()
+  await page.waitForFunction(() => {
+    const node = document.querySelector('.p7b-documents-list > li')
+    return Boolean(node) && node.getAttribute('data-document-status') === 'endorsed'
+  }, null, { timeout: 25000 })
+  const decided = await documentCards()
+  assert(decided[0].head.includes('第 2 版'), `批后应升到第 2 版: ${decided[0].head}`)
+  assert(decided[0].statusLabel === '已批', `批后状态应为已批: ${decided[0].statusLabel}`)
+  assert(decided[0].meta.includes('批（准） seq 4'), `流转行应记批（准）: ${decided[0].meta}`)
+  assert(decided[0].decide.length === 0, `已批文书不应再出现批语入口: ${decided[0].decide.join(',')}`)
+
+  const afterDecide = await ledgerRows(worldId)
+  assert(afterDecide.length === 4, `批后账本应为 4 件，实得 ${afterDecide.length}`)
+  assert(afterDecide[3].kind === 'document.transitioned', `第 4 件应为 document.transitioned: ${afterDecide[3].kind}`)
+  assert(afterDecide[3].action === 'endorsed', `流转动作应为 endorsed: ${afterDecide[3].action}`)
+  assert(JSON.stringify(afterDecide[3].note) === JSON.stringify({ kind: 'unknown' }), `批语应留空为 unknown: ${JSON.stringify(afterDecide[3].note)}`)
+  assert(afterDecide[3].documentId === afterDecide[2].document?.id, '流转未指向同一份文书')
+
+  const sentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
+  assert(sentinel === 'document-sentinel', `guanyuan.save.v1 被改写: ${sentinel}`)
+
+  await receipt.screenshot({ path: `${out}/1440-receipt-document.png` })
+
+  // 路径 B：收卷 → 存档栏与案头头条同源。
+  await page.getByRole('button', { name: '收起正式开局卷' }).click()
+  const strip = page.locator('.today-aside .formal-world-strip')
+  await strip.waitFor({ state: 'visible' })
+  await page.waitForFunction(() => {
+    const node = document.querySelector('.today-aside .formal-world-strip')
+    return Boolean(node) && node.textContent.includes('文书 1 件')
+  }, null, { timeout: 15000 })
+  const stripText = flat(await strip.innerText())
+  assert(stripText.includes('已入卷 4 件'), `案头条件数未更新: ${stripText}`)
+  assert(stripText.includes('文书 1 件'), `案头条未带文书件数: ${stripText}`)
+
+  await page.locator('.goal-seal').click()
+  await page.locator('.save-folio').waitFor({ state: 'visible' })
+  await page.locator('.save-folio-head').click()
+  const formal = page.locator('.save-folio-formal')
+  await formal.waitFor({ state: 'visible' })
+  await page.waitForFunction(() => {
+    const node = document.querySelector('.save-folio-formal-headline')
+    return Boolean(node) && node.textContent.includes('文书 1 件')
+  }, null, { timeout: 15000 })
+  const formalText = flat(await formal.innerText())
+  assert(formalText.includes('已入卷 4 件') && formalText.includes('文书 1 件'), `存档正式卷栏与案头不同源: ${formalText}`)
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 980 })
+    await formal.scrollIntoViewIfNeeded()
+    const box = await formal.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert(box.scroll <= box.client + 1, `${width}px 正式卷栏横向溢出: ${box.scroll}/${box.client}`)
+  }
+
+  // 重开开局卷：重新从 IndexedDB 读数，文书与批语状态必须一致（只读回放）。
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: /P7b 嘉靖二年·沛县 · 正式开局/ }).click()
+  const reopened = page.locator('.p7b-opening-receipt')
+  await reopened.waitFor({ state: 'visible', timeout: 30000 })
+  await waitForDocuments(1)
+  const replayed = await documentCards()
+  assert(replayed[0].status === 'endorsed' && replayed[0].head.includes('第 2 版'), `重开后文书回放不符: ${JSON.stringify(replayed[0])}`)
+  assert(replayed[0].decide.length === 0, '重开后已批文书仍出现批语入口')
+  assert(replayed[0].meta.includes('批（准） seq 4'), `重开后流转溯源缺失: ${replayed[0].meta}`)
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 980 })
+    const box = await page.locator('.p7b-opening-documents').evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert(box.scroll <= box.client + 1, `${width}px 文书块横向溢出: ${box.scroll}/${box.client}`)
+    await page.locator('.p7b-opening-documents').screenshot({ path: `${out}/${width}-documents.png` })
+  }
+
+  const finalRows = await ledgerRows(worldId)
+  assert(finalRows.length === 4, `只读重开后账本不应新增事件，实得 ${finalRows.length}`)
+  const finalSentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
+  assert(finalSentinel === 'document-sentinel', `重开后 guanyuan.save.v1 被改写: ${finalSentinel}`)
+
+  console.log(`P7b formal document contract: passed (world=${tail}, ledger=4, documents=1, endorsed=v2)`)
+} finally {
+  await browser.close()
+}

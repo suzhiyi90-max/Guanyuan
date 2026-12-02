@@ -32,6 +32,8 @@ export interface FormalWorldView {
   readonly trail: P7bWorldTrail
   /** 序列自检结论：连续或断档，均由账本 seq 实测得出。 */
   readonly trailNote: string
+  /** 已入卷文书件数（只读投影，未立时为 0）；存档与案头同读一处，不各算一套。 */
+  readonly documentCount: number
   /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
   readonly canOpen: boolean
 }
@@ -51,7 +53,7 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
   return Object.freeze({
     state,
     scope: formalWorldScopeLabel(),
-    headline: `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件`,
+    headline: `正式开局卷 · ${calendar} · 已入卷 ${receipt.eventCount} 件 · 文书 ${receipt.documentBoard.total} 件`,
     detail: state === 'stale'
       ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
       : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`,
@@ -60,6 +62,7 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     eventCount: receipt.eventCount,
     trail: receipt.trail,
     trailNote: trailNoteOf(receipt.trail),
+    documentCount: receipt.documentBoard.total,
     canOpen: true,
   })
 }
@@ -78,6 +81,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       eventCount: null,
       trail: EMPTY_TRAIL,
       trailNote: '',
+      documentCount: 0,
       canOpen: true,
     })
   }
@@ -92,6 +96,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       eventCount: null,
       trail: EMPTY_TRAIL,
       trailNote: '',
+      documentCount: 0,
       canOpen: true,
     })
   }
@@ -105,6 +110,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     eventCount: null,
     trail: EMPTY_TRAIL,
     trailNote: '',
+    documentCount: 0,
     canOpen: true,
   })
 }

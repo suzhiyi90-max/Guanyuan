@@ -44,6 +44,7 @@ const receipt: P7bOpeningReceipt = Object.freeze({
   relationCount: 0,
   streamHead: 3,
   trail: gappedTrail,
+  documentBoard: Object.freeze({ documents: Object.freeze([]), reports: Object.freeze([]), issueCount: 0, total: 0 }),
 })
 const frozenInput = JSON.stringify(receipt)
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, Check, Clock3, FileCheck2, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
+import { ArrowRight, Check, Clock3, FileCheck2, FileText, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
 import {
   advanceP7bWorldOnePeriod,
   createP7bOpening,
+  decideP7bOpeningDocument,
+  issueP7bOpeningDocument,
   loadP7bOpening,
   p7bOpeningConfig,
   type P7bOpeningReceipt,
@@ -28,6 +30,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [pending, setPending] = useState(false)
   const [advancing, setAdvancing] = useState(false)
   const [advanceError, setAdvanceError] = useState<string | null>(null)
+  const [documentPending, setDocumentPending] = useState<string | null>(null)
+  const [documentError, setDocumentError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
 
@@ -35,6 +39,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setView({ status: 'loading' })
     setError(null)
     setAdvanceError(null)
+    setDocumentError(null)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
@@ -72,6 +77,30 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+
+  const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
+    if (result.status === 'committed') {
+      setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setDocumentError(null)
+    } else {
+      setDocumentError(result.reason)
+    }
+    setDocumentPending(null)
+  }
+
+  const issue = async (kind: 'xiangwen' | 'chengwen') => {
+    if (documentPending) return
+    setDocumentPending('issue')
+    setDocumentError(null)
+    applyDocumentResult(await issueP7bOpeningDocument(kind))
+  }
+
+  const decide = async (documentId: string, action: 'endorsed' | 'rejected') => {
+    if (documentPending) return
+    setDocumentPending(documentId)
+    setDocumentError(null)
+    applyDocumentResult(await decideP7bOpeningDocument(documentId, action))
+  }
 
   return (
     <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
@@ -190,6 +219,45 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 )}
               </div>
 
+              <section className="p7b-opening-documents" data-document-count={receipt.documentBoard.total} aria-labelledby="p7b-documents-title">
+                <header>
+                  <FileText size={14} />
+                  <b id="p7b-documents-title">案头文书 {receipt.documentBoard.total} 件</b>
+                  <small>{receipt.documentBoard.issueCount > 0 ? `投影 ${receipt.documentBoard.issueCount} 条问题 · 只报不改` : '账本唯一出处 · 只读回放'}</small>
+                </header>
+                {receipt.documentBoard.total === 0
+                  ? <p className="p7b-documents-empty">尚无文书。签一份详文只入卷一条签发事件：不改世界时、不结算事务、不写存档。</p>
+                  : (
+                    <ol className="p7b-documents-list" aria-label="本卷文书">
+                      {receipt.documentBoard.documents.map(document => (
+                        <li key={document.id} data-document-id={document.id} data-document-status={document.status}>
+                          <div className="p7b-document-head">
+                            <b>{document.kindLabel}</b>
+                            <small>第 {document.version} 版</small>
+                            <span data-document-status-label>{document.statusLabel}</span>
+                          </div>
+                          <p className="p7b-document-meta">
+                            签发 seq {document.seq} · {document.issuedAt ?? '时点不可投影'}
+                            {document.trace.length > 0 && <> · 流转 {document.trace.map(item => `${item.actionLabel} seq ${item.seq}`).join(' → ')}</>}
+                          </p>
+                          {document.canDecide && (
+                            <div className="p7b-document-actions">
+                              <button type="button" className="outline-button" data-document-decide="endorsed" disabled={documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
+                              <button type="button" className="outline-button" data-document-decide="rejected" disabled={documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
+                            </div>
+                          )}
+                          {!document.canDecide && <p className="p7b-document-closed">已下批语，不再重复用印；批语内容未由界面代写。</p>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                <div className="p7b-documents-foot">
+                  <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue' ? '正在签发…' : '签一份详文'}</button>
+                  <small>签发人与持有人都是本卷玩家；副本来源留空，不伪造抄本。</small>
+                </div>
+                {documentError && <div className="p7b-opening-error" role="alert">文书未入卷：{documentError}。账本与世界时未改写。</div>}
+              </section>
+
               <div className="p7b-opening-advance" data-can-advance={receipt.nextStep ? 'true' : 'false'}>
                 <Clock3 size={16} />
                 <div>
@@ -198,7 +266,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     {receipt.nextStep
                       ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
                       : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
-                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——那些业务 kind 尚未定稿，不预支、不伪造。
+                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开文书链，其余业务 kind 不预支、不伪造。
                   </p>
                   {advanceError && <div className="p7b-opening-error" role="alert">走时未成：{advanceError}。世界时与账本未改写。</div>}
                 </div>

@@ -620,6 +620,22 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-trail li em { color: var(--ink-3); font-style: normal; }
 .p7b-opening-receipt .p7b-opening-trail-toggle { min-height: 36px; margin-top: 8px; padding: 4px 10px; border: 1px dotted #b58a4266; background: #b58a4208; color: var(--ink-2); font: 8px var(--serif); }
 .p7b-opening-receipt .p7b-opening-trail-toggle:hover { color: var(--cinnabar-dark); }
+.p7b-opening-documents { margin-top: 12px; padding: 11px 12px; border: 1px solid #778a7b33; background: #b58a4206; }
+.p7b-opening-documents > header { display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); }
+.p7b-opening-documents > header > b { margin-left: 0; color: var(--ink-0); font: 600 11px var(--serif); }
+.p7b-opening-documents > header > small { margin-left: auto; color: var(--ink-3); font: 7.5px var(--serif); text-align: right; }
+.p7b-documents-empty { margin-top: 8px; color: var(--ink-3); font: 8px/1.75 var(--serif); }
+.p7b-documents-list { display: grid; gap: 8px; margin: 9px 0 0; padding: 0; list-style: none; }
+.p7b-documents-list > li { padding: 8px 9px; border: 1px solid #cdbfa866; background: #fffdf7; }
+.p7b-document-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.p7b-document-head > b { color: var(--ink-0); font: 600 10.5px var(--serif); }
+.p7b-document-head > small { color: var(--ink-3); font: 7.5px var(--serif); font-variant-numeric: tabular-nums; }
+.p7b-document-head > span { margin-left: auto; color: var(--cinnabar-dark); font: 8px var(--serif); white-space: nowrap; }
+.p7b-document-meta { margin-top: 4px; color: var(--ink-2); font: 8px/1.7 var(--serif); overflow-wrap: anywhere; }
+.p7b-document-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+.p7b-document-closed { margin-top: 5px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+.p7b-documents-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 9px; }
+.p7b-documents-foot > small { flex: 1 1 200px; min-width: 0; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-opening-advance { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 11px 12px; border: 1px dashed #b58a4266; background: #b58a420a; }
 .p7b-opening-advance > svg { flex: none; margin-top: 2px; color: var(--cinnabar-dark); }
 .p7b-opening-advance > div { flex: 1; min-width: 0; }
