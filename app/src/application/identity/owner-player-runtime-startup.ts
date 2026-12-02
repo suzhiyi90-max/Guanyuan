@@ -17,6 +17,7 @@ import type {
   GenesisRequestIdPort,
   GenesisWorldTimePort,
   GenesisResult,
+  PlayerGenesisRequest,
 } from '../world/genesis'
 import { runPlayerGenesis } from '../world/genesis'
 import { createOwnerPlayerBoundarySession, type OwnerPlayerBoundarySession } from './owner-player-boundary'
@@ -81,7 +82,7 @@ async function resolveOwner(identity: OwnerIdentityPort) {
  */
 export async function startOwnerPlayerRuntime(
   dependencies: OwnerPlayerRuntimeStartupDependencies,
-  displayName: string,
+  displayName: PlayerGenesisRequest | string,
 ): Promise<OwnerPlayerRuntimeStartupResult> {
   const ownerId = await resolveOwner(dependencies.identity)
   if (!ownerId) return { status: 'rejected', reason: 'owner-player-startup-identity-unavailable' }

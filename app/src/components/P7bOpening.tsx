@@ -9,11 +9,13 @@ import {
   decideP7bOpeningDocument,
   issueP7bOpeningDocument,
   loadP7bOpening,
+  loadP7bPreviewPlayerSources,
   P7B_DOCUMENT_NOTE_MAX_LENGTH,
   p7bOpeningConfig,
   reportP7bLedger,
   transitionP7bOpeningDocument,
   type P7bOpeningReceipt,
+  type P7bPreviewPlayerSource,
 } from '../game/p7b-opening'
 import type { LedgerReportChoice } from '../domain/world/document'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
@@ -31,6 +33,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
   const [view, setView] = useState<OpeningView>({ status: 'loading' })
   const [displayName, setDisplayName] = useState('')
+  const [openingMode, setOpeningMode] = useState<'new' | 'preview'>('new')
+  const [previewSources, setPreviewSources] = useState<readonly P7bPreviewPlayerSource[]>([])
+  const [selectedPreviewWorldId, setSelectedPreviewWorldId] = useState('')
   const [pending, setPending] = useState(false)
   const [advancing, setAdvancing] = useState(false)
   const [advanceError, setAdvanceError] = useState<string | null>(null)
@@ -54,16 +59,25 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     else if (result.status === 'incomplete') setView({ status: 'incomplete', worldId: result.worldId })
     else if (result.status === 'missing') setView({ status: 'missing' })
     else setView({ status: 'error', reason: result.reason })
+    if (result.status === 'missing' || result.status === 'incomplete') {
+      const sources = await loadP7bPreviewPlayerSources()
+      setPreviewSources(sources)
+      setSelectedPreviewWorldId(current => sources.some(item => item.source.previewWorldId === current)
+        ? current : sources[0]?.source.previewWorldId ?? '')
+    }
   }, [])
 
   useEffect(() => { void reload() }, [reload])
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (pending || !displayName.trim()) return
+    const selected = previewSources.find(item => item.source.previewWorldId === selectedPreviewWorldId)
+    if (pending || (openingMode === 'new' && !displayName.trim()) || (openingMode === 'preview' && !selected)) return
     setPending(true)
     setError(null)
-    const result = await createP7bOpening(displayName)
+    const result = await createP7bOpening(openingMode === 'new'
+      ? { mode: 'new', displayName }
+      : { mode: 'preview', ...selected!.source })
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
     else setError(result.reason)
@@ -86,6 +100,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
   const configReadOnly = view.status === 'stale'
+  const selectedPreviewSource = previewSources.find(item => item.source.previewWorldId === selectedPreviewWorldId) ?? null
 
   const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
     if (result.status === 'committed') {
@@ -204,11 +219,33 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
 
           {(view.status === 'missing' || view.status === 'incomplete') && (
             <form className="p7b-opening-form" onSubmit={event => void submit(event)}>
-              <div><span className="eyebrow">新档 / 空白关系</span><h3>{view.status === 'incomplete' ? '继续完成这一卷。' : '给读书人一个姓名。'}</h3><p>{view.status === 'incomplete' ? `预约 ${view.worldId} 尚未完成；继续会复用同一预约，不另开卷。` : '姓名由你输入；出生、家境、教育经历等未裁定字段保持未知。'}</p></div>
-              <label htmlFor="p7b-player-name">玩家姓名</label>
-              <input id="p7b-player-name" name="displayName" value={displayName} maxLength={40} autoComplete="off" onChange={event => setDisplayName(event.target.value)} disabled={pending} placeholder="例如：陈生" />
+              <div><span className="eyebrow">新档 / 空白关系</span><h3>{view.status === 'incomplete' ? '继续完成这一卷。' : '选择这一局的身份来源。'}</h3><p>{view.status === 'incomplete' ? `预约 ${view.worldId} 尚未完成；继续会复用同一预约与账本事件，不另开卷。` : '可新建玩家，也可只带入一卷预览里的唯一玩家角色；NPC、关系、事件与认知都不随迁。'}</p></div>
+              <div className="p7b-opening-mode" role="group" aria-label="开局身份来源">
+                <button type="button" className="outline-button" data-opening-mode="new" aria-pressed={openingMode === 'new'} disabled={pending} onClick={() => { setOpeningMode('new'); setError(null) }}>新建玩家角色</button>
+                <button type="button" className="outline-button" data-opening-mode="preview" aria-pressed={openingMode === 'preview'} disabled={pending} onClick={() => { setOpeningMode('preview'); setError(null) }}>以预览卷玩家角色开局</button>
+              </div>
+              {openingMode === 'new' ? (
+                <>
+                  <label htmlFor="p7b-player-name">玩家姓名</label>
+                  <input id="p7b-player-name" name="displayName" value={displayName} maxLength={40} autoComplete="off" onChange={event => setDisplayName(event.target.value)} disabled={pending} placeholder="例如：陈生" />
+                </>
+              ) : (
+                <>
+                  <label htmlFor="p7b-preview-player">预览卷</label>
+                  <select id="p7b-preview-player" data-preview-player-select value={selectedPreviewWorldId} disabled={pending || previewSources.length === 0} onChange={event => setSelectedPreviewWorldId(event.target.value)}>
+                    {previewSources.length === 0
+                      ? <option value="">没有已通过校验的玩家预览卷</option>
+                      : previewSources.map(item => <option key={item.source.previewWorldId} value={item.source.previewWorldId}>{item.worldLabel} · {item.displayName} · 第 {item.worldDay} 日</option>)}
+                  </select>
+                  <div className="p7b-preview-source-note" data-preview-source={selectedPreviewSource?.source.previewWorldId ?? ''}>
+                    {selectedPreviewSource
+                      ? <p>只带入玩家 <b>{selectedPreviewSource.displayName}</b> 的姓名与已确认出生；志向按正式 PlayerGoal 规则另立，不复制预览人物 ID 或整包状态。</p>
+                      : <p>无玩家、多玩家、损坏或尚未完成校验的预览卷均不可选；本目录不会创建 Owner 或正式世界。</p>}
+                  </div>
+                </>
+              )}
               {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。旧卷未改写。</div>}
-              <footer><span>只写 `world.initialized` 与 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || !displayName.trim()}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
+              <footer><span>两种来源都只写 `world.initialized` 与一件 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || (openingMode === 'new' ? !displayName.trim() : !selectedPreviewSource)}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : openingMode === 'preview' ? '以所选预览玩家立卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
             </form>
           )}
 
@@ -225,6 +262,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
               <dl>
                 <div><dt>世界</dt><dd>{receipt.worldId}</dd></div>
                 <div><dt>玩家</dt><dd>{receipt.personId}</dd></div>
+                <div><dt>身份来源</dt><dd data-player-origin={receipt.playerOrigin.kind}>{receipt.playerOrigin.kind === 'preview' ? `预览卷导入 · ${receipt.playerOrigin.previewWorldId} / ${receipt.playerOrigin.slug}` : '本卷新建玩家'}</dd></div>
                 <div><dt>账本事件</dt><dd>{receipt.eventCount} 条 · 头 {receipt.streamHead}</dd></div>
                 <div><dt>人物 / 关系</dt><dd>{receipt.personCount} 人 / {receipt.relationCount} 条关系</dd></div>
                 <div><dt>场景包</dt><dd>{receipt.scenarioPackId}</dd></div>

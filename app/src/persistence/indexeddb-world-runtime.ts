@@ -14,6 +14,7 @@ import {
 import type { EventRegistry } from '../domain/event-registry'
 import { isValidWorldTime, type WorldTime } from '../domain/shared/world-time'
 import type { StreamCursor } from '../domain/event-replay'
+import { isPlayerCharacterOrigin, type PersonOrigin } from '../domain/person/provenance'
 import type { OwnerId } from '../application/identity/owner'
 import type {
   OwnerWorldReservationPort, DurableWorldLedgerPort, OwnerWorldGenesisCheckpoint,
@@ -389,7 +390,7 @@ export class IndexedDbWorldRuntime implements OwnerWorldReservationPort, Durable
       || !payload.origin || typeof payload.origin !== 'object' || Array.isArray(payload.origin)) return null
     const person = payload.person as Record<string, unknown>
     const origin = payload.origin as Record<string, unknown>
-    if (person.id !== checkpoint.personId || origin.kind !== 'player-character') return null
+    if (person.id !== checkpoint.personId || !isPlayerCharacterOrigin(origin as unknown as PersonOrigin)) return null
     const target: StreamCursor = Object.freeze({ kind: 'event', seq: event.seq, eventId: event.id })
     if (!sameCursor(target, checkpoint.streamHead)) return null
     const projector = this.configuredProjector ?? createWorldAggregateProjector({
@@ -398,7 +399,7 @@ export class IndexedDbWorldRuntime implements OwnerWorldReservationPort, Durable
     const projected = await projector.rebuild({ ledger: loaded.ledger, target })
     if (projected.status !== 'valid' || projected.aggregate.playerPersonId !== checkpoint.personId
       || !projected.aggregate.persons.some(item => item.id === checkpoint.personId)) return null
-    const playerOrigins = projected.aggregate.personOrigins.filter(item => item.origin.kind === 'player-character')
+    const playerOrigins = projected.aggregate.personOrigins.filter(item => isPlayerCharacterOrigin(item.origin))
     if (playerOrigins.length !== 1 || playerOrigins[0]?.person !== checkpoint.personId) return null
     return reservation
   }
@@ -570,6 +571,21 @@ export class IndexedDbWorldRuntime implements OwnerWorldReservationPort, Durable
       bindingRequest.onerror = () => { binding = null }
       reservationRequest.onerror = () => { reservation = null }
     })
+  }
+
+  /** 只读世界目录，供预览玩家来源校验；不解析 Owner、不创建或修复任何记录。 */
+  async listWorldIds(): Promise<readonly WorldId[]> {
+    let db: IDBDatabase
+    try { db = await this.open() } catch { return [] }
+    try {
+      const tx = db.transaction(WORLD_METADATA, 'readonly')
+      const done = transactionDone(tx)
+      const rows = await requestValue(tx.objectStore(WORLD_METADATA).getAll()) as unknown[]
+      await done
+      return Object.freeze(rows.filter(isWorldMetadata).map(row => row.worldId).sort())
+    } catch {
+      return []
+    }
   }
 
   async loadLedger(

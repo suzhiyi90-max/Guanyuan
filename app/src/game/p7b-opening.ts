@@ -6,6 +6,7 @@ import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
 import type { WorldBootstrapMetadata } from '../domain/world/metadata'
 import type { OwnerId, OwnerIdentityPort } from '../application/identity/owner'
+import { isPlayerCharacterOrigin, type PersonOrigin } from '../domain/person/provenance'
 import {
   startOwnerPlayerRuntime,
   type OwnerPlayerRuntimeStartupDependencies,
@@ -13,13 +14,21 @@ import {
 } from '../application/identity/owner-player-runtime-startup'
 import type { WorldCommandAuthorizationPolicy } from '../application/world/authorization-gate'
 import type { WorldBootstrapRequest } from '../application/world/bootstrap'
-import type { GenesisPersonFactoryPort } from '../application/world/genesis'
+import type { GenesisPersonFactoryPort, PlayerGenesisRequest } from '../application/world/genesis'
+import type { PreviewPersonImportSource } from '../application/world/preview-person-import'
 import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
 import { projectP7bDocumentBoard, type P7bDocumentBoard } from './p7b-documents'
+import {
+  listP7bPreviewPlayerSources,
+  readP7bPreviewPlayerSource,
+  type P7bPreviewPlayerSource,
+} from './p7b-preview-sources'
+
+export type { P7bPreviewPlayerSource } from './p7b-preview-sources'
 
 function stableJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value)
@@ -98,6 +107,9 @@ export interface P7bOpeningReceipt {
   readonly personId: string
   readonly displayName: string
   readonly genesisEventId: string
+  readonly playerOrigin:
+    | { readonly kind: 'new' }
+    | { readonly kind: 'preview'; readonly previewWorldId: string; readonly slug: string }
   readonly scenarioPackId: string
   readonly rulesetVersion: string
   readonly contentPackVersion: string
@@ -196,6 +208,10 @@ export type P7bOpeningLoadResult =
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'rejected'; readonly reason: string }
 
+export type P7bOpeningRequest =
+  | { readonly mode: 'new'; readonly displayName: string }
+  | ({ readonly mode: 'preview' } & PreviewPersonImportSource)
+
 export type P7bOpeningCreateResult =
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
@@ -246,12 +262,12 @@ function createDependencies(runtime: IndexedDbWorldRuntime, identity: OwnerIdent
   }
 
   const persons: GenesisPersonFactoryPort = {
-    create({ worldId, displayName }) {
+    create({ worldId, displayName, birth }) {
       const prefix = `p7b:${worldId}:player`
       return Object.freeze({
         id: brandedId<'PersonId'>(`person:${worldId}:player`),
         displayName,
-        birth: field.unknown,
+        birth: birth ?? field.unknown,
         capability: brandedId<'CapabilityRef'>(`${prefix}:capability`),
         stateDomains: Object.freeze({
           body: brandedId<'BodyScopeRef'>(`${prefix}:body`),
@@ -303,12 +319,19 @@ async function readReceipt(
   }
   const player = playerCreated.payload as {
     readonly person?: { readonly id?: unknown; readonly displayName?: unknown }
-    readonly origin?: { readonly kind?: unknown }
+    readonly origin?: PersonOrigin
   }
-  if (player.person?.id !== binding.personId || player.origin?.kind !== 'player-character'
-    || typeof player.person.displayName !== 'string' || !player.person.displayName.trim()) {
+  if (player.person?.id !== binding.personId || !isPlayerCharacterOrigin(player.origin)
+    || typeof player.person.displayName !== 'string' || !player.person.displayName.trim()
+    || playerCreated.id !== binding.genesisEventId || playerCreated.actor !== ownerId
+    || playerCreated.clientRequestId !== reservation.clientRequestId
+    || playerCreated.requestWorldTime.day !== reservation.worldStartTime.day
+    || playerCreated.requestWorldTime.period !== reservation.worldStartTime.period) {
     return { status: 'rejected', reason: 'p7b-opening-player-genesis-mismatch' }
   }
+  const playerOrigin: P7bOpeningReceipt['playerOrigin'] = player.origin?.kind === 'preview-imported'
+    ? { kind: 'preview', previewWorldId: player.origin.previewWorldId, slug: player.origin.slug }
+    : { kind: 'new' }
   const aggregate = await runtime.createWorldAdapter(worldId, reservation.worldStartTime).queries.read(worldId)
   if (!aggregate || aggregate.playerPersonId !== binding.personId) {
     return { status: 'rejected', reason: 'p7b-opening-projection-mismatch' }
@@ -321,6 +344,7 @@ async function readReceipt(
       personId: String(binding.personId),
       displayName: player.person.displayName,
       genesisEventId: String(binding.genesisEventId),
+      playerOrigin,
       scenarioPackId: metadata.scenarioPackId,
       rulesetVersion: metadata.rulesetVersion,
       contentPackVersion: metadata.contentPackVersion,
@@ -425,14 +449,34 @@ export async function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
   }
 }
 
-export async function createP7bOpening(displayName: string): Promise<P7bOpeningCreateResult> {
-  const normalized = displayName.trim()
-  if (!normalized) return { status: 'rejected', reason: 'p7b-opening-name-empty' }
+export async function loadP7bPreviewPlayerSources(): Promise<readonly P7bPreviewPlayerSource[]> {
+  return listP7bPreviewPlayerSources(getBrowserRuntime(), p7bOpeningConfig.genesis.scenarioPackId)
+}
+
+export async function createP7bOpening(input: P7bOpeningRequest | string): Promise<P7bOpeningCreateResult> {
+  const request: P7bOpeningRequest = typeof input === 'string' ? { mode: 'new', displayName: input } : input
+  if (request.mode === 'new' && !request.displayName.trim()) {
+    return { status: 'rejected', reason: 'p7b-opening-name-empty' }
+  }
   try {
     const runtime = getBrowserRuntime()
+    let genesisRequest: PlayerGenesisRequest
+    if (request.mode === 'preview') {
+      // 来源非法时在 identity.resolve() 与 reserveWorld() 之前拒绝，零 Owner/世界写入。
+      const selected = await readP7bPreviewPlayerSource(runtime, p7bOpeningConfig.genesis.scenarioPackId, request)
+      if (!selected) return { status: 'rejected', reason: 'p7b-preview-player-source-invalid' }
+      genesisRequest = {
+        mode: 'preview',
+        displayName: selected.displayName,
+        birth: selected.birth,
+        source: selected.source,
+      }
+    } else {
+      genesisRequest = { mode: 'new', displayName: request.displayName.trim() }
+    }
     const identity = createBrowserLocalOwnerIdentityPort()
     const ownerId = await identity.resolve()
-    const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), normalized)
+    const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), genesisRequest)
     if (result.status === 'rejected') return { status: 'rejected', reason: result.reason }
     const receipt = await readReceipt(runtime, ownerId, result.worldId)
     if (receipt.status === 'ready' || receipt.status === 'stale') return { status: receipt.status, receipt: receipt.receipt }

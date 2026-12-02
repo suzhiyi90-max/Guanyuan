@@ -6,6 +6,7 @@
  * replay-backed aggregate, then rechecks the owner session before returning.
  */
 import type { PersonId } from '../../domain/shared/ids'
+import { isPlayerCharacterOrigin, type PersonOrigin } from '../../domain/person/provenance'
 import type { OwnerIdentityPort, OwnerId } from './owner'
 import type { OwnerPersonBinding, OwnerWorldReservationPort, DurableWorldLedgerPort } from '../world/durable-ports'
 import type { WorldCommandPrincipalPort } from '../world/authorization-gate'
@@ -61,8 +62,8 @@ function matchesCanonicalGenesis(
     || event.requestWorldTime.period !== reservation.worldStartTime.period
     || event.id !== binding.genesisEventId || event.seq !== binding.verifiedStreamHead.seq) return false
   if (!event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload)) return false
-  const payload = event.payload as { readonly person?: { readonly id?: unknown }; readonly origin?: { readonly kind?: unknown } }
-  return payload.person?.id === binding.personId && payload.origin?.kind === 'player-character'
+  const payload = event.payload as { readonly person?: { readonly id?: unknown }; readonly origin?: PersonOrigin }
+  return payload.person?.id === binding.personId && isPlayerCharacterOrigin(payload.origin)
 }
 
 /**
@@ -102,9 +103,9 @@ export function createOwnerPersonPrincipalPort(
         || aggregate.playerPersonId !== binding.personId
         || aggregate.persons.filter(person => person.id === binding.personId).length !== 1) return null
       const playerOrigins = aggregate.personOrigins.filter(item => item.person === binding.personId
-        && item.origin.kind === 'player-character')
+        && isPlayerCharacterOrigin(item.origin))
       if (playerOrigins.length !== 1
-        || aggregate.personOrigins.filter(item => item.origin.kind === 'player-character').length !== 1) return null
+        || aggregate.personOrigins.filter(item => isPlayerCharacterOrigin(item.origin)).length !== 1) return null
 
       // A logout/account switch or binding replacement during async verification
       // must invalidate this resolution rather than leak the prior PersonId.

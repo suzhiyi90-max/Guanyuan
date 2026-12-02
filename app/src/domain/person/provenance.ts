@@ -47,6 +47,13 @@ export type PersonOrigin =
       readonly playerCharacter?: true
     }
 
+/** C-R4B2：正式开局玩家只认原生玩家，或带显式玩家标记与完整来源坐标的预览导入。 */
+export function isPlayerCharacterOrigin(origin: PersonOrigin | undefined): boolean {
+  return origin?.kind === 'player-character' || (origin?.kind === 'preview-imported'
+    && origin.playerCharacter === true
+    && Boolean(origin.previewWorldId.trim() && origin.slug.trim() && origin.importClientRequestId.trim()))
+}
+
 export interface PersonOriginRecord {
   readonly person: PersonId
   readonly origin: PersonOrigin
