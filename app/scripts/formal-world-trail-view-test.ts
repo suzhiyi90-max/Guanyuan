@@ -19,6 +19,11 @@ const gappedTrail: P7bWorldTrail = Object.freeze({
     Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一' }),
     Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一' }),
   ]),
+  allEntries: Object.freeze([
+    Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一' }),
+    Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一' }),
+  ]),
+  total: 2,
   head: 3,
   contiguous: false,
 })
@@ -45,6 +50,7 @@ const frozenInput = JSON.stringify(receipt)
 const gapped = describeFormalWorld({ status: 'ready', receipt })
 ok('gapped state stays ready', gapped.state === 'ready')
 ok('gapped trail passes through unchanged', gapped.trail === gappedTrail && gapped.trail.entries.length === 2)
+ok('gapped full replay passes through unchanged', gapped.trail.allEntries === gappedTrail.allEntries && gapped.trail.total === 2)
 ok('gapped note reports the gap instead of repairing it', gapped.trailNote === '序列断档（头 3）· 须复核，不自动修复')
 ok('gapped headline keeps the approved calendar label', gapped.headline.includes('嘉靖二年正月初一') && gapped.headline.includes('已入卷 3 件'))
 ok('view does not mutate its input', JSON.stringify(receipt) === frozenInput)
@@ -53,7 +59,7 @@ const contiguous = describeFormalWorld({
   status: 'ready',
   receipt: Object.freeze({
     ...receipt,
-    trail: Object.freeze({ entries: gappedTrail.entries, head: 2, contiguous: true }),
+    trail: Object.freeze({ entries: gappedTrail.entries, allEntries: gappedTrail.entries, total: 2, head: 2, contiguous: true }),
   }),
 })
 ok('contiguous note names the exact range', contiguous.trailNote === '序列 1–2 连续 · 只读投影')

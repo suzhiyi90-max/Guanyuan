@@ -43,6 +43,7 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
   const [deleteTarget, setDeleteTarget] = useState<SaveWorldSummary | null>(null)
   const [deletingWorldId, setDeletingWorldId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [trailExpanded, setTrailExpanded] = useState(false)
   const reduceMotion = useReducedMotion()
   const panelId = useId()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -323,8 +324,8 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                   <small>{formalWorld.detail}</small>
                   {formalWorld.trail.entries.length > 0 && (
                     <>
-                      <ol className="save-folio-formal-trail" aria-label="本卷已入卷事件">
-                        {formalWorld.trail.entries.map(entry => (
+                      <ol className="save-folio-formal-trail" data-replay-expanded={trailExpanded ? 'true' : 'false'} aria-label="本卷已入卷事件">
+                        {(trailExpanded ? formalWorld.trail.allEntries : formalWorld.trail.entries).map(entry => (
                           <li key={entry.seq} data-trail-seq={entry.seq}>
                             <i>{entry.seq}</i>
                             <span>{entry.label}</span>
@@ -332,6 +333,11 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                           </li>
                         ))}
                       </ol>
+                      {formalWorld.trail.total > formalWorld.trail.entries.length && (
+                        <button type="button" className="save-folio-trail-toggle" aria-expanded={trailExpanded} onClick={() => setTrailExpanded(value => !value)}>
+                          {trailExpanded ? `收起至最近 ${formalWorld.trail.entries.length} 件` : `展开全卷 ${formalWorld.trail.total} 件回放`}
+                        </button>
+                      )}
                       <small className="save-folio-formal-trailnote" data-contiguous={formalWorld.trail.contiguous}>{formalWorld.trailNote}</small>
                     </>
                   )}

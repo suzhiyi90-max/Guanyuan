@@ -11,6 +11,8 @@ export type FormalWorldState = 'missing' | 'incomplete' | 'ready' | 'stale' | 'r
 
 const EMPTY_TRAIL: P7bWorldTrail = Object.freeze({
   entries: Object.freeze([]),
+  allEntries: Object.freeze([]),
+  total: 0,
   head: 0,
   contiguous: true,
 })

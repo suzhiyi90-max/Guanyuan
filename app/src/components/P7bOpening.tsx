@@ -29,6 +29,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [advancing, setAdvancing] = useState(false)
   const [advanceError, setAdvanceError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [trailExpanded, setTrailExpanded] = useState(false)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
@@ -174,7 +175,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   <small>{receipt.trail.contiguous ? `序列 1–${receipt.trail.head} 连续` : `序列断档（头 ${receipt.trail.head}）· 须复核，不自动修复`}</small>
                 </header>
                 <ol aria-label="本卷已入卷事件">
-                  {receipt.trail.entries.map(entry => (
+                  {(trailExpanded ? receipt.trail.allEntries : receipt.trail.entries).map(entry => (
                     <li key={entry.seq} data-trail-seq={entry.seq}>
                       <small>{entry.seq}</small>
                       <span>{entry.label}</span>
@@ -182,6 +183,11 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     </li>
                   ))}
                 </ol>
+                {receipt.trail.total > receipt.trail.entries.length && (
+                  <button type="button" className="p7b-opening-trail-toggle" data-replay-expanded={trailExpanded ? 'true' : 'false'} aria-expanded={trailExpanded} onClick={() => setTrailExpanded(value => !value)}>
+                    {trailExpanded ? `收起至最近 ${receipt.trail.entries.length} 件` : `展开全卷 ${receipt.trail.total} 件回放`}
+                  </button>
+                )}
               </div>
 
               <div className="p7b-opening-advance" data-can-advance={receipt.nextStep ? 'true' : 'false'}>

@@ -618,6 +618,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-trail li small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .p7b-opening-trail li span { min-width: 0; color: var(--ink-1); overflow-wrap: anywhere; }
 .p7b-opening-trail li em { color: var(--ink-3); font-style: normal; }
+.p7b-opening-receipt .p7b-opening-trail-toggle { min-height: 36px; margin-top: 8px; padding: 4px 10px; border: 1px dotted #b58a4266; background: #b58a4208; color: var(--ink-2); font: 8px var(--serif); }
+.p7b-opening-receipt .p7b-opening-trail-toggle:hover { color: var(--cinnabar-dark); }
 .p7b-opening-advance { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 11px 12px; border: 1px dashed #b58a4266; background: #b58a420a; }
 .p7b-opening-advance > svg { flex: none; margin-top: 2px; color: var(--cinnabar-dark); }
 .p7b-opening-advance > div { flex: 1; min-width: 0; }
@@ -8098,4 +8100,6 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
 .save-folio-formal-trail li small { flex: 0 0 auto; font: 7px var(--serif); color: var(--ink-3); }
 .save-folio-formal-trailnote { font: 7.5px var(--serif); color: var(--ink-3); }
 .save-folio-formal-trailnote[data-contiguous='false'] { color: #8a4436; }
+.save-folio-formal .save-folio-trail-toggle { min-height: 36px; margin-top: 5px; padding: 3px 9px; border: 1px dotted #b58a4266; background: #b58a4208; color: var(--ink-2); font: 8px var(--serif); }
+.save-folio-formal .save-folio-trail-toggle:hover { color: var(--cinnabar-dark); }
 .save-folio-formal .save-folio-act { justify-self: start; margin-top: 3px; }

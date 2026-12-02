@@ -116,7 +116,12 @@ export interface P7bWorldTrailEntry {
  * 界面不得据此补写、重排或修复账本。
  */
 export interface P7bWorldTrail {
+  /** 默认展示的最近若干件（保持既有界面与契约口径）。 */
   readonly entries: readonly P7bWorldTrailEntry[]
+  /** 全卷只读回放链：由账本顺序映射而来，展开只改视图，不回写账本。 */
+  readonly allEntries: readonly P7bWorldTrailEntry[]
+  /** 账本实际件数，用于判断是否需要展开入口。 */
+  readonly total: number
   readonly head: number
   readonly contiguous: boolean
 }
@@ -128,15 +133,17 @@ const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
 })
 
 function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
-  const entries = events.slice(-limit).map(event => Object.freeze({
+  const allEntries = Object.freeze(events.map(event => Object.freeze({
     seq: event.seq,
     kind: event.kind,
     label: WORLD_TRAIL_KIND_LABEL[event.kind] ?? event.kind,
     at: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
-  }))
+  })))
   const contiguous = events.length > 0 && events.every((event, index) => event.seq === index + 1)
   return Object.freeze({
-    entries: Object.freeze(entries),
+    entries: Object.freeze(allEntries.slice(-limit)),
+    allEntries,
+    total: events.length,
     head: events.at(-1)?.seq ?? 0,
     contiguous,
   })
