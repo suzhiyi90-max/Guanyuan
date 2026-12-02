@@ -82,6 +82,17 @@ export function p7bOpeningCompatibility(metadata: Pick<WorldBootstrapMetadata, '
     : 'stale'
 }
 
+/**
+ * C-R8 写入口径：旧规则包或旧参数包只读保留，不能追加新事实。
+ * 所有正式卷玩家命令都读取 genesis 中实际绑定的版本，不以当前 UI 配置反推旧卷已升级。
+ */
+function hasCurrentP7bOpeningConfig(events: readonly LedgerEvent[]): boolean {
+  const initialized = events[0]
+  if (initialized?.kind !== 'world.initialized') return false
+  const metadata = initialized.payload as unknown as WorldBootstrapMetadata
+  return p7bOpeningCompatibility(metadata) === 'current'
+}
+
 export interface P7bOpeningReceipt {
   readonly worldId: string
   readonly personId: string
@@ -377,6 +388,13 @@ export async function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
     if (!binding || binding.worldId !== reservation.worldId) {
       return { status: 'blocked', reason: 'p7b-advance-binding-mismatch' }
     }
+    const loaded = await runtime.loadLedger(reservation.worldId)
+    if (loaded.status !== 'loaded') {
+      return { status: 'blocked', reason: loaded.status === 'rejected' ? loaded.reason : 'p7b-advance-ledger-missing' }
+    }
+    if (!hasCurrentP7bOpeningConfig(loaded.ledger.events)) {
+      return { status: 'blocked', reason: 'p7b-advance-stale-config' }
+    }
     const adapter = runtime.createWorldAdapter(reservation.worldId, reservation.worldStartTime)
     const aggregate = await adapter.queries.read(reservation.worldId)
     if (!aggregate) return { status: 'blocked', reason: 'p7b-advance-projection-unavailable' }
@@ -465,6 +483,9 @@ async function runP7bPlayerCommand(
     const loaded = await runtime.loadLedger(reservation.worldId)
     if (loaded.status !== 'loaded') {
       return { status: 'blocked', reason: loaded.status === 'rejected' ? loaded.reason : 'p7b-document-ledger-missing' }
+    }
+    if (!hasCurrentP7bOpeningConfig(loaded.ledger.events)) {
+      return { status: 'blocked', reason: 'p7b-document-stale-config' }
     }
     const adapter = runtime.createWorldAdapter(reservation.worldId, reservation.worldStartTime)
     const aggregate = await adapter.queries.read(reservation.worldId)

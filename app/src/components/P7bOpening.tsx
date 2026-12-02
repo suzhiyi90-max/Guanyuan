@@ -82,6 +82,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+  const configReadOnly = view.status === 'stale'
 
   const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
     if (result.status === 'committed') {
@@ -196,12 +197,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           {view.status === 'stale' && (
             <section className="p7b-opening-stale" role="alert">
               <header><Clock3 size={17} /><b>旧参数包 · 只读保留</b></header>
-              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。</p>
+              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。签发、批语、报部与走时均已停用，只可检阅既有账本。</p>
             </section>
           )}
 
           {receipt && (
-            <section className={`p7b-opening-receipt${view.status === 'stale' ? ' is-stale' : ''}`} data-world-id={receipt.worldId} data-world-day={receipt.worldTime.day} data-world-period={receipt.worldTime.period} aria-labelledby="p7b-receipt-title">
+            <section className={`p7b-opening-receipt${view.status === 'stale' ? ' is-stale' : ''}`} data-world-id={receipt.worldId} data-world-day={receipt.worldTime.day} data-world-period={receipt.worldTime.period} data-config-current={receipt.configCurrent ? 'true' : 'false'} aria-labelledby="p7b-receipt-title">
               <header><FileCheck2 size={20} /><div><span>正式 genesis / 已持久化</span><h3 id="p7b-receipt-title">开局卷已经建立。</h3></div><b>{receipt.displayName}</b></header>
               <dl>
                 <div><dt>世界</dt><dd>{receipt.worldId}</dd></div>
@@ -262,8 +263,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                           </p>
                           {document.canDecide && (
                             <div className="p7b-document-actions">
-                              <button type="button" className="outline-button" data-document-decide="endorsed" disabled={documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
-                              <button type="button" className="outline-button" data-document-decide="rejected" disabled={documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
+                              <button type="button" className="outline-button" data-document-decide="endorsed" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
+                              <button type="button" className="outline-button" data-document-decide="rejected" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
                             </div>
                           )}
                           {!document.canDecide && <p className="p7b-document-closed">已下批语，不再重复用印；批语内容未由界面代写。</p>}
@@ -272,7 +273,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     </ol>
                   )}
                 <div className="p7b-documents-foot">
-                  <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue' ? '正在签发…' : '签一份详文'}</button>
+                  <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue' ? '正在签发…' : '签一份详文'}</button>
                   <small>签发人与持有人都是本卷玩家；副本来源留空，不伪造抄本。</small>
                 </div>
                 {documentError && <div className="p7b-opening-error" role="alert">文书未入卷：{documentError}。账本与世界时未改写。</div>}
@@ -296,8 +297,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       <>
                         <p className="p7b-report-note">照簿开报与据实开报二选一。只入卷所选的那一个数：本版不录数额、不结算、不改世界时；报过之后不再改口。</p>
                         <div className="p7b-report-actions">
-                          <button type="button" className="outline-button" data-ledger-report="book" disabled={reportPending !== null} onClick={() => void report('book')}>{reportPending === 'book' ? '正在报部…' : '照簿开报'}</button>
-                          <button type="button" className="outline-button" data-ledger-report="actual" disabled={reportPending !== null} onClick={() => void report('actual')}>{reportPending === 'actual' ? '正在报部…' : '据实开报'}</button>
+                          <button type="button" className="outline-button" data-ledger-report="book" disabled={configReadOnly || reportPending !== null} onClick={() => void report('book')}>{reportPending === 'book' ? '正在报部…' : '照簿开报'}</button>
+                          <button type="button" className="outline-button" data-ledger-report="actual" disabled={configReadOnly || reportPending !== null} onClick={() => void report('actual')}>{reportPending === 'actual' ? '正在报部…' : '据实开报'}</button>
                         </div>
                       </>
                     )}
@@ -318,7 +319,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   </p>
                   {advanceError && <div className="p7b-opening-error" role="alert">走时未成：{advanceError}。世界时与账本未改写。</div>}
                 </div>
-                <button type="button" className="outline-button" data-advance="true" disabled={advancing || !receipt.nextStep} onClick={() => void advance()}>{advancing ? '正在推进世界时…' : '入下一时'}<ArrowRight size={14} /></button>
+                <button type="button" className="outline-button" data-advance="true" disabled={configReadOnly || advancing || !receipt.nextStep} onClick={() => void advance()}>{advancing ? '正在推进世界时…' : '入下一时'}<ArrowRight size={14} /></button>
               </div>
 
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
