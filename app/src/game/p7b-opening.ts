@@ -590,6 +590,39 @@ export async function decideP7bOpeningDocument(
 }
 
 /**
+ * 结批后的文书收口：已批准 → 用印 → 归档。
+ *
+ * 驳回不在本路径另行转正或归档；未知文书与越序动作在提交前拒绝。
+ * 用印、归档都只追加既有 document.transitioned，note 保持 unknown，不代写批语。
+ */
+export async function transitionP7bOpeningDocument(
+  documentId: string,
+  action: 'sealed' | 'filed',
+): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildDocumentProjection(context.events)
+    const current = projection.documents.find(item => String(item.id) === documentId)
+    if (!current) return { blocked: 'p7b-document-unknown' }
+    if (action === 'sealed' && current.status !== 'endorsed') {
+      return { blocked: 'p7b-document-seal-requires-endorsed' }
+    }
+    if (action === 'filed' && current.status !== 'sealed') {
+      return { blocked: 'p7b-document-file-requires-sealed' }
+    }
+    return {
+      intentKind: 'document.transition',
+      payload: {
+        documentId,
+        action,
+        actor: context.personId,
+        at: { day: context.worldTime.day, period: context.worldTime.period },
+        note: field.unknown,
+      },
+    }
+  })
+}
+
+/**
  * 账房报部二选一（照簿开报 / 据实开报）。
  *
  * - 载荷只有 `choice`（C-BIZ 冻结形状）：本版不录数额、不结算、不改世界时。

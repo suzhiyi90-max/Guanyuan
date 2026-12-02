@@ -3,8 +3,8 @@
  *
  * 两条真实路径：
  * A. 当前参数卷：立卷后可签发、可走时，命令正常入卷。
- * B. 同一卷变成旧参数绑定后：回执仍可只读检阅，但签发、批语、报部、走时的
- *    UI 入口全部停用；直接调用四条命令也必须拒绝，账本与旧预览 sentinel 不变。
+ * B. 同一卷变成旧参数绑定后：回执仍可只读检阅，但签发、批语、用印归档、报部、走时的
+ *    UI 入口全部停用；直接调用五条命令也必须拒绝，账本与旧预览 sentinel 不变。
  *
  * 旧参数状态只在隔离浏览器上下文内通过既有 genesis 事件的 contentPackVersion
  * 制作历史账本夹具；不注入 GameState，不读写真实用户档案，不迁移旧档。
@@ -136,12 +136,13 @@ try {
       advance: await commands.advanceP7bWorldOnePeriod(),
       issue: await commands.issueP7bOpeningDocument('xiangwen'),
       decide: await commands.decideP7bOpeningDocument(id, 'endorsed'),
+      transition: await commands.transitionP7bOpeningDocument(id, 'sealed'),
       report: await commands.reportP7bLedger('book'),
     }
   }, documentId)
   assert(direct.advance.status === 'blocked' && direct.advance.reason === 'p7b-advance-stale-config',
     `旧参数卷走时未被命令边界拒绝: ${JSON.stringify(direct.advance)}`)
-  for (const [name, result] of Object.entries({ issue: direct.issue, decide: direct.decide, report: direct.report })) {
+  for (const [name, result] of Object.entries({ issue: direct.issue, decide: direct.decide, transition: direct.transition, report: direct.report })) {
     assert(result.status === 'blocked' && result.reason === 'p7b-document-stale-config',
       `旧参数卷 ${name} 未被命令边界拒绝: ${JSON.stringify(result)}`)
   }

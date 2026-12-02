@@ -70,6 +70,9 @@ export interface P7bDocumentEntry {
   readonly issuedAt: string | null
   /** 只放行「已签发」文书的批语动作，其余状态在界面上不提供入口。 */
   readonly canDecide: boolean
+  /** 已批准文书才可用印；已用印文书才可归档。均由账本当前状态派生。 */
+  readonly canSeal: boolean
+  readonly canFile: boolean
   readonly trace: readonly P7bDocumentTrace[]
 }
 
@@ -156,6 +159,8 @@ export function projectP7bDocumentBoard(events: readonly LedgerEvent[]): P7bDocu
       seq: origin?.seq ?? 0,
       issuedAt: origin?.at ?? null,
       canDecide: document.status === 'issued',
+      canSeal: document.status === 'endorsed',
+      canFile: document.status === 'sealed',
       trace: Object.freeze(trace),
     })
   })

@@ -37,9 +37,9 @@ export interface FormalWorldView {
   readonly documentCount: number
   /** 待批文书件数（账本投影里仍为 issued 的文书）。 */
   readonly documentPending: number
-  /** 已下批语文书件数（endorsed / rejected 合计，向后兼容的聚合口径）。 */
+  /** 已下批语文书件数（含批准后的 sealed / filed，向后兼容的聚合口径）。 */
   readonly documentDecided: number
-  /** 已批准文书件数（endorsed）。与「已驳」分列，驳回不计入批准。 */
+  /** 已批准文书件数（含后续 sealed / filed；批准历史不会因收口动作消失）。 */
   readonly documentEndorsed: number
   /** 已驳回文书件数（rejected）。 */
   readonly documentRejected: number

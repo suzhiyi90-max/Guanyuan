@@ -12,6 +12,7 @@ import {
   P7B_DOCUMENT_NOTE_MAX_LENGTH,
   p7bOpeningConfig,
   reportP7bLedger,
+  transitionP7bOpeningDocument,
   type P7bOpeningReceipt,
 } from '../game/p7b-opening'
 import type { LedgerReportChoice } from '../domain/world/document'
@@ -118,6 +119,13 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     }
   }
 
+  const transition = async (documentId: string, action: 'sealed' | 'filed') => {
+    if (documentPending) return
+    setDocumentPending(`${documentId}:${action}`)
+    setDocumentError(null)
+    applyDocumentResult(await transitionP7bOpeningDocument(documentId, action))
+  }
+
   // 报部二选一：只入卷「选了哪一口径」，界面不代写数额、不预判差额性质。
   const report = async (choice: LedgerReportChoice) => {
     if (reportPending) return
@@ -207,7 +215,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           {view.status === 'stale' && (
             <section className="p7b-opening-stale" role="alert">
               <header><Clock3 size={17} /><b>旧参数包 · 只读保留</b></header>
-              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。签发、批语、报部与走时均已停用，只可检阅既有账本。</p>
+              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。签发、批语、用印归档、报部与走时均已停用，只可检阅既有账本。</p>
             </section>
           )}
 
@@ -272,7 +280,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                             {document.trace.map(item => (
                               <span className="p7b-document-trace" key={item.seq}>
                                 {` · ${item.actionLabel} seq ${item.seq}`}
-                                <span className="p7b-document-note" data-document-note-text>{item.note === null ? '批语留白' : `批语：${item.note}`}</span>
+                                {(item.action === 'endorsed' || item.action === 'rejected') && <span className="p7b-document-note" data-document-note-text>{item.note === null ? '批语留白' : `批语：${item.note}`}</span>}
                               </span>
                             ))}
                           </p>
@@ -295,7 +303,15 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                               </div>
                             </div>
                           )}
-                          {!document.canDecide && <p className="p7b-document-closed">此文书已结批，不再重复用印；流转与批语均按账本回放。</p>}
+                          {(document.canSeal || document.canFile) && (
+                            <div className="p7b-document-actions">
+                              {document.canSeal && <button type="button" className="outline-button" data-document-transition="sealed" disabled={configReadOnly || documentPending !== null} onClick={() => void transition(document.id, 'sealed')}>{documentPending === `${document.id}:sealed` ? '正在用印…' : '用印'}</button>}
+                              {document.canFile && <button type="button" className="outline-button" data-document-transition="filed" disabled={configReadOnly || documentPending !== null} onClick={() => void transition(document.id, 'filed')}>{documentPending === `${document.id}:filed` ? '正在归档…' : '归档'}</button>}
+                            </div>
+                          )}
+                          {!document.canDecide && !document.canSeal && !document.canFile && (
+                            <p className="p7b-document-closed">{document.status === 'filed' ? '此文书已归档；完整流转按账本回放。' : document.status === 'rejected' ? '此文书已驳回；流转与批语均按账本回放。' : '此文书已结批；流转与批语均按账本回放。'}</p>
+                          )}
                         </li>
                       ))}
                     </ol>
