@@ -2,7 +2,8 @@
  * C-EXAM 正式卷科举纸 · 一条真实可见路径。
  * 立卷 → 报名 → 应考 → 规则放榜 passed → 刷新重读；
  * 账本只多三条 exam 事件，无 office/identity/relation/Goal 写入；
- * 1440/720/512 科举纸不横向溢出。
+ * 第二世界核对逾期报名后不能应考、提交前拒绝零写入；
+ * 1440/720/512 科举纸与截止说明不横向溢出。
  * 拒绝/未中与零写入由 exam-contract-test.ts 的第二条命令路径覆盖。
  */
 import { chromium } from 'playwright'
@@ -15,8 +16,8 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const flat = value => value.replace(/\s+/g, ' ').trim()
 
 const browser = await chromium.launch({ headless: true })
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-const page = await context.newPage()
+let context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+let page = await context.newPage()
 const pageErrors = []
 page.on('pageerror', error => pageErrors.push(error.message))
 
@@ -147,8 +148,72 @@ try {
   }
   const sentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
   assert(sentinel === 'exam-ui-sentinel', `guanyuan.save.v1 被改写: ${sentinel}`)
+
+  // 第二世界：真实走时越过截止点。报名仍按已裁规则允许，但不能再应考。
+  await context.close()
+  context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  page = await context.newPage()
+  page.on('pageerror', error => pageErrors.push(error.message))
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.evaluate(() => localStorage.setItem('guanyuan.save.v1', 'exam-ui-sentinel'))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await openOpening()
+  await page.locator('#p7b-player-name').fill('陈失期')
+  await page.getByRole('button', { name: '建立正式开局卷' }).click()
+  const lateReceipt = page.locator('.p7b-opening-receipt')
+  await lateReceipt.waitFor({ state: 'visible', timeout: 30000 })
+  const lateWorldId = await lateReceipt.getAttribute('data-world-id')
+  const lateChain = page.locator('.p7b-exam-chain')
+  await lateChain.locator('[data-exam-action="register"]').waitFor({ state: 'visible' })
+  assert((await lateChain.locator('.p7b-exam-deadline').innerText()).includes('截止'),
+    '报名前未显示应考截止说明')
+  await advanceTo(1, '夜')
+  assert(await lateChain.locator('[data-exam-action="sit"]').count() === 0
+    && await lateChain.locator('[data-exam-action="register"]').count() === 1,
+  '第 1 日夜截止当时不应提前关闭报名；未报名阶段本来就不显示应考按钮')
+  await advanceTo(2, '晨')
+  assert(await lateChain.getAttribute('data-exam-sitting-closed') === 'true'
+    && (await lateChain.locator('[data-exam-action="register"]').count()) === 1
+    && (await lateChain.locator('.p7b-exam-deadline').innerText()).includes('仍可报名留痕'),
+  '逾期未报名的截止说明或报名入口不符')
+  const beforeLateRegister = (await examRows(lateWorldId)).length
+  await lateChain.locator('[data-exam-action="register"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'registered')
+  assert(await lateChain.locator('[data-exam-action="sit"]').count() === 0
+    && await lateChain.locator('[data-exam-action="sit-closed"]').isDisabled()
+    && (await lateChain.locator('.p7b-exam-deadline').innerText()).includes('不能再应考'),
+  '逾期报名后仍显示有效应考动作，或没有明确截止状态')
+  const beforeBlockedSit = (await examRows(lateWorldId)).length
+  const blockedSit = await page.evaluate(async () => {
+    const { sitP7bExam } = await import('/src/game/p7b-opening.ts')
+    return sitP7bExam()
+  })
+  assert(blockedSit.status === 'blocked' && blockedSit.reason.includes('deadline-passed'),
+    `逾期应用层直调未在提交前拒绝: ${JSON.stringify(blockedSit)}`)
+  assert((await examRows(lateWorldId)).length === beforeBlockedSit
+    && beforeBlockedSit === beforeLateRegister + 1
+    && !(await examRows(lateWorldId)).some(event => event.kind === 'exam.sat'),
+  '逾期报名或被拒绝的应考额外写入事件')
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await lateChain.scrollIntoViewIfNeeded()
+    const geometry = await lateChain.evaluate(node => {
+      const paper = node.closest('.p7b-opening-paper')
+      const notice = node.querySelector('.p7b-exam-deadline')
+      return {
+        chain: node.scrollWidth <= node.clientWidth + 1,
+        paper: paper.scrollWidth <= paper.clientWidth + 1,
+        page: document.documentElement.scrollWidth <= window.innerWidth + 1,
+        notice: notice ? notice.getBoundingClientRect().height > 0 : false,
+      }
+    })
+    assert(geometry.chain && geometry.paper && geometry.page && geometry.notice,
+      `${width}px 逾期科举纸或截止说明不可见/横向溢出: ${JSON.stringify(geometry)}`)
+    await lateChain.screenshot({ path: `${out}/${width}-exam-deadline.png` })
+  }
   assert(pageErrors.length === 0, `浏览器运行时异常: ${pageErrors.join('; ')}`)
-  console.log(`P7b exam UI contract: passed (register→sit→day-2 publish; reload; ledger=9; world=${worldId.slice(-8)})`)
+  console.log(`P7b exam UI contract: passed (passed chain + late-registered closed deadline; world=${worldId.slice(-8)})`)
 } finally {
   await context.close()
   await browser.close()

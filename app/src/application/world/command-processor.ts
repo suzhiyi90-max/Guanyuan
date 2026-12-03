@@ -18,7 +18,7 @@ import type { StreamCursor } from '../../domain/event-replay'
 import type { WorldAggregate } from '../../domain/world/aggregate'
 import { compareWorldTime } from '../../domain/shared/world-time'
 import { rebuildExamBoard } from '../../domain/world/exam'
-import { examResultAvailableAt, formalExamPolicy } from './exam-policy'
+import { examResultAvailableAt, formalExamPolicy, isExamSittingOpenAt } from './exam-policy'
 import {
   ENABLED_DOCUMENT_KINDS,
   rebuildDocumentProjection,
@@ -241,7 +241,7 @@ function examGateError(
     if (compareWorldTime(sitting.satAt, request.requestedAt) !== 0) {
       return 'world-command-exam-sitting-time-mismatch'
     }
-    if (compareWorldTime(request.requestedAt, formalExamPolicy.sittingDeadline) > 0) {
+    if (!isExamSittingOpenAt(request.requestedAt)) {
       return 'world-command-exam-sitting-deadline-passed'
     }
     return compareWorldTime(sitting.resultAvailableAt, examResultAvailableAt(request.requestedAt)) === 0

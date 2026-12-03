@@ -24,7 +24,7 @@ import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { p7bExamConfig } from './p7b-exam'
-import { examResultAvailableAt } from '../application/world/exam-policy'
+import { examResultAvailableAt, isExamSittingOpenAt } from '../application/world/exam-policy'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
 import { projectP7bDocumentBoard, type P7bDocumentBoard } from './p7b-documents'
 import {
@@ -753,6 +753,7 @@ export function sitP7bExam(): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildExamBoard(context.events)
     if (projection.stage !== 'registered') return { blocked: 'p7b-exam-sitting-out-of-order' }
+    if (!isExamSittingOpenAt(context.worldTime)) return { blocked: 'p7b-exam-sitting-deadline-passed' }
     return {
       intentKind: 'exam.sit',
       payload: {

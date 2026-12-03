@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, GraduationCap, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
@@ -23,6 +23,7 @@ import {
 } from '../game/p7b-opening'
 import type { LedgerReportChoice } from '../domain/world/document'
 import { compareWorldTime } from '../domain/shared/world-time'
+import { isExamSittingOpenAt } from '../application/world/exam-policy'
 import type { PlayerGenesisRequest } from '../application/world/genesis'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 
@@ -35,6 +36,12 @@ type OpeningView =
   | { readonly status: 'error'; readonly reason: string }
 
 type P7bExamAction = 'register' | 'sit' | 'publish'
+
+const examDeadlineLabel = `day ${p7bOpeningConfig.exam.sittingDeadline.day} · ${p7bOpeningConfig.exam.sittingDeadline.period}`
+
+function describeExamCommandError(reason: string): string {
+  return reason.includes('exam-sitting-deadline-passed') ? '应考已截止' : reason
+}
 
 interface P7bCommandError {
   readonly reason: string
@@ -184,11 +191,18 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     : null
   const examResultReady = Boolean(receipt?.exam.sitting
     && compareWorldTime(receipt.worldTime, receipt.exam.sitting.resultAvailableAt) >= 0)
+  const examSittingClosed = receipt?.configCurrent === true
+    && !receipt.exam.sitting
+    && !isExamSittingOpenAt(receipt.worldTime)
   const examAction: P7bExamAction | null = receipt?.exam.stage === 'idle'
     ? 'register'
-    : receipt?.exam.stage === 'registered'
+    : receipt?.exam.stage === 'registered' && !examSittingClosed
       ? 'sit'
       : receipt?.exam.stage === 'awaiting-result' && examResultReady ? 'publish' : null
+  const examShowsClosedSitting = receipt !== null
+    && !receipt.exam.sitting
+    && receipt.exam.stage !== 'idle'
+    && examSittingClosed
   const examStepIndex = receipt?.exam.stage === 'idle' ? 0
     : receipt?.exam.stage === 'registered' ? 1
       : receipt?.exam.stage === 'awaiting-result' ? 2 : 3
@@ -399,7 +413,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   : `志向未入卷：${goalError.reason}。账本与世界时未改写。`}</div>}
               </section>
 
-              <section className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} aria-labelledby="p7b-exam-chain-title">
+              <section className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
                 <header>
                   <GraduationCap size={16} />
                   <b id="p7b-exam-chain-title">科举 · 未定科次</b>
@@ -424,16 +438,38 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       : '结果未入卷'}</span>
                 </div>
                 <p className="p7b-exam-chain-note">报名与应考只接受玩家命令，放榜只由规则在可查时点后入卷；结果不由玩家选择。候补候选不是官职或授权，不生成题目、名次、座师同年与候补排期。</p>
-                {examAction && (
-                  <div className="p7b-exam-chain-actions">
-                    <button type="button" className="outline-button" data-exam-action={examAction} disabled={configReadOnly || examPending !== null} onClick={() => void runExam(examAction)}>
-                      {examPending === examAction ? '正在入卷…' : examAction === 'register' ? '报名应试' : examAction === 'sit' ? '入闱应考' : '查阅放榜结果'}<ArrowRight size={14} />
-                    </button>
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {receipt.configCurrent && !receipt.exam.sitting && (
+                    <motion.p className={`p7b-exam-deadline${examSittingClosed ? ' is-closed' : ''}`} id="p7b-exam-sitting-deadline" role="status" initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -3 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
+                      <Clock3 size={12} />
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.span key={`${examSittingClosed ? 'closed' : 'open'}-${receipt.exam.stage}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .12 }}>
+                          {examSittingClosed
+                            ? receipt.exam.stage === 'idle'
+                              ? `本链应考已于 ${examDeadlineLabel} 截止；仍可报名留痕，但不能应考，也不会自动形成放榜结果`
+                              : `本链应考已于 ${examDeadlineLabel} 截止；不能再应考，也不会自动记作未列名或安排再试`
+                            : `本链应考截止 ${examDeadlineLabel}；逾期不能入闱，报名仍只保留已提交事实`}
+                        </motion.span>
+                      </AnimatePresence>
+                    </motion.p>
+                  )}
+                </AnimatePresence>
+                <AnimatePresence initial={false} mode="wait">
+                  {(examAction || examShowsClosedSitting) && (
+                    <motion.div key={examShowsClosedSitting && !examAction ? 'sit-closed' : examAction ?? 'exam-action'} className="p7b-exam-chain-actions" initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -3 }} transition={{ duration: reduceMotion ? 0 : .16 }}>
+                      {examShowsClosedSitting && !examAction ? (
+                        <button type="button" className="outline-button" data-exam-action="sit-closed" disabled aria-describedby="p7b-exam-sitting-deadline"><Clock3 size={14} />应考已截止</button>
+                      ) : examAction && (
+                        <button type="button" className="outline-button" data-exam-action={examAction} disabled={configReadOnly || examPending !== null} aria-describedby={examAction === 'sit' ? 'p7b-exam-sitting-deadline' : undefined} onClick={() => void runExam(examAction)}>
+                          {examPending === examAction ? '正在入卷…' : examAction === 'register' ? '报名应试' : examAction === 'sit' ? '入闱应考' : '查阅放榜结果'}<ArrowRight size={14} />
+                        </button>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 {examError && <div className="p7b-opening-error" role="alert">{examError.committed
-                  ? `科举事实已入卷，但回执未能刷新：${examError.reason}。请重新检阅，勿重复提交。`
-                  : `科举动作未入卷：${examError.reason}。账本与世界时未改写。`}</div>}
+                  ? `科举事实已入卷，但回执未能刷新：${describeExamCommandError(examError.reason)}。请重新检阅，勿重复提交。`
+                  : `科举动作未入卷：${describeExamCommandError(examError.reason)}。账本与世界时未改写。`}</div>}
               </section>
 
               <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>

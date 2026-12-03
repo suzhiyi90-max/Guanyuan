@@ -1,5 +1,5 @@
 import type { ExamOutcome } from '../../domain/world/exam'
-import type { WorldTime } from '../../domain/shared/world-time'
+import { compareWorldTime, type WorldTime } from '../../domain/shared/world-time'
 
 /** 正式最小链唯一的 provisional 科举规则；不是科次、考期或结果的史实断言。 */
 export const formalExamPolicy = Object.freeze({
@@ -12,4 +12,9 @@ export const formalExamPolicy = Object.freeze({
 
 export function examResultAvailableAt(satAt: WorldTime): WorldTime {
   return Object.freeze({ day: satAt.day + formalExamPolicy.resultDelayDays, period: satAt.period })
+}
+
+/** 截止时点当夜仍可应考；只比较既有世界时，不推进时间、不生成弃考事实。 */
+export function isExamSittingOpenAt(at: WorldTime): boolean {
+  return compareWorldTime(at, formalExamPolicy.sittingDeadline) <= 0
 }

@@ -14,7 +14,7 @@ import {
 } from '../src/application'
 import { createWorldAggregateProjector } from '../src/application/world/projector'
 import { EXAM_EVENT_SOURCES } from '../src/application/world/event-catalog'
-import { examResultAvailableAt, formalExamPolicy } from '../src/application/world/exam-policy'
+import { examResultAvailableAt, formalExamPolicy, isExamSittingOpenAt } from '../src/application/world/exam-policy'
 import { rebuildExamBoard } from '../src/domain/world/exam'
 
 const now: WorldTime = { day: 1, period: '晨' }
@@ -271,6 +271,32 @@ const duplicates = [
 ]
 assert(duplicates.every(item => item.status === 'rejected') && failedPath.adapter.readLedger().head === beforeDuplicates,
 'semantic duplicate exam commands wrote facts')
+
+// 同一拒绝边界的独立世界：报名没有截止闸，应考在真实走到次日晨后被拒且零写入。
+const latePath = await harness('late-sitting')
+const lateMorning: WorldTime = { day: 2, period: '晨' }
+for (const [index, to] of [
+  { day: 1, period: '午' }, { day: 1, period: '暮' }, { day: 1, period: '夜' }, lateMorning,
+].entries()) {
+  await latePath.advance(`late-sitting:time-${index + 1}`, to as WorldTime)
+}
+const lateRegistration = await latePath.submit({
+  requestId: 'late-sitting:register', intentKind: 'exam.register', requestedAt: lateMorning,
+  payload: registration(latePath.person.id, { registeredAt: lateMorning }),
+})
+assert('eventId' in lateRegistration, `registration after sitting deadline was rejected: ${JSON.stringify(lateRegistration)}`)
+const beforeLateSitting = latePath.adapter.readLedger().head
+const lateSitting = await latePath.submit({
+  requestId: 'late-sitting:sit', intentKind: 'exam.sit', requestedAt: lateMorning,
+  payload: sitting(latePath.person.id, {
+    satAt: lateMorning, resultAvailableAt: examResultAvailableAt(lateMorning),
+  }),
+})
+assert(lateSitting.status === 'rejected' && lateSitting.reason.includes('deadline-passed')
+  && latePath.adapter.readLedger().head === beforeLateSitting
+  && isExamSittingOpenAt(formalExamPolicy.sittingDeadline)
+  && !isExamSittingOpenAt(lateMorning),
+'late sitting did not hit the deadline gate without a write, or the deadline boundary drifted')
 
 const expectedHistoricalSchemaCounts: Readonly<Record<string, number>> = {
   '1.0.0': 28, '1.1.0': 28, '1.2.0': 29, '1.3.0': 30,
