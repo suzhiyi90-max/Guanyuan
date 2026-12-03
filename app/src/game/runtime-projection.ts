@@ -6,12 +6,32 @@ import { executeCommand } from './commands'
 import { advanceDay, periods, spendAction } from './engine'
 import { createInitialGameState } from './initial-state'
 import { AFTERMATH_CLOSED_EVENT, aftermathClosedOf, type GameState } from './model'
-import { isNpcWorldTick } from './npc-autonomy'
+import { isNpcWorldTick, planNpcWorldTick, type NpcWorldTick } from './npc-autonomy'
 import type { PreviewRuntimeEventKind } from './runtime-registry'
 import type { RiverPlan } from '../types'
 
 function rejectReplay(reason: string): never {
   throw new Error(`preview-runtime-reducer:${reason}`)
+}
+
+function sameNpcIntention(left: NpcWorldTick['intention'], right: NpcWorldTick['intention']): boolean {
+  if (left === null || right === null) return left === right
+  return left.id === right.id && left.actorId === right.actorId && left.actorName === right.actorName
+    && left.actorRole === right.actorRole && left.goal === right.goal && left.motive === right.motive
+    && left.risk === right.risk
+}
+
+function sameNpcSchedule(left: NpcWorldTick['schedule'], right: NpcWorldTick['schedule']): boolean {
+  if (left === null || right === null) return left === right
+  return left.day === right.day && left.period === right.period && left.action === right.action && left.place === right.place
+}
+
+/** A client-supplied tick is data about the deterministic plan, not a second source of NPC facts. */
+function sameNpcWorldTick(left: NpcWorldTick, right: NpcWorldTick): boolean {
+  return left.id === right.id && left.day === right.day && left.period === right.period && left.lod === right.lod
+    && left.outcome === right.outcome && left.reason === right.reason && left.result === right.result
+    && left.cost.actorPeriods === right.cost.actorPeriods && left.cost.playerPeriods === right.cost.playerPeriods
+    && sameNpcIntention(left.intention, right.intention) && sameNpcSchedule(left.schedule, right.schedule)
 }
 
 /**
@@ -254,6 +274,8 @@ export function reducePreviewRuntimeEvent(
         if (!('tick' in payload)) return next
         const tick = payload.tick
         if (!isNpcWorldTick(tick) || tick.day !== next.day) return rejectReplay('day-advance-npc-tick-invalid')
+        const planned = planNpcWorldTick(state, next.day, tick.lod)
+        if (!sameNpcWorldTick(tick, planned)) return rejectReplay('day-advance-npc-tick-plan-mismatch')
         return next
       }
 

@@ -82,6 +82,19 @@ try {
     const l0Quiet = planNpcWorldTick({ day: 3, pendingEvent: null }, 4, 'L0')
     const l1Refused = planNpcWorldTick({ day: 4, pendingEvent: null }, 5, 'L1')
     const pendingDeferred = planNpcWorldTick({ day: 2, pendingEvent: 'material-arrival' }, 3, 'L1')
+    const forgedPlan = { ...l0Accepted, result: '王慎之已改听玩家号令，伪造一条本日未计划的行动结果。' }
+    const forgedPlanSession = createPreviewRuntimeSession('world:p5a-forged-plan')
+    const forgedPlanResult = dispatchPreviewRuntimeIntent(forgedPlanSession, { kind: 'day.advanced', payload: { tick: forgedPlan } }, 'p5a-forged-plan')
+    const quietDay2 = dispatchPreviewRuntimeIntent(createPreviewRuntimeSession('world:p5a-forged-quiet-cost'), { kind: 'day.advanced', payload: { tick: l0Accepted } }, 'p5a-quiet-day-2')
+    if (quietDay2.status === 'rejected') throw new Error(`p5a-quiet-day-2-rejected:${quietDay2.reason}`)
+    const quietReady2 = dispatchPreviewRuntimeIntent(quietDay2.session, { kind: 'world.event.resolved', payload: { eventId: 'material-arrival', optionId: 'weigh' } }, 'p5a-quiet-ready-2')
+    if (quietReady2.status === 'rejected') throw new Error(`p5a-quiet-ready-2-rejected:${quietReady2.reason}`)
+    const quietDay3 = dispatchPreviewRuntimeIntent(quietReady2.session, { kind: 'day.advanced', payload: { tick: planNpcWorldTick(quietReady2.session.state, 3, 'L1') } }, 'p5a-quiet-day-3')
+    if (quietDay3.status === 'rejected') throw new Error(`p5a-quiet-day-3-rejected:${quietDay3.reason}`)
+    const quietReady3 = dispatchPreviewRuntimeIntent(quietDay3.session, { kind: 'world.event.resolved', payload: { eventId: 'zhubu-visit', optionId: 'confront' } }, 'p5a-quiet-ready-3')
+    if (quietReady3.status === 'rejected') throw new Error(`p5a-quiet-ready-3-rejected:${quietReady3.reason}`)
+    const forgedQuiet = { ...planNpcWorldTick(quietReady3.session.state, 4, 'L1'), cost: { actorPeriods: 1, playerPeriods: 0 } }
+    const forgedQuietResult = dispatchPreviewRuntimeIntent(quietReady3.session, { kind: 'day.advanced', payload: { tick: forgedQuiet } }, 'p5a-forged-quiet-cost')
     const forgedSession = createPreviewRuntimeSession('world:p5a-forged-cost')
     const forged = dispatchPreviewRuntimeIntent(forgedSession, { kind: 'day.advanced', payload: { tick: { ...l1Refused, cost: { actorPeriods: 1, playerPeriods: 0 } } } }, 'p5a-forged')
     const forgedDeferredSeed = createPreviewRuntimeSession('world:p5a-forged-deferred-cost')
@@ -112,6 +125,12 @@ try {
       forgedDeferredUnchanged: forgedDeferred.session.state === forgedDeferredReady.session.state,
       pendingDeferred: pendingDeferred.reason,
       pendingDeferredZeroCost: pendingDeferred.cost.actorPeriods === 0 && pendingDeferred.cost.playerPeriods === 0,
+      forgedPlanShapeValid: isNpcWorldTick(forgedPlan),
+      forgedPlanRejected: forgedPlanResult.status === 'rejected',
+      forgedPlanUnchanged: forgedPlanResult.session.state === forgedPlanSession.state && forgedPlanResult.session.ledger === forgedPlanSession.ledger,
+      forgedQuietShapeValid: isNpcWorldTick(forgedQuiet),
+      forgedQuietRejected: forgedQuietResult.status === 'rejected',
+      forgedQuietUnchanged: forgedQuietResult.session.state === quietReady3.session.state && forgedQuietResult.session.ledger === quietReady3.session.ledger,
       validTick: isNpcWorldTick(l0Accepted),
       legacyDeferredValid: isNpcWorldTick(l0Deferred),
       invalidRejected: invalid.status === 'rejected',
@@ -119,7 +138,7 @@ try {
       legacyAccepted: legacy.status === 'appended' && legacy.session.state.day === 2,
     }
   })
-  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, invalid tick rejection or legacy payload compatibility failed')
+  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.forgedPlanShapeValid && domain.forgedPlanRejected && domain.forgedPlanUnchanged && domain.forgedQuietShapeValid && domain.forgedQuietRejected && domain.forgedQuietUnchanged && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, deterministic tick replay, invalid tick rejection or legacy payload compatibility failed')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
