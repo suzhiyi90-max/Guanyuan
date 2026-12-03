@@ -21,7 +21,7 @@ import {
   rebuildDocumentProjection,
   type DocumentKind,
 } from '../../domain/world/document'
-import type { WorldDomainEventKind } from './event-catalog'
+import type { WorldDomainEventKind, WorldDomainEventPayloadMap } from './event-catalog'
 import {
   cBizSourceViolation,
   validateWorldDomainEventPayload,
@@ -245,6 +245,11 @@ export async function prepareWorldCommand(
     return rejected(request, aggregate.streamHead, gateError)
   }
 
+  // C-R6：请求时点与事实提交时点分轴。普通即时命令仍在请求时入卷；
+  // 走时命令由玩家在 from 发起，时钟事实在已校验的 payload.to 入卷。
+  const committedAt = kind === 'world.time.advanced'
+    ? (request.payload as unknown as WorldDomainEventPayloadMap['world.time.advanced']).to
+    : request.requestedAt
   const appended = appendLedgerEvent(ledger, {
     source: request.source,
     kind,
@@ -257,7 +262,7 @@ export async function prepareWorldCommand(
     schemaVersion: schema.schemaRef.schemaVersion,
     visibility: Object.freeze([]),
     causedBy: null,
-  }, request.requestedAt)
+  }, committedAt)
 
   if (appended.status === 'duplicate') {
     return {

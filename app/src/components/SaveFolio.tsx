@@ -330,7 +330,10 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                           <li key={entry.seq} data-trail-seq={entry.seq}>
                             <i>{entry.seq}</i>
                             <span>{entry.label}</span>
-                            <small>{entry.at ?? '未载时'}</small>
+                            <small>
+                              {`入卷 ${entry.at ?? '未载时'}`}
+                              {entry.requestAt !== entry.at && ` · 发起 ${entry.requestAt ?? '未载时'}`}
+                            </small>
                           </li>
                         ))}
                       </ol>

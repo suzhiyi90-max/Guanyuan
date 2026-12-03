@@ -11,7 +11,8 @@
  * - 走时只写既有 world.time.advanced：不新增 kind、不升 registry 版本、不加信封字段。
  * - 不碰 guanyuan.save.v1（sentinel 前后一致），不迁移预览档。
  * - 只推进时钟，不做政务/事务/人物日程结算——契约不断言任何结算结果。
- * - 账本核对：每条 time.advanced 的 payload.to 与 committedAt 相等（reducer 语义）。
+ * - 账本核对：每条 time.advanced 的 requestWorldTime 等于 payload.from（玩家发起时），
+ *   committedAt 等于 payload.to（时钟实际入卷时）；跨日尾迹同时可读这两个时点。
  */
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -43,7 +44,9 @@ const ledgerRows = worldId => page.evaluate(async id => {
   return rows.map(row => ({
     seq: row.seq,
     kind: row.event?.kind,
+    requestWorldTime: row.event?.requestWorldTime,
     committedAt: row.event?.committedAt,
+    from: row.event?.payload?.from,
     to: row.event?.payload?.to,
   })).sort((a, b) => a.seq - b.seq)
 }, worldId)
@@ -120,15 +123,17 @@ try {
   assert(afterRows.length === 6, `跨日后尾迹应为 6 件（上限 6），实得 ${afterRows.length}`)
   assert(afterRows[2].text.includes('推进世界时'), `第 3 件应为推进世界时: ${JSON.stringify(afterRows[2])}`)
   assert(afterRows[5].seq === '6', `末条 seq 应为 6: ${JSON.stringify(afterRows[5])}`)
+  assert(afterRows[5].text.includes('入卷 嘉靖二年 · 第 2 日 · 发起 嘉靖二年正月初一'), `跨日尾迹未区分入卷与发起时点: ${JSON.stringify(afterRows[5])}`)
   assert(flat(await page.locator('.p7b-opening-trail header').innerText()).includes('序列 1–6 连续'), '序列自检结论不符')
 
-  // 账本核对：2 件 genesis + 4 件走时，payload.to 与 committedAt 一致，序列连续。
+  // 账本核对：2 件 genesis + 4 件走时；发起=from、入卷=to，序列连续。
   const rows = await ledgerRows(worldId)
   assert(rows.length === 6, `走时后账本应为 6 件，实得 ${rows.length}`)
   assert(rows.every((row, index) => row.seq === index + 1), `账本 seq 不连续: ${JSON.stringify(rows.map(r => r.seq))}`)
   assert(rows[0].kind === 'world.initialized' && rows[1].kind === 'person.created', 'genesis 两件被改写')
   const advances = rows.slice(2)
   assert(advances.every(row => row.kind === 'world.time.advanced'), `走时 kind 不符: ${JSON.stringify(advances.map(r => r.kind))}`)
+  assert(advances.every(row => JSON.stringify(row.requestWorldTime) === JSON.stringify(row.from)), `玩家发起时点应等于 payload.from: ${JSON.stringify(advances)}`)
   assert(advances.every(row => JSON.stringify(row.to) === JSON.stringify(row.committedAt)), `payload.to 与 committedAt 不一致: ${JSON.stringify(advances)}`)
   assert(JSON.stringify(advances.at(-1).to) === JSON.stringify({ day: 2, period: '晨' }), `末次走时目标应为第 2 日晨: ${JSON.stringify(advances.at(-1).to)}`)
 

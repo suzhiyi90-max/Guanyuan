@@ -133,12 +133,15 @@ export interface P7bOpeningReceipt {
   readonly documentBoard: P7bDocumentBoard
 }
 
-/** 只读事件尾迹条目：标签由 kind 映射，时间由历法只读投影得出，不改写账本。 */
+/** 只读事件尾迹条目：标签由 kind 映射；入卷与发起时点分别只读投影，不改写账本。 */
 export interface P7bWorldTrailEntry {
   readonly seq: number
   readonly kind: string
   readonly label: string
+  /** 事实入卷时点（committedAt）的历法投影。 */
   readonly at: string | null
+  /** 请求发起时点（requestWorldTime）的历法投影；与入卷同日同档时不重复展示。 */
+  readonly requestAt: string | null
 }
 
 /**
@@ -170,7 +173,8 @@ function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldT
     seq: event.seq,
     kind: event.kind,
     label: WORLD_TRAIL_KIND_LABEL[event.kind] ?? event.kind,
-    at: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
+    at: projectP7bCalendar(event.committedAt)?.label ?? null,
+    requestAt: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
   })))
   const contiguous = events.length > 0 && events.every((event, index) => event.seq === index + 1)
   return Object.freeze({
@@ -502,7 +506,7 @@ async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
       actor: String(ownerId),
       source: 'player-command',
       intentKind: 'world.time.advance',
-      requestedAt: to,
+      requestedAt: from,
       expectedHead: aggregate.streamHead,
       payload: {
         from: { day: from.day, period: from.period },

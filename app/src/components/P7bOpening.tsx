@@ -324,7 +324,10 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     <li key={entry.seq} data-trail-seq={entry.seq}>
                       <small>{entry.seq}</small>
                       <span>{entry.label}</span>
-                      <em>{entry.at ?? '时点不可投影'}</em>
+                      <em>
+                        {`入卷 ${entry.at ?? '时点不可投影'}`}
+                        {entry.requestAt !== entry.at && ` · 发起 ${entry.requestAt ?? '时点不可投影'}`}
+                      </em>
                     </li>
                   ))}
                 </ol>
