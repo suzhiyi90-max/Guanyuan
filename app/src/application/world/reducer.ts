@@ -25,7 +25,7 @@ import type { FailureKind, KnowledgeEntry, Message, MessagePropagation } from '.
 import { validateOrganization, validateRelation, validateRelationClaim, validateRelationEvidence, validateMembership } from '../../domain/relations/validation'
 import { validateKnowledgeEntry, validateMessage, validateMessagePropagation } from '../../domain/cognition/validation'
 import type { Goal, GoalStatusTransition, ScheduleEntry } from '../../domain/planning/model'
-import { validateGoal, validateScheduleEntries } from '../../domain/planning/validation'
+import { validateGoal, validatePlayerGoal, validateScheduleEntries } from '../../domain/planning/validation'
 import { validateGoalStatusHistory } from '../../domain/planning/status-history'
 import type { Debt, Asset, RightGrant, RightRevocation, AssetRightKind } from '../../domain/economy/model'
 import { deriveAssetOwner, validateAssetSet, validateDebt, validateDebtSet } from '../../domain/economy/validation'
@@ -787,6 +787,28 @@ function applyGoalStatusChanged(
   })
 }
 
+function applyPlayerGoalChosen(
+  aggregate: WorldAggregate,
+  event: LedgerEvent<WorldDomainEventKind>,
+): WorldAggregate {
+  requireBootstrap(aggregate)
+  if (aggregate.playerPersonId === null) throw new Error('world-reducer-player-goal-player-missing')
+  const { playerGoal } = event.payload as unknown as WorldDomainEventPayloadMap['player.goal.chosen']
+  if (compareWorldTime(playerGoal.chosenAt, event.requestWorldTime) !== 0) {
+    throw new Error('world-reducer-player-goal-request-time-mismatch')
+  }
+  const issues = validatePlayerGoal(playerGoal)
+  if (issues.length > 0) throw new Error(`world-reducer-player-goal-invalid:${issues.join(',')}`)
+  return Object.freeze({
+    ...aggregate,
+    ...withEventCursor(aggregate, event),
+    planning: Object.freeze({
+      ...aggregate.planning,
+      playerGoal: Object.freeze({ ...playerGoal, chosenAt: Object.freeze({ ...playerGoal.chosenAt }) }),
+    }),
+  })
+}
+
 function applyScheduleEntryPlanned(
   aggregate: WorldAggregate,
   event: LedgerEvent<WorldDomainEventKind>,
@@ -1270,6 +1292,8 @@ export function reduceWorldDomainEvent(
       return applyGoalCreated(aggregate, event, context)
     case 'goal.status.changed':
       return applyGoalStatusChanged(aggregate, event, context)
+    case 'player.goal.chosen':
+      return applyPlayerGoalChosen(aggregate, event)
     case 'schedule.entry.planned':
       return applyScheduleEntryPlanned(aggregate, event, context)
     case 'schedule.entry.execution.recorded':

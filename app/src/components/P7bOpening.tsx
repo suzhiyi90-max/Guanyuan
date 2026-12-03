@@ -5,6 +5,7 @@ import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
 import {
   advanceP7bWorldOnePeriod,
+  chooseP7bPlayerGoal,
   createP7bOpening,
   decideP7bOpeningDocument,
   issueP7bOpeningDocument,
@@ -52,6 +53,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [reportError, setReportError] = useState<P7bCommandError | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
+  const [goalPending, setGoalPending] = useState(false)
+  const [goalOptionsOpen, setGoalOptionsOpen] = useState(false)
+  const [goalError, setGoalError] = useState<P7bCommandError | null>(null)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
@@ -59,6 +63,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setAdvanceError(null)
     setDocumentError(null)
     setReportError(null)
+    setGoalError(null)
+    setGoalOptionsOpen(false)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
@@ -114,6 +120,20 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setPending(false)
   }
 
+  const chooseGoal = async (aspirationCode: string) => {
+    if (goalPending) return
+    setGoalPending(true)
+    setGoalError(null)
+    const result = await chooseP7bPlayerGoal(aspirationCode)
+    if (result.status === 'committed') {
+      setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setGoalOptionsOpen(false)
+    } else {
+      setGoalError({ reason: result.reason, committed: result.committed === true })
+    }
+    setGoalPending(false)
+  }
+
   const advance = async () => {
     if (advancing) return
     setAdvancing(true)
@@ -135,6 +155,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const resumePreviewSource = committedResume?.mode === 'preview'
     && committedResume.source.previewWorldId === selectedPreviewWorldId ? committedResume.source : null
   const previewSelectionReady = committedResume !== null || Boolean(selectedPreviewSource ?? resumePreviewSource)
+  const currentAspiration = receipt?.playerGoal
+    ? p7bOpeningConfig.aspirations.find(item => item.code === receipt.playerGoal?.aspirationCode) ?? null
+    : null
 
   const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
     if (result.status === 'committed') {
@@ -312,6 +335,35 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 <div><dt>当前世界时</dt><dd>worldDay {receipt.worldTime.day} · {receipt.worldTime.period}</dd></div>
                 <div><dt>历法投影</dt><dd>{receipt.calendarLabel ?? '超出已裁历史坐标'}</dd></div>
               </dl>
+
+              <section className="p7b-player-goal" data-player-goal={receipt.playerGoal?.aspirationCode ?? ''} aria-labelledby="p7b-player-goal-title">
+                <header>
+                  <Check size={15} />
+                  <b id="p7b-player-goal-title">{receipt.playerGoal ? `立志 · ${currentAspiration?.label ?? '已立志向'}` : '开局先立一志'}</b>
+                  <small>{receipt.playerGoal ? `worldDay ${receipt.playerGoal.chosenAt.day} · ${receipt.playerGoal.chosenAt.period}` : '独立入卷 · 可随时另立'}</small>
+                </header>
+                {receipt.playerGoal && (
+                  <div className="p7b-player-goal-current">
+                    <p data-player-goal-statement>{receipt.playerGoal.statement}</p>
+                    <button type="button" className="outline-button" data-player-goal-change disabled={configReadOnly || goalPending} aria-expanded={goalOptionsOpen} onClick={() => setGoalOptionsOpen(value => !value)}>{goalOptionsOpen ? '收起志向笺' : '另立一志'}</button>
+                  </div>
+                )}
+                {(!receipt.playerGoal || goalOptionsOpen) && (
+                  <>
+                    <p className="p7b-player-goal-note">志向只写入正式 `player.goal.chosen`；不借用 NPC 目标，也不从预览旧档自动迁移。首版文案为 provisional 玩法配置。</p>
+                    <div className="p7b-player-goal-options" role="group" aria-label="选择正式志向">
+                      {p7bOpeningConfig.aspirations.map(item => (
+                        <button key={item.code} type="button" data-player-goal-option={item.code} aria-pressed={receipt.playerGoal?.aspirationCode === item.code} disabled={configReadOnly || goalPending} onClick={() => void chooseGoal(item.code)}>
+                          <span>{goalPending ? '正在入卷…' : item.label}</span><small>{item.statement}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {goalError && <div className="p7b-opening-error" role="alert">{goalError.committed
+                  ? `志向已入卷，但回执未能刷新：${goalError.reason}。请重新检阅，勿重复提交。`
+                  : `志向未入卷：${goalError.reason}。账本与世界时未改写。`}</div>}
+              </section>
 
               <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
                 <header>

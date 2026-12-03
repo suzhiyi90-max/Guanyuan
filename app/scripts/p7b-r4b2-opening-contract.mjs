@@ -330,9 +330,82 @@ try {
     save: localStorage.getItem('guanyuan.save.v1'), preview: localStorage.getItem('guanyuan.exam-preview.v1'),
   }))
   assert(sentinels.save === 'legacy-sentinel' && sentinels.preview === '[]', 'legacy save or P7a preview was touched')
+
+  // PlayerGoal 路径一：预览身份正式开局后首次立志，事件独立于两件 genesis。
+  await receipt.locator('[data-player-goal-option="integrity"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-player-goal')?.getAttribute('data-player-goal') === 'integrity')
+  const firstGoalRows = await formalRows(worldId)
+  assert(firstGoalRows.length === 3 && firstGoalRows[2]?.kind === 'player.goal.chosen'
+    && firstGoalRows[2]?.registryVersion === '1.6.0' && firstGoalRows[2]?.schemaVersion === 1
+    && firstGoalRows[2]?.source === 'player-command'
+    && firstGoalRows[2]?.payload?.playerGoal?.id === 'player'
+    && firstGoalRows[2]?.payload?.playerGoal?.chosenAt?.day === firstGoalRows[2]?.requestWorldTime?.day
+    && firstGoalRows[2]?.payload?.playerGoal?.chosenAt?.period === firstGoalRows[2]?.requestWorldTime?.period,
+  `first PlayerGoal event violated its envelope or request time: ${JSON.stringify(firstGoalRows.at(-1))}`)
+
+  // PlayerGoal 路径二：另立只追加不覆盖；整页重开后当前值与两段历史仍由同一账本恢复。
+  await receipt.locator('[data-player-goal-change]').click()
+  await receipt.locator('[data-player-goal-option="achievement"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-player-goal')?.getAttribute('data-player-goal') === 'achievement')
+  const changedGoalRows = await formalRows(worldId)
+  const goalRows = changedGoalRows.filter(event => event.kind === 'player.goal.chosen')
+  assert(changedGoalRows.length === 4 && goalRows.length === 2
+    && goalRows[0]?.payload?.playerGoal?.aspirationCode === 'integrity'
+    && goalRows[1]?.payload?.playerGoal?.aspirationCode === 'achievement',
+  'goal change did not preserve both immutable choices')
+  const goalAuthority = await page.evaluate(async id => {
+    const { IndexedDbWorldRuntime } = await import('/src/persistence/indexeddb-world-runtime.ts')
+    const runtime = new IndexedDbWorldRuntime()
+    const aggregate = await runtime.createWorldAdapter(id, { day: 1, period: '晨' }).queries.read(id)
+    return { current: aggregate?.planning.playerGoal, npcGoals: aggregate?.planning.goals.length }
+  }, worldId)
+  assert(goalAuthority.current?.aspirationCode === 'achievement' && goalAuthority.npcGoals === 0,
+    `aggregate PlayerGoal/NPC Goal isolation mismatch: ${JSON.stringify(goalAuthority)}`)
+  await receipt.locator('[data-player-goal-change]').click()
+  await receipt.locator('.p7b-player-goal-options').waitFor({ state: 'visible' })
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 900 })
+    const goalPanel = receipt.locator('.p7b-player-goal')
+    await goalPanel.scrollIntoViewIfNeeded()
+    await page.locator('.toast').waitFor({ state: 'hidden' })
+    const geometry = await goalPanel.evaluate(element => {
+      const panel = element.getBoundingClientRect()
+      const clippedButtons = [...element.querySelectorAll('button')].filter(button => {
+        const rect = button.getBoundingClientRect()
+        return rect.left < panel.left - 1 || rect.right > panel.right + 1
+      }).map(button => button.textContent)
+      const unhittableButtons = [...element.querySelectorAll('button')].filter(button => {
+        const rect = button.getBoundingClientRect()
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        return hit?.closest('button') !== button
+      }).map(button => button.textContent)
+      return {
+        overflow: element.scrollWidth > element.clientWidth + 1,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        clippedButtons,
+        unhittableButtons,
+      }
+    })
+    assert(!geometry.overflow && !geometry.pageOverflow
+      && geometry.clippedButtons.length === 0 && geometry.unhittableButtons.length === 0,
+    `PlayerGoal panel geometry failed at ${width}: ${JSON.stringify(geometry)}`)
+    await goalPanel.screenshot({ path: `${out}/player-goal-${width}.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('.today-aside').waitFor({ state: 'visible' })
+  const goalSave = await openSave()
+  await goalSave.getByRole('button', { name: '检阅开局卷', exact: true }).click()
+  await receipt.waitFor({ state: 'visible' })
+  assert(await receipt.locator('.p7b-player-goal').getAttribute('data-player-goal') === 'achievement'
+    && (await receipt.locator('[data-player-goal-statement]').innerText()).includes('经得起查验')
+    && (await formalRows(worldId)).filter(event => event.kind === 'player.goal.chosen').length === 2,
+  'reload did not restore the current PlayerGoal and its two-event history')
+  assert(await page.evaluate(() => localStorage.getItem('guanyuan.save.v1')) === 'legacy-sentinel',
+    'PlayerGoal path touched guanyuan.save.v1')
   await receipt.screenshot({ path: `${out}/r4b2-receipt-1440.png` })
   assert(pageErrors.length === 0, `browser errors: ${pageErrors.join(' | ')}`)
-  console.log(`P7b R4-B-2 opening contract: passed (preview=${fixture.previewWorldId}, world=${worldId}, events=2, recovered=${interrupted.personId})`)
+  console.log(`P7b R4-B-2 + PlayerGoal opening contract: passed (preview=${fixture.previewWorldId}, world=${worldId}, genesis=2, goals=2, recovered=${interrupted.personId})`)
 } finally {
   await browser.close()
 }

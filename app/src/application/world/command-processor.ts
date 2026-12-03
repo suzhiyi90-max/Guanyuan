@@ -54,6 +54,7 @@ const intentKinds: Readonly<Record<string, WorldDomainEventKind>> = Object.freez
   'relation.lifecycle.change': 'relation.lifecycle.changed',
   'goal.create': 'goal.created',
   'goal.status.change': 'goal.status.changed',
+  'player.goal.choose': 'player.goal.chosen',
   'schedule.entry.plan': 'schedule.entry.planned',
   'schedule.entry.execution': 'schedule.entry.execution.recorded',
   'schedule.entry.deviation': 'schedule.entry.deviation.recorded',
@@ -233,6 +234,9 @@ export async function prepareWorldCommand(
     return rejected(request, aggregate.streamHead, 'world-command-intent-unsupported')
   }
   const sourceViolation = cBizSourceViolation(kind, request.source)
+    ?? (kind === 'player.goal.chosen' && request.source !== 'player-command'
+      ? `world-command-source-not-allowed:${kind}:${request.source}`
+      : null)
   if (sourceViolation) {
     return rejected(request, aggregate.streamHead, sourceViolation)
   }

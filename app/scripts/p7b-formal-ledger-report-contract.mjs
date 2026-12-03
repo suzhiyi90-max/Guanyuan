@@ -8,7 +8,7 @@
  * B. 收卷后重开开局卷（重新从 IndexedDB 读数）：报部口径仍在、入口不出现、账本不新增事件。
  *
  * 边界（不掩盖）：
- * - 只写既有 `ledger.report` 意图与 1.5.0 冻结目录的 `ledger.reported`，不新增 kind、
+ * - 只写既有 `ledger.report` 意图与当前冻结目录的 `ledger.reported`，不新增 kind、
  *   不升 registry 版本、不加信封字段、不改世界时。
  * - 不碰 guanyuan.save.v1（sentinel 前后一致），不迁移预览档。
  * - 报部只入卷所选口径：本版不录数额、不结算、不判差额性质，契约不验数额。

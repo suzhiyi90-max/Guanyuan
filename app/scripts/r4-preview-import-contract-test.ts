@@ -96,10 +96,10 @@ async function main(): Promise<void> {
   const registry = createWorldDomainEventRegistry()
   const registeredKinds = registry.schemas.map(schema => schema.kind)
   check('catalog stays frozen with rollback kind after C-BIZ registration',
-    registry.registryVersion === '1.5.0'
+    registry.registryVersion === '1.6.0'
     && registry.frozen
     && registeredKinds.includes('person.import.rolled_back')
-    && registeredKinds.length === 34)
+    && registeredKinds.length === 35)
 
   const adapter = createInMemoryWorldAdapter({ worldId, worldStartTime: worldTime, registry })
   const streamHead = async () => {

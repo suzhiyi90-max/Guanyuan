@@ -67,11 +67,11 @@ function draftDocument(id: string, kind: Document['kind'] = 'xiangwen'): Documen
 
 async function main(): Promise<void> {
   const registry = createWorldDomainEventRegistry()
-  check('catalog frozen at 1.5.0 with three C-BIZ kinds',
+  check('catalog frozen at 1.6.0 with C-BIZ and PlayerGoal kinds',
     registry.frozen
-    && registry.registryVersion === '1.5.0'
-    && registry.schemas.length === 34
-    && ['document.issued', 'document.transitioned', 'ledger.reported']
+    && registry.registryVersion === '1.6.0'
+    && registry.schemas.length === 35
+    && ['document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen']
       .every(kind => registry.schemas.some(schema => schema.kind === kind)))
   check('allowedSources are registered and narrow',
     C_BIZ_EVENT_SOURCES['document.issued'].join(',') === 'rule,player-command'
@@ -124,8 +124,8 @@ async function main(): Promise<void> {
 
   const events = adapter.readLedger().events
   const committedEnvelope = events.find(event => event.kind === 'document.issued')
-  check('committed events carry the frozen 1.5.0 catalog version',
-    committedEnvelope?.registryVersion === '1.5.0' && committedEnvelope.schemaVersion === 1)
+  check('committed events carry the current frozen 1.6.0 catalog version',
+    committedEnvelope?.registryVersion === '1.6.0' && committedEnvelope.schemaVersion === 1)
   const before = JSON.stringify(events)
   const projection = rebuildDocumentProjection(events)
   const replay = rebuildDocumentProjection(adapter.readLedger().events)

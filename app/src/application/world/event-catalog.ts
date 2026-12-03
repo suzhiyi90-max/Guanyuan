@@ -11,7 +11,7 @@ import type { IdentityAssignment, Authorization } from '../../domain/identity/mo
 import type { Organization, Relation, RelationClaim, RelationEvidence, Membership, RelationLifecycleStatus } from '../../domain/relations/model'
 import type { PersonExposure } from '../../domain/relations/exposure'
 import type { EntityRef, FailureKind, KnowledgeEntry, Message, MessagePropagation } from '../../domain/cognition/model'
-import type { Goal, ScheduleEntry, GoalStatus } from '../../domain/planning/model'
+import type { Goal, PlayerGoal, ScheduleEntry, GoalStatus } from '../../domain/planning/model'
 import type { Debt, Asset, AssetRightKind, RightGrant } from '../../domain/economy/model'
 import type { WorldBootstrapMetadata } from '../../domain/world/metadata'
 import type {
@@ -56,6 +56,7 @@ export type WorldDomainEventKind =
   | 'relation.lifecycle.changed'
   | 'goal.created'
   | 'goal.status.changed'
+  | 'player.goal.chosen'
   | 'schedule.entry.planned'
   | 'debt.recorded'
   | 'debt.settled'
@@ -130,6 +131,7 @@ export interface WorldDomainEventPayloadMap {
   readonly 'relation.lifecycle.changed': { readonly relationId: string; readonly status: RelationLifecycleStatus }
   readonly 'goal.created': { readonly goal: GoalCreationData }
   readonly 'goal.status.changed': { readonly goalId: string; readonly status: GoalTerminalStatus }
+  readonly 'player.goal.chosen': { readonly playerGoal: PlayerGoal }
   readonly 'schedule.entry.planned': { readonly entry: ScheduleEntryCreationData }
   readonly 'debt.recorded': { readonly debt: DebtCreationData }
   readonly 'debt.settled': { readonly debtId: string }
@@ -439,6 +441,16 @@ function isGoalStatusPayload(payload: JsonValue): boolean {
     && ['achieved', 'abandoned', 'failed'].includes(String(payload.status))
 }
 
+function isPlayerGoalChosenPayload(payload: JsonValue): boolean {
+  if (!isRecord(payload) || !hasExactKeys(payload, ['playerGoal']) || !isRecord(payload.playerGoal)) return false
+  const goal = payload.playerGoal
+  return hasExactKeys(goal, ['id', 'aspirationCode', 'statement', 'chosenAt'])
+    && goal.id === 'player'
+    && isNonEmptyString(goal.aspirationCode)
+    && isNonEmptyString(goal.statement)
+    && isWorldTimeValue(goal.chosenAt)
+}
+
 function isScheduleEntryPayload(payload: JsonValue): boolean {
   if (!isRecord(payload) || !hasExactKeys(payload, ['entry']) || !isRecord(payload.entry)) return false
   const entry = payload.entry
@@ -634,6 +646,7 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
   { kind: 'relation.lifecycle.changed', validate: isRelationLifecyclePayload },
   { kind: 'goal.created', validate: isGoalPayload },
   { kind: 'goal.status.changed', validate: isGoalStatusPayload },
+  { kind: 'player.goal.chosen', validate: isPlayerGoalChosenPayload },
   { kind: 'schedule.entry.planned', validate: isScheduleEntryPayload },
   { kind: 'debt.recorded', validate: isDebtPayload },
   { kind: 'debt.settled', validate: isDebtSettlementPayload },
@@ -651,7 +664,7 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
 ]
 
 export function createWorldDomainEventRegistry(): EventRegistry<WorldDomainEventKind> {
-  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.5.0')
+  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.6.0')
   for (const schema of schemas) {
     const result = registerEventSchema(registry, {
       kind: schema.kind,
@@ -1081,6 +1094,26 @@ export function createGoalStatusChangedEventInput(
     requestWorldTime: options.requestWorldTime,
     clientRequestId: options.clientRequestId,
     payload: { goalId, status },
+  }
+}
+
+export function createPlayerGoalChosenEventInput(
+  playerGoal: PlayerGoal,
+  options: {
+    readonly actor: string
+    readonly source: Extract<LedgerSource, 'player-command'>
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'player.goal.chosen'> {
+  return {
+    source: options.source,
+    kind: 'player.goal.chosen',
+    intentKind: 'player.goal.choose',
+    actor: options.actor,
+    requestWorldTime: options.requestWorldTime,
+    clientRequestId: options.clientRequestId,
+    payload: { playerGoal },
   }
 }
 

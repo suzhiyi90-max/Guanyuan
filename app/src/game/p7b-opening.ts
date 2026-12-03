@@ -4,6 +4,7 @@ import { rebuildDocumentProjection, planLedgerReport, type LedgerReportChoice } 
 import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
 import type { WorldTime } from '../domain/shared/world-time'
+import type { PlayerGoal } from '../domain/planning/model'
 import type { WorldBootstrapMetadata } from '../domain/world/metadata'
 import type { OwnerId, OwnerIdentityPort } from '../application/identity/owner'
 import { isPlayerCharacterOrigin, type PersonOrigin } from '../domain/person/provenance'
@@ -69,6 +70,13 @@ export const p7bOpeningConfig = Object.freeze({
   }),
   exam: provisionalExamConfig,
   examFingerprint,
+  /** 首版可选志向文案是 provisional 玩法配置，不是史实枚举或预览夹具随迁数据。 */
+  aspirations: Object.freeze([
+    Object.freeze({ code: 'achievement', label: '务实事', statement: '做成一件经得起查验的实事。' }),
+    Object.freeze({ code: 'integrity', label: '守清名', statement: '守住分寸，让每件事都有明白交代。' }),
+    Object.freeze({ code: 'network', label: '结同道', statement: '结识可共事之人，把托付做得有始有终。' }),
+    Object.freeze({ code: 'survival', label: '慎自守', statement: '谨慎行事，给自己与家人留一条退路。' }),
+  ]),
   genesis: Object.freeze({
     scenarioPackId: 'scenario:p7b-jiajing-2-peixian',
     rulesetVersion: 'ruleset:p7b-provisional-1',
@@ -108,6 +116,8 @@ export interface P7bOpeningReceipt {
   readonly worldId: string
   readonly personId: string
   readonly displayName: string
+  /** 正式 PlayerGoal 单例只从聚合回放；null 表示尚未立志，不回读预览 goalId。 */
+  readonly playerGoal: PlayerGoal | null
   readonly genesisEventId: string
   readonly playerOrigin:
     | { readonly kind: 'new' }
@@ -166,6 +176,7 @@ const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'document.issued': '签发文书',
   'document.transitioned': '文书流转',
   'ledger.reported': '账目报部',
+  'player.goal.chosen': '立下志向',
 })
 
 function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
@@ -405,6 +416,12 @@ async function readReceipt(
       worldId: String(worldId),
       personId: String(binding.personId),
       displayName: player.person.displayName,
+      playerGoal: aggregate.planning.playerGoal
+        ? Object.freeze({
+            ...aggregate.planning.playerGoal,
+            chosenAt: Object.freeze({ ...aggregate.planning.playerGoal.chosenAt }),
+          })
+        : null,
       genesisEventId: String(binding.genesisEventId),
       playerOrigin,
       scenarioPackId: metadata.scenarioPackId,
@@ -682,6 +699,24 @@ function runP7bPlayerCommand(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
 ): Promise<P7bDocumentCommandResult> {
   return serializeP7bSameSessionCommand(() => runP7bPlayerCommandUnlocked(build))
+}
+
+export function chooseP7bPlayerGoal(aspirationCode: string): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const aspiration = p7bOpeningConfig.aspirations.find(item => item.code === aspirationCode)
+    if (!aspiration) return { blocked: 'p7b-player-goal-option-unknown' }
+    return {
+      intentKind: 'player.goal.choose',
+      payload: {
+        playerGoal: {
+          id: 'player',
+          aspirationCode: aspiration.code,
+          statement: aspiration.statement,
+          chosenAt: { ...context.worldTime },
+        },
+      },
+    }
+  })
 }
 
 /**
