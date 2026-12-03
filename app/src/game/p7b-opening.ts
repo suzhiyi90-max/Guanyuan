@@ -23,7 +23,6 @@ import type { PreviewPersonImportSource } from '../application/world/preview-per
 import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
-import { provisionalExamConfig } from './imperial-exam-preview'
 import { p7bExamConfig } from './p7b-exam'
 import { examResultAvailableAt } from '../application/world/exam-policy'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
@@ -50,7 +49,7 @@ function stableJson(value: unknown): string {
   throw new Error('p7b-exam-config-not-json')
 }
 
-export function fingerprintP7bExamConfig(value: unknown = provisionalExamConfig): string {
+export function fingerprintP7bExamConfig(value: unknown): string {
   const encoded = stableJson(value)
   let hash = 0xcbf29ce484222325n
   for (let index = 0; index < encoded.length; index += 1) {
@@ -71,7 +70,7 @@ export const p7bOpeningConfig = Object.freeze({
     display: '南直隶徐州直隶州所属沛县',
     code: 'pei-county',
   }),
-  exam: provisionalExamConfig,
+  exam: p7bExamConfig,
   examFingerprint,
   /** 首版可选志向文案是 provisional 玩法配置，不是史实枚举或预览夹具随迁数据。 */
   aspirations: Object.freeze([

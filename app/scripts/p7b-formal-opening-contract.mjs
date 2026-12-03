@@ -65,7 +65,7 @@ try {
     const orderedB = fingerprintP7bExamConfig({ a: 1, b: 2 })
     return {
       fingerprint,
-      deterministic: fingerprint === fingerprintP7bExamConfig() && orderedA === orderedB,
+      deterministic: fingerprint === fingerprintP7bExamConfig(p7bExamConfig) && orderedA === orderedB,
       changesWithValues: orderedA !== fingerprintP7bExamConfig({ a: 1, b: 3 }),
       legacyStatus: p7bOpeningCompatibility({ rulesetVersion: 'ruleset:p7b-provisional-1', contentPackVersion: 'content:p7b-opening-1' }),
       currentStatus: p7bOpeningCompatibility(p7bOpeningConfig.genesis),
