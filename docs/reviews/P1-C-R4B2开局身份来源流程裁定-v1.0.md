@@ -38,13 +38,15 @@
 | 人物事件 origin | `player-character` | `preview-imported`，必须带 `playerCharacter:true` |
 | 姓名 | 当轮输入 trim 后 | 预览玩家 `displayName` trim 后 |
 | 出生 | 由正式 provisional genesis 规则补齐 | 仅带预览已确认 `birth`；缺省保持 `Field` 缺省，不伪造 |
-| 志向 | 沿用现有新建开局选择通路 | 只作为已确认的开局输入保留；不得塞进 `Person` 或 `origin`，正式落点沿用既有 PlayerGoal 规则 |
+| 志向 | 沿用 `player.goal.chosen` 正式通路 | 只作为已确认的开局输入保留；不得塞进 `Person` 或 `origin`，经 `player.goal.chosen` 另立正式 PlayerGoal |
 | Owner 绑定 | 绑定新建人物事件 | 绑定导入人物事件；`genesisEventId` 仍指该 `person.created` |
 | 旧正式卷 | 原路径不变 | 已有玩家角色的正式卷拒绝导入，不覆盖、不双 id 并存 |
 
 UI 只可提交 `{ mode:'new', displayName }` 或 `{ mode:'preview', previewWorldId, slug }` 两种开局意图。UI 不提交 OwnerId、WorldId、PersonId、actor、source、requestId、expectedHead 或事件 payload。
 
 预览卷列表是只读目录：无玩家角色、玩家角色不唯一、预览数据损坏或尚未完成校验的卷不列为可选。读取列表、切换选项、返回上一步均不得解析/创建 Owner；只有玩家明确确认开局才可调用既有 `identity.resolve()`。
+
+> **PlayerGoal 补充（2026-12-03）**：志向的正式事件落点已另行裁定为 `player.goal.chosen`，目录 1.5.0/34 → **1.6.0/35**；payload 只含 `playerGoal`，不得借用 NPC `goal.created`。完整契约见 `docs/reviews/P1-C-R4B2-C-Q7-PlayerGoal-kind与目录版本裁定-v1.0.md`。
 
 ## 三、B 模式的执行契约
 

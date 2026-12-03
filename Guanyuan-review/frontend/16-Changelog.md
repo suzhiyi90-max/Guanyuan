@@ -1399,3 +1399,10 @@
 - 导入模式不预建 genesis 玩家，复用 `world.initialized → person.created(preview-imported + playerCharacter:true) → 既有 checkpoint/Owner binding`；readReceipt 接受两种合法 origin，旧卷不迁移。
 - 预览列表只读、仅唯一玩家角色卷可选；浏览不创建 Owner，明确确认开局才 resolve；已有正式玩家角色的世界拒绝导入且零写入。
 - W2、restore 与既有契约缝隙仍不扩；纯文档变更，本轮不施工。
+
+### 治理节点（2026-12-03 · PlayerGoal kind 与目录版本 · 不占功能版本）
+
+- 新增 `docs/reviews/P1-C-R4B2-C-Q7-PlayerGoal-kind与目录版本裁定-v1.0.md`：正式 kind `player.goal.chosen`，意图 `player.goal.choose`，payload 只含 `{ playerGoal }`。
+- 首立与变更共用同一 kind，每次追加新事件；`planning.playerGoal` 只存当前值，完整历史由账本回放，不新增 aggregate 字段。
+- 目录 `1.5.0/34 → 1.6.0/35`，schemaVersion 1，allowedSources 仅 `player-command`；1.5.0 冻结内容不原地修改，旧事件保留原 registryVersion。
+- NPC `goal.created` 不借用；W2、restore 与既有契约缝隙仍不扩；纯文档变更，本轮不施工。
