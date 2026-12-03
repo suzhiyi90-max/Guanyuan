@@ -8136,6 +8136,7 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
 .save-folio-formal-head b { font: 500 10px var(--serif); letter-spacing: .12em; color: var(--indigo); }
 .save-folio-formal-head small { font: 7.5px var(--serif); letter-spacing: .04em; color: var(--ink-3); }
 .save-folio-formal-headline { margin: 0; font: 9.5px var(--serif); color: var(--ink-1); }
+.formal-player-identity { display: block; overflow-wrap: anywhere; }
 .save-folio-formal > small { font: 8px var(--serif); line-height: 1.5; color: var(--ink-3); }
 .save-folio-formal-note { margin: 1px 0 0; font: 7.5px var(--serif); line-height: 1.5; color: var(--ink-3); }
 .save-folio-formal-trail { list-style: none; margin: 2px 0 0; padding: 4px 0 0; display: grid; gap: 1px; border-top: 1px dotted #d8c9ae; }

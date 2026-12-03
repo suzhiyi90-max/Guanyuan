@@ -321,6 +321,7 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                 <section className="save-folio-formal" data-formal-state={formalWorld.state} aria-label="正式世界卷">
                   <div className="save-folio-formal-head"><b>{formalWorld.scope}</b><small>独立库 · 不并入本列表</small></div>
                   <p className="save-folio-formal-headline">{formalWorld.headline}</p>
+                  {formalWorld.playerIdentity && <small className="formal-player-identity" data-formal-player-origin={formalWorld.playerOrigin}>{formalWorld.playerIdentity}</small>}
                   <small>{formalWorld.detail}</small>
                   {formalWorld.trail.entries.length > 0 && (
                     <>

@@ -339,7 +339,11 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
             {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
               <button type="button" data-formal-thread="true" data-formal-state={formalWorld.state} onClick={onOpenFormalWorld}>
                 <ScrollText size={16} />
-                <div><b>{formalWorld.scope}</b><small>{formalWorld.headline}</small></div>
+                <div>
+                  <b>{formalWorld.scope}</b>
+                  <small>{formalWorld.headline}</small>
+                  {formalWorld.playerIdentity && <small className="formal-player-identity" data-formal-player-origin={formalWorld.playerOrigin}>{formalWorld.playerIdentity}</small>}
+                </div>
                 <ArrowRight size={14} />
               </button>
             )}

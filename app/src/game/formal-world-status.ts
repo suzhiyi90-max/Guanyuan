@@ -29,6 +29,9 @@ export interface FormalWorldView {
   readonly worldId: string | null
   readonly worldTail: string | null
   readonly eventCount: number | null
+  /** 玩家姓名与身份来源均从本卷 genesis 回执派生；不向预览目录回读。 */
+  readonly playerIdentity: string | null
+  readonly playerOrigin: P7bOpeningReceipt['playerOrigin']['kind'] | null
   /** 只读事件尾迹（最近若干件）；未立或无卷时为空，界面不得据此补写。 */
   readonly trail: P7bWorldTrail
   /** 序列自检结论：连续或断档，均由账本 seq 实测得出。 */
@@ -86,6 +89,10 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
   const calendar = receipt.calendarLabel ?? 'worldDay 1 · 晨'
   const reported = receipt.documentBoard.reports[0] ?? null
   const summary = documentSummaryOf(receipt.documentBoard)
+  const sourceLabel = receipt.playerOrigin.kind === 'preview'
+    ? `预览卷导入 · ${receipt.playerOrigin.previewWorldId} / ${receipt.playerOrigin.slug}`
+    : '本卷新建玩家'
+  const playerIdentity = `玩家 ${receipt.displayName} · 身份来源 ${sourceLabel}`
   const base = state === 'stale'
     ? `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 旧参数包只读保留，不迁移、不重解释`
     : `世界 ${tailOf(receipt.worldId)} · 玩家 ${receipt.displayName} · 参数包与当前配置一致`
@@ -99,6 +106,8 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     worldId: receipt.worldId,
     worldTail: tailOf(receipt.worldId),
     eventCount: receipt.eventCount,
+    playerIdentity,
+    playerOrigin: receipt.playerOrigin.kind,
     trail: receipt.trail,
     trailNote: trailNoteOf(receipt.trail),
     documentCount: receipt.documentBoard.total,
@@ -124,6 +133,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       worldId: result.worldId,
       worldTail: tailOf(result.worldId),
       eventCount: null,
+      playerIdentity: null,
+      playerOrigin: null,
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
@@ -145,6 +156,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       worldId: null,
       worldTail: null,
       eventCount: null,
+      playerIdentity: null,
+      playerOrigin: null,
       trail: EMPTY_TRAIL,
       trailNote: '',
       documentCount: 0,
@@ -165,6 +178,8 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     worldId: null,
     worldTail: null,
     eventCount: null,
+    playerIdentity: null,
+    playerOrigin: null,
     trail: EMPTY_TRAIL,
     trailNote: '',
     documentCount: 0,

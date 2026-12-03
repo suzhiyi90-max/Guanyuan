@@ -5,6 +5,7 @@ const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5530'
 const out = process.env.P7B_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7b-r4b2-opening`
 mkdirSync(out, { recursive: true })
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
+const flat = value => value.replace(/\s+/g, ' ').trim()
 
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -13,8 +14,26 @@ const pageErrors = []
 page.on('pageerror', error => pageErrors.push(error.message))
 
 async function openOpening() {
-  await page.getByRole('button', { name: 'P7b 嘉靖二年·沛县 · 正式开局', exact: true }).click()
+  const prologueEntry = page.getByRole('button', { name: 'P7b 嘉靖二年·沛县 · 正式开局', exact: true })
+  if (await prologueEntry.count()) await prologueEntry.click()
+  else await page.getByRole('button', { name: '检阅正式开局卷', exact: true }).click()
   await page.locator('#p7b-opening-title').waitFor({ state: 'visible' })
+}
+
+async function openAffairs() {
+  await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
+  const thread = page.locator('.affairs-side [data-formal-thread]')
+  await thread.waitFor({ state: 'visible' })
+  return thread
+}
+
+async function openSave() {
+  await page.locator('.goal-seal').click()
+  await page.locator('.save-folio').waitFor({ state: 'visible' })
+  await page.locator('.save-folio-head').click()
+  const formal = page.locator('.save-folio-formal')
+  await formal.waitFor({ state: 'visible' })
+  return formal
 }
 
 async function formalRows(worldId) {
@@ -227,6 +246,35 @@ try {
   assert(receiptText.includes(`预览卷导入 · ${fixture.previewWorldId} / player`), 'receipt lost preview source coordinates')
   assert(await receipt.locator('[data-player-origin="preview"]').count() === 1, 'machine-readable origin missing')
 
+  // 路径一：导入完成后经真实返回进入事务盘与存档，两处只能读正式账本的同源身份。
+  await page.getByRole('button', { name: '返回立志纸', exact: true }).click()
+  await page.locator('.prologue').waitFor({ state: 'visible' })
+  await page.locator('.goal-card').first().click()
+  await page.locator('.start-button').click()
+  await page.locator('.prologue').waitFor({ state: 'detached' })
+  const importedThread = await openAffairs()
+  const sourceLabel = `预览卷导入 · ${fixture.previewWorldId} / player`
+  assert(flat(await importedThread.innerText()).includes(`玩家 沈预览 · 身份来源 ${sourceLabel}`),
+    'affairs did not project the imported player name and canonical source')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const overflow = await importedThread.evaluate(node => node.scrollWidth > node.clientWidth + 1
+      || document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `imported player affairs identity overflow at ${width}`)
+    await importedThread.screenshot({ path: `${out}/r4b2-affairs-${width}.png` })
+  }
+  const importedSave = await openSave()
+  assert(flat(await importedSave.innerText()).includes(`玩家 沈预览 · 身份来源 ${sourceLabel}`),
+    'save folio did not project the imported player name and canonical source')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const overflow = await importedSave.evaluate(node => node.scrollWidth > node.clientWidth + 1
+      || document.documentElement.scrollWidth > window.innerWidth)
+    assert(!overflow, `imported player save identity overflow at ${width}`)
+    await importedSave.screenshot({ path: `${out}/r4b2-save-${width}.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
   const stored = await formalRows(worldId)
   assert(stored.length === 2 && stored[0]?.kind === 'world.initialized' && stored[1]?.kind === 'person.created',
     'preview opening is not exactly world.initialized + person.created')
@@ -262,8 +310,15 @@ try {
     && authority.bindingEvent === interrupted.eventId && authority.aliasCount === 1 && authority.aliasStatus === 'imported',
   `Owner/aggregate/alias authority mismatch: ${JSON.stringify(authority)}`)
 
+  // 路径二：整页重开后，事务盘与存档仍从同一正式账本恢复，不回读预览来源。
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await openOpening()
+  await page.locator('.today-aside').waitFor({ state: 'visible' })
+  const restoredThread = await openAffairs()
+  const restoredSave = await openSave()
+  assert(flat(await restoredThread.innerText()).includes(`玩家 沈预览 · 身份来源 ${sourceLabel}`)
+    && flat(await restoredSave.innerText()).includes(`玩家 沈预览 · 身份来源 ${sourceLabel}`),
+  'reload did not restore the same imported identity in affairs and save folio')
+  await restoredSave.getByRole('button', { name: '检阅开局卷', exact: true }).click()
   await receipt.waitFor({ state: 'visible' })
   assert((await receipt.innerText()).includes('沈预览') && (await receipt.innerText()).includes('2 条 · 头 2'),
     'reload did not recover the same imported player and two-event ledger')
