@@ -603,6 +603,10 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-error > .text-button { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .p7b-opening-error > .text-button:active { transform: scale(.97); }
 .p7b-opening-error.is-recovered { border-left-color: var(--success); background: #778a7b0b; color: #3f624c; }
+.p7b-opening-form > .p7b-opening-error { flex-direction: column; align-items: flex-start; gap: 4px; animation: p7b-opening-error-in .2s ease-out both; }
+.p7b-opening-form > .p7b-opening-error > span { flex-basis: auto; }
+.p7b-opening-form > .p7b-opening-error > small { color: var(--ink-2); font: inherit; }
+@keyframes p7b-opening-error-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 .p7b-opening-form footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 3px; padding-top: 11px; border-top: 1px dashed #cbb99c; }
 .p7b-opening-form footer span { max-width: 520px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-opening-form footer button { min-height: 42px; font-size: 9px; }
@@ -715,7 +719,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-receipt button { min-height: 40px; font-size: 9px; }
 .p7b-opening-paper button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .p7b-exam-deadline { animation: none; }
+  .p7b-exam-deadline,
+  .p7b-opening-form > .p7b-opening-error { animation: none; }
 }
 @media (max-width: 720px) {
   .p7b-opening-paper { width: calc(100% - 24px); max-height: calc(100vh - 24px); }

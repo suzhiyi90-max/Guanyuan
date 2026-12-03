@@ -27,6 +27,7 @@ import { isExamSittingOpenAt } from '../application/world/exam-policy'
 import type { PlayerGenesisRequest } from '../application/world/genesis'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 import { readCommandRefusal } from '../game/command-refusal'
+import { readOpeningFailure } from '../game/opening-feedback'
 
 type OpeningView =
   | { readonly status: 'loading' }
@@ -248,6 +249,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     && !receipt.exam.sitting
     && receipt.exam.stage !== 'idle'
     && examSittingClosed
+  const openingFailure = error ? readOpeningFailure(error, 'create') : null
   const examStepIndex = receipt?.exam.stage === 'idle' ? 0
     : receipt?.exam.stage === 'registered' ? 1
       : receipt?.exam.stage === 'awaiting-result' ? 2 : 3
@@ -367,7 +369,10 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
 
           {view.status === 'loading' && <section className="p7b-opening-status" role="status"><RotateCcw size={18} /><div><b>正在检阅正式开局卷…</b><p>读取本机 W6 预约、账本与玩家绑定，不创建新世界。</p></div></section>}
 
-          {view.status === 'error' && <section className="p7b-opening-status is-error" role="alert"><RotateCcw size={18} /><div><b>正式开局卷未能检阅</b><p>{view.reason}。当前没有改写或删除任何旧卷。</p><button type="button" className="outline-button" onClick={() => void reload()}>重新检阅</button></div></section>}
+          {view.status === 'error' && (() => {
+            const failure = readOpeningFailure(view.reason, 'read')
+            return <section className="p7b-opening-status is-error" role="alert" data-opening-reason={view.reason}><RotateCcw size={18} /><div><b>{failure.title}</b><p>{failure.detail}</p><button type="button" className="outline-button" onClick={() => void reload()}>重新检阅</button></div></section>
+          })()}
 
           {(view.status === 'missing' || view.status === 'incomplete') && (
             <form className="p7b-opening-form" data-identity-locked={committedResume ? 'true' : 'false'} onSubmit={event => void submit(event)}>
@@ -399,9 +404,13 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   </div>
                 </>
               )}
-              {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。{view.status === 'incomplete'
-                ? '已保留本卷已入卷事实；请继续同一预约，勿改换身份来源。'
-                : '请重新检阅确认现状；不会自动重试或删除旧卷。'}</div>}
+              {error && openingFailure && (
+                <div className="p7b-opening-error" role="alert" data-opening-reason={error} data-confirmed-no-write={openingFailure.confirmedNoWrite ? 'true' : 'false'}>
+                  <b>{openingFailure.title}</b>
+                  <span>{openingFailure.detail}</span>
+                  {view.status === 'incomplete' && <small>本卷已入卷事实已保留；继续时复用同一预约与身份来源。</small>}
+                </div>
+              )}
               <footer><span>两种来源都只写 `world.initialized` 与一件 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || (!committedResume && (openingMode === 'new' ? !displayName.trim() : !previewSelectionReady))}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : openingMode === 'preview' ? '以所选预览玩家立卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
             </form>
           )}

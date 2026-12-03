@@ -1,6 +1,9 @@
 import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
 
 const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5536'
+const out = process.env.P7B_OPENING_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7b-opening-feedback`
+mkdirSync(out, { recursive: true })
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []
@@ -131,8 +134,53 @@ try {
   await assertRecovered(bindingPage, bindingInterrupted)
   await bindingContext.close()
 
+  // 路径 C：已建卷后的只读读取故障。界面须给中文归因，不能把内部异常码当作用户文案；
+  // 故障只作用于下一次 loadLedger，不写账本、不改预约，重新检阅后回到同一卷。
+  const readContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const readPage = await preparePage(readContext)
+  await readPage.getByRole('button', { name: '建立正式开局卷', exact: true }).click()
+  const receipt = readPage.locator('.p7b-opening-receipt')
+  await receipt.waitFor({ state: 'visible' })
+  const worldId = await receipt.getAttribute('data-world-id')
+  await readPage.evaluate(async () => {
+    const { IndexedDbWorldRuntime } = await import('/src/persistence/indexeddb-world-runtime.ts')
+    const original = IndexedDbWorldRuntime.prototype.loadLedger
+    let failed = false
+    IndexedDbWorldRuntime.prototype.loadLedger = async function (...args) {
+      if (!failed) {
+        failed = true
+        throw new Error('simulated-opening-read-failure')
+      }
+      return original.apply(this, args)
+    }
+  })
+  await readPage.getByRole('button', { name: '重新检阅', exact: true }).first().click()
+  const readFailure = readPage.locator('.p7b-opening-status.is-error')
+  await readFailure.waitFor({ state: 'visible' })
+  const failureText = await readFailure.innerText()
+  assert(!failureText.includes('p7b-opening-storage-error')
+    && failureText.includes('本地账本暂时无法读取')
+    && failureText.includes('没有改写或删除任何旧卷'),
+  `opening read failure exposed a raw code or unsafe guidance: ${failureText}`)
+  assert(await readFailure.getAttribute('data-opening-reason') === 'p7b-opening-storage-error',
+    'diagnostic reason missing from dedicated data attribute')
+  for (const width of [1440, 720, 512]) {
+    await readPage.setViewportSize({ width, height: 1000 })
+    const geometry = await readFailure.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert(geometry.scroll <= geometry.client + 1, `${width}px opening failure overflow: ${geometry.scroll}/${geometry.client}`)
+    if (width === 1440) await readPage.locator('.p7b-opening-paper').screenshot({ path: `${out}/1440-opening-read-failure.png` })
+  }
+  await readPage.setViewportSize({ width: 1440, height: 1000 })
+  await readFailure.getByRole('button', { name: '重新检阅', exact: true }).click()
+  await receipt.waitFor({ state: 'visible' })
+  assert(await receipt.getAttribute('data-world-id') === worldId,
+    'retry after transient read failure changed the world')
+  assert((await readFormalState(readPage))?.events.length === 2,
+    'read failure or retry appended genesis events')
+  await readContext.close()
+
   assert(pageErrors.length === 0, `unexpected page errors: ${pageErrors.join(' | ')}`)
-  console.log('P7b opening recovery contract passed: initialization-only and player-committed interruptions resume in-session and after reload.')
+  console.log('P7b opening recovery contract passed: genesis recovery and readable transient read failures resume without duplicate facts.')
 } finally {
   await browser.close()
 }
