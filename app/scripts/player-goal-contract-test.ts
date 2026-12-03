@@ -72,8 +72,8 @@ const playerGoal = (aspirationCode: string, statement: string, chosenAt = now, i
   playerGoal: { id, aspirationCode, statement, chosenAt },
 }) as unknown as JsonValue
 
-assert(registry.frozen && registry.registryVersion === '1.6.0' && registry.schemas.length === 35,
-  'current registry is not frozen at 1.6.0/35')
+assert(registry.frozen && registry.registryVersion === '1.7.0' && registry.schemas.length === 38,
+  'current registry is not frozen at 1.7.0/38')
 assert((await initializeWorldThroughPorts(bootstrap, adapter)).status === 'ready', 'world initialization failed')
 const created = await submit({
   clientRequestId: 'player-goal:person', intentKind: 'person.create',
@@ -88,7 +88,7 @@ const first = await submit({
   clientRequestId: 'player-goal:first', intentKind: 'player.goal.choose',
   payload: playerGoal('integrity', '守住分寸'), expectedHead: firstHead,
 })
-assert('eventId' in first && adapter.readLedger().events.at(-1)?.registryVersion === '1.6.0'
+assert('eventId' in first && adapter.readLedger().events.at(-1)?.registryVersion === '1.7.0'
   && adapter.readLedger().events.at(-1)?.schemaVersion === 1,
 `first choice did not carry the frozen envelope: ${JSON.stringify(first)}`)
 const beforeDuplicate = adapter.readLedger().events.length

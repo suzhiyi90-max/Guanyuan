@@ -336,7 +336,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.p7b-player-goal')?.getAttribute('data-player-goal') === 'integrity')
   const firstGoalRows = await formalRows(worldId)
   assert(firstGoalRows.length === 3 && firstGoalRows[2]?.kind === 'player.goal.chosen'
-    && firstGoalRows[2]?.registryVersion === '1.6.0' && firstGoalRows[2]?.schemaVersion === 1
+    && firstGoalRows[2]?.registryVersion === '1.7.0' && firstGoalRows[2]?.schemaVersion === 1
     && firstGoalRows[2]?.source === 'player-command'
     && firstGoalRows[2]?.payload?.playerGoal?.id === 'player'
     && firstGoalRows[2]?.payload?.playerGoal?.chosenAt?.day === firstGoalRows[2]?.requestWorldTime?.day

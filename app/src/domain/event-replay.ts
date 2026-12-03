@@ -181,11 +181,15 @@ function validateEvent<Kind extends string>(
     return 'replay-event-metadata-invalid'
   }
   if (event.kind === 'candidate.validated') return isSystemReceipt(event) ? null : 'replay-system-receipt-invalid'
-  const validation = validateEventPayload(registry, event.kind as Kind, event.payload)
-  if (validation.status !== 'valid') return 'replay-schema-invalid'
   const envelope = readLedgerEventEnvelope(event)
+  const historicalVersion = envelope.registryVersion === LEGACY_LEDGER_REGISTRY_VERSION
+    ? undefined
+    : envelope.registryVersion
+  const validation = validateEventPayload(registry, event.kind as Kind, event.payload, historicalVersion)
+  if (validation.status !== 'valid') return 'replay-schema-invalid'
   if (envelope.registryVersion !== registry.registryVersion
-    && envelope.registryVersion !== LEGACY_LEDGER_REGISTRY_VERSION) return 'replay-schema-invalid'
+    && envelope.registryVersion !== LEGACY_LEDGER_REGISTRY_VERSION
+    && validation.schemaRef.registryVersion !== envelope.registryVersion) return 'replay-schema-invalid'
   if (envelope.schemaVersion !== validation.schemaRef.schemaVersion) return 'replay-schema-invalid'
   if (event.source === 'ai-candidate') {
     const receipt = event.validationRef ? receipts.get(event.validationRef) : undefined

@@ -1,4 +1,4 @@
-import { provisionalExamConfig } from './imperial-exam-preview'
+import { p7bExamConfig } from './p7b-exam'
 
 export type ProductRuleStatus = '已确认' | '候选' | '待裁决' | '已替代'
 export type HistoricalEvidenceStatus = '原文已核' | '二手来源' | '统计待核' | '有争议' | '无来源'
@@ -41,38 +41,48 @@ function entry(
   return Object.freeze({ id, label, value, unit, range, designReason, validationMethod, sourceRef, ...metadata })
 }
 
-// Values are read from the existing single provisional config. Metadata is not
-// part of that config, so the bound content fingerprint and old saves do not change.
+// Values are read from the single formal-exam provisional config included in
+// the genesis content fingerprint. Metadata is display-only and not hashed.
 export const p7bParameterRegistry: readonly P7bParameterEntry[] = Object.freeze([
   entry(
-    'p7a.exam.name',
-    '科次',
-    provisionalExamConfig.examName,
+    'p7b.exam.code',
+    '科次代码',
+    p7bExamConfig.examCode,
     '文本',
-    '未定科次',
-    '在正式科次定稿前明确留白，不把预览流程写成制度事实。',
-    '人工核对开局纸仍显示未定，正式来源另开参数版本。',
-    'provisionalExamConfig.examName',
+    '单一 provisional 科次',
+    '只标识本最小链，不把未定科次包装成正式史实。',
+    '科举契约核对三事件 examCode 与唯一配置一致。',
+    'p7bExamConfig.examCode',
   ),
   entry(
-    'p7a.results.wait-days',
+    'p7b.exam.result-delay-days',
     '候榜节奏',
-    provisionalExamConfig.previewPacing.waitDaysBeforeResults,
+    p7bExamConfig.resultDelayDays,
     '世界日',
     '1 日',
-    '只维持预览的一日候榜节奏，不宣称明代考期或放榜时限。',
-    '定向契约核对展示值与配置读取值一致；正式史实须核来源后另版。',
-    'provisionalExamConfig.previewPacing.waitDaysBeforeResults',
+    '只决定可查结果时点，不宣称明代考期或放榜时限。',
+    '真实路径核对未到时点无放榜入口，既有走时到次日晨后才可放榜。',
+    'p7bExamConfig.resultDelayDays',
   ),
   entry(
-    'p7a.letter.delivery-days',
-    '延时书信',
-    provisionalExamConfig.letter.deliveryDays,
-    '世界日',
-    '1 日',
-    '验证预览通信链的一日往返，不代表历史邮递速度。',
-    '定向契约核对展示值与配置读取值一致；正式通信规则另开参数版本。',
-    'provisionalExamConfig.letter.deliveryDays',
+    'p7b.exam.sitting-deadline',
+    '应考截止',
+    `day ${p7bExamConfig.sittingDeadline.day} · ${p7bExamConfig.sittingDeadline.period}`,
+    '世界坐标',
+    '首日入夜前',
+    '只约束本最小链的应考时点，不是正式科举考期。',
+    '命令层以同一世界时比较截断；考期不是正式史实。',
+    'p7bExamConfig.sittingDeadline',
+  ),
+  entry(
+    'p7b.exam.outcome',
+    '放榜结果',
+    p7bExamConfig.outcome,
+    '枚举',
+    'passed / not-listed',
+    '本切片固定验证中举路径；结果只能由规则入卷，玩家不能选择。',
+    '领域契约另验 not-listed 不形成候补，玩家直调结果零写入。',
+    'p7bExamConfig.outcome',
   ),
 ])
 

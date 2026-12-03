@@ -59,7 +59,8 @@ try {
 
   const parameterBinding = await page.evaluate(async () => {
     const { fingerprintP7bExamConfig, p7bOpeningCompatibility, p7bOpeningConfig } = await import('/src/game/p7b-opening.ts')
-    const fingerprint = fingerprintP7bExamConfig()
+    const { p7bExamConfig } = await import('/src/game/p7b-exam.ts')
+    const fingerprint = fingerprintP7bExamConfig(p7bExamConfig)
     const orderedA = fingerprintP7bExamConfig({ b: 2, a: 1 })
     const orderedB = fingerprintP7bExamConfig({ a: 1, b: 2 })
     return {

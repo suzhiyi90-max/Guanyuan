@@ -1,0 +1,155 @@
+/**
+ * C-EXAM 正式卷科举纸 · 一条真实可见路径。
+ * 立卷 → 报名 → 应考 → 规则放榜 passed → 刷新重读；
+ * 账本只多三条 exam 事件，无 office/identity/relation/Goal 写入；
+ * 1440/720/512 科举纸不横向溢出。
+ * 拒绝/未中与零写入由 exam-contract-test.ts 的第二条命令路径覆盖。
+ */
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const base = process.env.GUANYUAN_URL ?? 'http://127.0.0.1:5525'
+const out = process.env.P7B_EXAM_OUT ?? `${process.env.TEMP ?? '/tmp'}/guanyuan-p7b-exam`
+mkdirSync(out, { recursive: true })
+const assert = (condition, message) => { if (!condition) throw new Error(message) }
+const flat = value => value.replace(/\s+/g, ' ').trim()
+
+const browser = await chromium.launch({ headless: true })
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+const page = await context.newPage()
+const pageErrors = []
+page.on('pageerror', error => pageErrors.push(error.message))
+
+async function openOpening() {
+  await page.waitForFunction(() => [...document.querySelectorAll('button')]
+    .some(button => (button.textContent ?? '').includes('P7b 嘉靖二年·沛县'))
+    || Boolean(document.querySelector('[aria-label="检阅正式开局卷"]')), null, { timeout: 30000 })
+  const direct = page.getByRole('button', { name: 'P7b 嘉靖二年·沛县 · 正式开局', exact: true })
+  if (await direct.count()) {
+    await direct.click()
+  } else {
+    const review = page.getByRole('button', { name: '检阅正式开局卷', exact: true })
+    if (await review.count()) await review.first().click()
+    else {
+      await page.locator('.goal-seal').click()
+      await page.locator('.save-folio').waitFor({ state: 'visible' })
+      await page.locator('.save-folio-head').click()
+      await page.locator('.save-folio-formal').waitFor({ state: 'visible' })
+      await page.locator('.save-folio-formal').getByRole('button', { name: /检阅正式开局卷|P7b 嘉靖二年·沛县/ }).click()
+    }
+  }
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+}
+
+async function advanceTo(day, period) {
+  for (let guard = 0; guard < 12; guard += 1) {
+    const current = await page.locator('.p7b-opening-receipt').getAttribute('data-world-day')
+    const currentPeriod = await page.locator('.p7b-opening-receipt').getAttribute('data-world-period')
+    if (Number(current) === day && currentPeriod === period) return
+    await page.locator('[data-advance="true"]').click()
+    await page.waitForFunction(previous => {
+      const receipt = document.querySelector('.p7b-opening-receipt')
+      return Number(receipt?.getAttribute('data-world-day')) !== previous.day
+        || receipt?.getAttribute('data-world-period') !== previous.period
+    }, { day: Number(current), period: currentPeriod }, { timeout: 25000 })
+  }
+  throw new Error(`world time did not reach ${day}/${period}`)
+}
+
+async function examRows(worldId) {
+  return page.evaluate(async id => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('guanyuan-w6-runtime', 1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error ?? new Error('indexeddb-open-failed'))
+    })
+    const rows = await new Promise((resolve, reject) => {
+      const request = db.transaction('worldEvents', 'readonly').objectStore('worldEvents').index('worldId').getAll(id)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error ?? new Error('indexeddb-read-failed'))
+    })
+    db.close()
+    return rows.sort((left, right) => left.seq - right.seq).map(row => row.event)
+  }, worldId)
+}
+
+try {
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.evaluate(() => localStorage.setItem('guanyuan.save.v1', 'exam-ui-sentinel'))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await openOpening()
+  await page.locator('#p7b-player-name').fill('陈生')
+  await page.getByRole('button', { name: '建立正式开局卷' }).click()
+  const receipt = page.locator('.p7b-opening-receipt')
+  await receipt.waitFor({ state: 'visible', timeout: 30000 })
+  const worldId = await receipt.getAttribute('data-world-id')
+  assert(Boolean(worldId), '正式回执缺 data-world-id')
+  const chain = page.locator('.p7b-exam-chain')
+  await chain.waitFor({ state: 'visible' })
+  assert(await chain.getAttribute('data-exam-stage') === 'idle', '新卷科举 stage 应为 idle')
+
+  await chain.locator('[data-exam-action="register"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'registered', null, { timeout: 25000 })
+  await chain.locator('[data-exam-action="sit"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'awaiting-result', null, { timeout: 25000 })
+  assert(await chain.getAttribute('data-exam-result-ready') === 'false'
+    && await chain.locator('[data-exam-action="publish"]').count() === 0,
+  '未到 resultAvailableAt 却出现放榜入口')
+  await advanceTo(2, '晨')
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-result-ready') === 'true', null, { timeout: 25000 })
+  await chain.locator('[data-exam-action="publish"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'candidate', null, { timeout: 25000 })
+  assert(await chain.getAttribute('data-exam-outcome') === 'passed', '放榜 outcome 应为 passed')
+  assert(flat(await chain.innerText()).includes('已放榜 · 候补候选'), '中举后未显示候补候选')
+  assert(await chain.locator('[data-exam-action]').count() === 0, '放榜后仍显示可执行动作')
+
+  const rows = await examRows(worldId)
+  const exam = rows.filter(event => event.kind.startsWith('exam.'))
+  assert(rows.length === 9 && exam.length === 3
+    && exam.map(event => event.kind).join(',') === 'exam.registration.submitted,exam.sat,exam.result.published'
+    && exam.map(event => event.source).join(',') === 'player-command,player-command,rule'
+    && exam.every(event => event.registryVersion === '1.7.0' && event.schemaVersion === 1)
+    && exam[0].payload.registeredAt.day === 1
+    && exam[1].payload.resultAvailableAt.day === 2
+    && exam[2].payload.publishedAt.day === 2
+    && exam[2].requestWorldTime.day === 2,
+  `科举三事件 envelope/顺序/来源/时点不符: ${JSON.stringify(exam)}`)
+  assert(!rows.some(event => ['identity.assignment.added', 'authorization.granted', 'relation.created', 'goal.created', 'player.goal.chosen'].includes(event.kind)),
+    '科举链越权写入身份/授权/关系/Goal')
+  assert(rows.filter(event => event.kind === 'world.time.advanced').length === 4,
+    '候榜未复用既有逐时段走时，或额外推进了世界时')
+  const worldTime = await receipt.getAttribute('data-world-day')
+  assert(worldTime === '2', '放榜回执未停在可查时点')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await openOpening()
+  const reopened = page.locator('.p7b-exam-chain')
+  await reopened.waitFor({ state: 'visible', timeout: 30000 })
+  assert(await reopened.getAttribute('data-exam-stage') === 'candidate'
+    && flat(await reopened.innerText()).includes('已放榜 · 候补候选')
+    && await reopened.locator('[data-exam-action]').count() === 0,
+  '刷新后科举结果未从同一账本恢复')
+  assert((await examRows(worldId)).length === 9, '刷新或重开追加了事件')
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await reopened.scrollIntoViewIfNeeded()
+    const geometry = await reopened.evaluate(node => {
+      const paper = node.closest('.p7b-opening-paper')
+      return {
+        chain: node.scrollWidth <= node.clientWidth + 1,
+        paper: paper.scrollWidth <= paper.clientWidth + 1,
+        page: document.documentElement.scrollWidth <= window.innerWidth + 1,
+      }
+    })
+    assert(geometry.chain && geometry.paper && geometry.page, `${width}px 科举纸横向溢出: ${JSON.stringify(geometry)}`)
+    await reopened.screenshot({ path: `${out}/${width}-exam-chain.png` })
+  }
+  const sentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
+  assert(sentinel === 'exam-ui-sentinel', `guanyuan.save.v1 被改写: ${sentinel}`)
+  assert(pageErrors.length === 0, `浏览器运行时异常: ${pageErrors.join('; ')}`)
+  console.log(`P7b exam UI contract: passed (register→sit→day-2 publish; reload; ledger=9; world=${worldId.slice(-8)})`)
+} finally {
+  await context.close()
+  await browser.close()
+}

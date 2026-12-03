@@ -18,6 +18,11 @@ export interface EventRegistry<Kind extends string = string> {
   readonly registryVersion: string
   readonly frozen: boolean
   readonly schemas: readonly RegisteredEventSchema<Kind>[]
+  /**
+   * 只读历史目录：仅用于按事件自带的 registryVersion 校验旧 envelope。
+   * 当前目录仍只接受当前版本写入；历史目录不参与新事件登记。
+   */
+  readonly historical?: readonly EventRegistry<Kind>[]
 }
 
 export interface EventSchemaRef<Kind extends string = string> {
@@ -61,6 +66,7 @@ export function createEventRegistry<Kind extends string = string>(
     registryVersion,
     frozen: false,
     schemas: Object.freeze([]) as readonly RegisteredEventSchema<Kind>[],
+    historical: Object.freeze([]) as readonly EventRegistry<Kind>[],
   })
 }
 
@@ -71,6 +77,23 @@ function isValidRegistry<Kind extends string>(registry: EventRegistry<Kind>): bo
     || typeof registry.frozen !== 'boolean'
     || !Array.isArray(registry.schemas) || !Object.isFrozen(registry.schemas)) return false
   const kinds = new Set<string>()
+  const versions = new Set<string>([registry.registryVersion])
+  for (const historical of registry.historical ?? []) {
+    if (historical === null || typeof historical !== 'object' || historical.frozen !== true
+      || !Object.isFrozen(historical) || historical.registryId !== registry.registryId
+      || historical.registryVersion === registry.registryVersion
+      || versions.has(historical.registryVersion)
+      || !Array.isArray(historical.schemas)) return false
+    versions.add(historical.registryVersion)
+    for (const schema of historical.schemas) {
+      if (schema === null || typeof schema !== 'object' || !Object.isFrozen(schema)
+        || schema.registryId !== registry.registryId
+        || schema.registryVersion !== historical.registryVersion
+        || typeof schema.kind !== 'string' || !schema.kind.trim()
+        || !Number.isInteger(schema.schemaVersion) || schema.schemaVersion < 1
+        || typeof schema.validate !== 'function') return false
+    }
+  }
   for (const schema of registry.schemas) {
     if (schema === null || typeof schema !== 'object' || !Object.isFrozen(schema)
       || typeof schema.kind !== 'string' || !schema.kind.trim()
@@ -113,8 +136,34 @@ export function registerEventSchema<Kind extends string>(
     registryVersion: registry.registryVersion,
     frozen: false,
     schemas: Object.freeze([...registry.schemas, schema]),
+    historical: registry.historical,
   })
   return { status: 'registered', registry: next, schema }
+}
+
+/**
+ * 把已冻结的历史目录挂到后继目录上，仅供旧事件回放校验。
+ * 不复制、不改写历史 schema；当前目录的写入版本保持不变。
+ */
+export function withHistoricalEventRegistries<Kind extends string>(
+  registry: EventRegistry<Kind>,
+  historical: readonly EventRegistry<Kind>[],
+): EventRegistry<Kind> {
+  if (!isValidRegistry(registry) || registry.frozen) throw new Error('event-registry-historical-invalid-current')
+  const known = new Set<string>([registry.registryVersion, ...(registry.historical ?? []).map(item => item.registryVersion)])
+  for (const item of historical) {
+    if (!isValidRegistry(item) || item.frozen !== true || item.registryId !== registry.registryId) {
+      throw new Error('event-registry-historical-invalid-entry')
+    }
+    if (item.registryVersion === registry.registryVersion || known.has(item.registryVersion)) {
+      throw new Error(`event-registry-historical-duplicate:${item.registryVersion}`)
+    }
+    known.add(item.registryVersion)
+  }
+  return Object.freeze({
+    ...registry,
+    historical: Object.freeze([...(registry.historical ?? []), ...historical]),
+  })
 }
 
 export function freezeEventRegistry<Kind extends string>(
@@ -129,6 +178,7 @@ export function freezeEventRegistry<Kind extends string>(
       registryVersion: registry.registryVersion,
       frozen: true,
       schemas: Object.freeze([...registry.schemas]),
+      historical: Object.freeze([...(registry.historical ?? [])]),
     }),
   }
 }
@@ -137,10 +187,15 @@ export function validateEventPayload<Kind extends string>(
   registry: EventRegistry<Kind>,
   kind: Kind,
   payload: JsonValue,
+  registryVersion?: string,
 ): EventSchemaValidationResult<Kind> {
   if (!isValidRegistry(registry)) return { status: 'invalid-registry' }
   if (!registry.frozen) return { status: 'registry-not-frozen' }
-  const schema = registry.schemas.find(item => item.kind === kind)
+  const target = registryVersion === undefined || registryVersion === registry.registryVersion
+    ? registry
+    : registry.historical?.find(item => item.registryVersion === registryVersion)
+  if (!target) return { status: 'schema-not-found' }
+  const schema = target.schemas.find(item => item.kind === kind)
   if (!schema) return { status: 'schema-not-found' }
   const schemaRef: EventSchemaRef<Kind> = Object.freeze({
     registryId: schema.registryId,

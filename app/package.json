@@ -43,6 +43,8 @@
     "test:p9-home-gate-posture": "node scripts/p9-home-gate-posture-contract.mjs",
     "test:p9-official-citation": "node scripts/p9-official-citation-contract.mjs",
     "test:p7b-formal-ledger-report": "node scripts/p7b-formal-ledger-report-contract.mjs",
+    "test:p7b-formal-exam": "node scripts/p7b-formal-exam-contract.mjs",
+    "test:c-exam-registration": "esbuild scripts/exam-contract-test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/exam-contract-test.mjs --log-level=warning && node node_modules/.cache/exam-contract-test.mjs",
     "test:p7b-formal-affairs-documents": "node scripts/p7b-formal-affairs-documents-contract.mjs",
     "test:p7b-affairs-decision-split": "node scripts/p7b-affairs-decision-split-contract.mjs",
     "test:p7b-formal-stale-readonly": "node scripts/p7b-formal-stale-readonly-contract.mjs",

@@ -1,9 +1,10 @@
 import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
 import type { StreamCursor } from '../domain/event-replay'
 import { rebuildDocumentProjection, planLedgerReport, type LedgerReportChoice } from '../domain/world/document'
+import { rebuildExamBoard, type ExamBoard } from '../domain/world/exam'
 import { brandedId } from '../domain/shared/ids'
 import { field } from '../domain/shared/field'
-import type { WorldTime } from '../domain/shared/world-time'
+import { compareWorldTime, type WorldTime } from '../domain/shared/world-time'
 import type { PlayerGoal } from '../domain/planning/model'
 import type { WorldBootstrapMetadata } from '../domain/world/metadata'
 import type { OwnerId, OwnerIdentityPort } from '../application/identity/owner'
@@ -23,6 +24,8 @@ import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
 import { IndexedDbWorldRuntime } from '../persistence/indexeddb-world-runtime'
 import { provisionalExamConfig } from './imperial-exam-preview'
+import { p7bExamConfig } from './p7b-exam'
+import { examResultAvailableAt } from '../application/world/exam-policy'
 import { p7bCalendarConfig, projectP7bCalendar } from './p7b-calendar'
 import { projectP7bDocumentBoard, type P7bDocumentBoard } from './p7b-documents'
 import {
@@ -57,7 +60,7 @@ export function fingerprintP7bExamConfig(value: unknown = provisionalExamConfig)
   return hash.toString(16).padStart(16, '0')
 }
 
-const examFingerprint = fingerprintP7bExamConfig()
+const examFingerprint = fingerprintP7bExamConfig(p7bExamConfig)
 
 export const p7bOpeningConfig = Object.freeze({
   id: 'p7b-jiajing-2-peixian',
@@ -118,6 +121,8 @@ export interface P7bOpeningReceipt {
   readonly displayName: string
   /** 正式 PlayerGoal 单例只从聚合回放；null 表示尚未立志，不回读预览 goalId。 */
   readonly playerGoal: PlayerGoal | null
+  /** 正式科举只由三个已裁事件回放；候补不是任官，也不复制 P7a 状态。 */
+  readonly exam: ExamBoard
   readonly genesisEventId: string
   readonly playerOrigin:
     | { readonly kind: 'new' }
@@ -177,6 +182,9 @@ const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'document.transitioned': '文书流转',
   'ledger.reported': '账目报部',
   'player.goal.chosen': '立下志向',
+  'exam.registration.submitted': '科举报名',
+  'exam.sat': '入闱赴考',
+  'exam.result.published': '正式放榜',
 })
 
 function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
@@ -422,6 +430,7 @@ async function readReceipt(
             chosenAt: Object.freeze({ ...aggregate.planning.playerGoal.chosenAt }),
           })
         : null,
+      exam: rebuildExamBoard(loaded.ledger.events),
       genesisEventId: String(binding.genesisEventId),
       playerOrigin,
       scenarioPackId: metadata.scenarioPackId,
@@ -630,14 +639,20 @@ interface P7bPlayerCommandContext {
   readonly events: readonly LedgerEvent[]
 }
 
-type P7bPlayerCommandPlan = { readonly intentKind: string; readonly payload: JsonValue }
+type P7bPlayerCommandPlan = {
+  readonly intentKind: string
+  readonly payload: JsonValue
+  readonly source?: 'player-command' | 'rule'
+  readonly actor?: string
+}
 type P7bPlayerCommandPlanResult = P7bPlayerCommandPlan | { readonly blocked: string }
 
 /**
  * 正式卷玩家命令的公共前置：只读 peek 身份、读预约与绑定、读账本与聚合，再交回调组载荷。
  *
- * 与走时同一条通路：只经既有 `WorldCommandPort` 提交既有意图，不新增 kind、
- * 不升 registry 版本、不加信封字段；受理失败原样带出，不重试掩盖。
+ * 与走时同一条通路：只经既有 `WorldCommandPort` 提交已裁意图；
+ * 默认是玩家命令，放榜由可信应用层显式给出来源 `rule` 与规则 actor。
+ * 受理失败原样带出，不重试掩盖。
  */
 async function runP7bPlayerCommandUnlocked(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
@@ -675,8 +690,8 @@ async function runP7bPlayerCommandUnlocked(
     const submitted = await adapter.commands.submit({
       worldId: reservation.worldId,
       clientRequestId: `req:p7b:${plan.intentKind}:${globalThis.crypto.randomUUID()}`,
-      actor: String(binding.personId),
-      source: 'player-command',
+      actor: plan.actor ?? String(binding.personId),
+      source: plan.source ?? 'player-command',
       intentKind: plan.intentKind,
       requestedAt: Object.freeze({ ...aggregate.worldTime }),
       expectedHead: aggregate.streamHead,
@@ -719,9 +734,67 @@ export function chooseP7bPlayerGoal(aspirationCode: string): Promise<P7bDocument
   })
 }
 
+/** 正式科举最小链：三个动作都只读同一账本投影，不接受 UI 传入考生、科次或结果。 */
+export function registerP7bExam(): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildExamBoard(context.events)
+    if (projection.stage !== 'idle') return { blocked: 'p7b-exam-registration-out-of-order' }
+    return {
+      intentKind: 'exam.register',
+      payload: {
+        examCode: p7bExamConfig.examCode,
+        candidate: context.personId,
+        registeredAt: { day: context.worldTime.day, period: context.worldTime.period },
+      },
+    }
+  })
+}
+
+export function sitP7bExam(): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildExamBoard(context.events)
+    if (projection.stage !== 'registered') return { blocked: 'p7b-exam-sitting-out-of-order' }
+    return {
+      intentKind: 'exam.sit',
+      payload: {
+        examCode: p7bExamConfig.examCode,
+        candidate: context.personId,
+        satAt: { day: context.worldTime.day, period: context.worldTime.period },
+        resultAvailableAt: (() => {
+          const available = examResultAvailableAt(context.worldTime)
+          return { day: available.day, period: available.period }
+        })(),
+      },
+    }
+  })
+}
+
+export function publishP7bExamResult(): Promise<P7bDocumentCommandResult> {
+  return runP7bPlayerCommand(context => {
+    const projection = rebuildExamBoard(context.events)
+    if (projection.stage !== 'awaiting-result' || !projection.sitting) return { blocked: 'p7b-exam-result-out-of-order' }
+    if (compareWorldTime(context.worldTime, projection.sitting.resultAvailableAt) < 0) {
+      return { blocked: 'p7b-exam-result-not-yet-available' }
+    }
+    return {
+      intentKind: 'exam.publish-result',
+      source: 'rule',
+      actor: 'p7b-exam-rule',
+      payload: {
+        examCode: p7bExamConfig.examCode,
+        candidate: context.personId,
+        outcome: p7bExamConfig.outcome,
+        publishedAt: {
+          day: projection.sitting.resultAvailableAt.day,
+          period: projection.sitting.resultAvailableAt.period,
+        },
+      },
+    }
+  })
+}
+
 /**
  * 案头签发一份文书（本版只开详文与呈文）。
- *
  * - 签发人、持有人都是本卷玩家；副本来源记 `not-generated`，不伪造抄本。
  * - 文书 id 用「世界 + 签发时的账本长度」拼装；重复签发由命令层与投影两处拒。
  * - 只写一条 `document.issued`：不结算事务、不改世界时、不动存档。

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
+import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, GraduationCap, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
 import {
@@ -13,12 +13,16 @@ import {
   loadP7bPreviewPlayerSources,
   P7B_DOCUMENT_NOTE_MAX_LENGTH,
   p7bOpeningConfig,
+  publishP7bExamResult,
+  registerP7bExam,
   reportP7bLedger,
+  sitP7bExam,
   transitionP7bOpeningDocument,
   type P7bOpeningReceipt,
   type P7bPreviewPlayerSource,
 } from '../game/p7b-opening'
 import type { LedgerReportChoice } from '../domain/world/document'
+import { compareWorldTime } from '../domain/shared/world-time'
 import type { PlayerGenesisRequest } from '../application/world/genesis'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 
@@ -29,6 +33,8 @@ type OpeningView =
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'error'; readonly reason: string }
+
+type P7bExamAction = 'register' | 'sit' | 'publish'
 
 interface P7bCommandError {
   readonly reason: string
@@ -56,6 +62,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [goalPending, setGoalPending] = useState(false)
   const [goalOptionsOpen, setGoalOptionsOpen] = useState(false)
   const [goalError, setGoalError] = useState<P7bCommandError | null>(null)
+  const [examPending, setExamPending] = useState<P7bExamAction | null>(null)
+  const [examError, setExamError] = useState<P7bCommandError | null>(null)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
@@ -64,6 +72,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setDocumentError(null)
     setReportError(null)
     setGoalError(null)
+    setExamError(null)
     setGoalOptionsOpen(false)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
@@ -134,6 +143,21 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setGoalPending(false)
   }
 
+  const runExam = async (action: P7bExamAction) => {
+    if (examPending) return
+    setExamPending(action)
+    setExamError(null)
+    const result = action === 'register'
+      ? await registerP7bExam()
+      : action === 'sit' ? await sitP7bExam() : await publishP7bExamResult()
+    if (result.status === 'committed') {
+      setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+    } else {
+      setExamError({ reason: result.reason, committed: result.committed === true })
+    }
+    setExamPending(null)
+  }
+
   const advance = async () => {
     if (advancing) return
     setAdvancing(true)
@@ -158,6 +182,16 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const currentAspiration = receipt?.playerGoal
     ? p7bOpeningConfig.aspirations.find(item => item.code === receipt.playerGoal?.aspirationCode) ?? null
     : null
+  const examResultReady = Boolean(receipt?.exam.sitting
+    && compareWorldTime(receipt.worldTime, receipt.exam.sitting.resultAvailableAt) >= 0)
+  const examAction: P7bExamAction | null = receipt?.exam.stage === 'idle'
+    ? 'register'
+    : receipt?.exam.stage === 'registered'
+      ? 'sit'
+      : receipt?.exam.stage === 'awaiting-result' && examResultReady ? 'publish' : null
+  const examStepIndex = receipt?.exam.stage === 'idle' ? 0
+    : receipt?.exam.stage === 'registered' ? 1
+      : receipt?.exam.stage === 'awaiting-result' ? 2 : 3
 
   const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
     if (result.status === 'committed') {
@@ -217,7 +251,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <motion.article ref={dialogRef} className="p7b-opening-paper" role="dialog" aria-modal="true" aria-labelledby="p7b-opening-title" tabIndex={-1} initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }} transition={{ type: 'spring', stiffness: 230, damping: 28 }}>
         <header className="p7b-opening-head">
-          <div><span className="eyebrow">P7b / 正式开局 · canonical genesis</span><h2 id="p7b-opening-title" tabIndex={-1}>嘉靖二年，从沛县起卷。</h2><p>本节点只建立正式世界与玩家，可玩科举交接仍待后续契约与美术；县治、县界、河段、设施、地图与官员辖权继续留白。</p></div>
+          <div><span className="eyebrow">P7b / 正式开局 · canonical genesis</span><h2 id="p7b-opening-title" tabIndex={-1}>嘉靖二年，从沛县起卷。</h2><p>正式世界、玩家与科举最小链共用同一账本；任官、关系与完整官场仍未开放，县治、县界、河段、设施、地图与官员辖权继续留白。</p></div>
           <div className="p7b-opening-head-actions">
             {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} />}
             <button type="button" className="icon-button" onClick={onClose} aria-label="收起正式开局卷"><X size={20} /></button>
@@ -314,7 +348,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           {view.status === 'stale' && (
             <section className="p7b-opening-stale" role="alert">
               <header><Clock3 size={17} /><b>旧参数包 · 只读保留</b></header>
-              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。签发、批语、用印归档、报部与走时均已停用，只可检阅既有账本。</p>
+              <p>本卷绑定 {view.receipt.contentPackVersion}；当前配置为 {p7bOpeningConfig.genesis.contentPackVersion}。旧卷没有迁移、重写或删除，也不会按新参数重新解释。科举、签发、批语、用印归档、报部与走时均已停用，只可检阅既有账本。</p>
             </section>
           )}
 
@@ -363,6 +397,43 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 {goalError && <div className="p7b-opening-error" role="alert">{goalError.committed
                   ? `志向已入卷，但回执未能刷新：${goalError.reason}。请重新检阅，勿重复提交。`
                   : `志向未入卷：${goalError.reason}。账本与世界时未改写。`}</div>}
+              </section>
+
+              <section className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} aria-labelledby="p7b-exam-chain-title">
+                <header>
+                  <GraduationCap size={16} />
+                  <b id="p7b-exam-chain-title">科举 · 未定科次</b>
+                  <small>{receipt.exam.result ? `放榜 seq ${receipt.exam.result.seq}` : '最小三事件链 · provisional'}</small>
+                </header>
+                <ol className="p7b-exam-chain-steps" aria-label="正式科举最小链">
+                  {['报名', '应考', '放榜'].map((label, index) => {
+                    const done = index < examStepIndex
+                    const current = index === examStepIndex && receipt.exam.result === null
+                    return <li key={label} className={`${done ? 'is-done' : ''}${current ? ' is-current' : ''}`} aria-current={current ? 'step' : undefined}><span>{done ? <Check size={11} /> : index + 1}</span><b>{label}</b></li>
+                  })}
+                </ol>
+                <div className="p7b-exam-chain-facts" key={receipt.exam.stage} aria-live="polite">
+                  <span>{receipt.exam.registration ? `报名 seq ${receipt.exam.registration.seq}` : '尚未报名'}</span>
+                  <span>{receipt.exam.sitting ? `应考 seq ${receipt.exam.sitting.seq}` : '尚未应考'}</span>
+                  <span>{receipt.exam.result
+                    ? receipt.exam.stage === 'candidate' ? '已放榜 · 候补候选' : '已放榜 · 未列名'
+                    : receipt.exam.sitting
+                      ? examResultReady
+                        ? `已到可查时点 day ${receipt.exam.sitting.resultAvailableAt.day} · ${receipt.exam.sitting.resultAvailableAt.period} · 候规则放榜`
+                        : `候榜至 day ${receipt.exam.sitting.resultAvailableAt.day} · ${receipt.exam.sitting.resultAvailableAt.period}`
+                      : '结果未入卷'}</span>
+                </div>
+                <p className="p7b-exam-chain-note">报名与应考只接受玩家命令，放榜只由规则在可查时点后入卷；结果不由玩家选择。候补候选不是官职或授权，不生成题目、名次、座师同年与候补排期。</p>
+                {examAction && (
+                  <div className="p7b-exam-chain-actions">
+                    <button type="button" className="outline-button" data-exam-action={examAction} disabled={configReadOnly || examPending !== null} onClick={() => void runExam(examAction)}>
+                      {examPending === examAction ? '正在入卷…' : examAction === 'register' ? '报名应试' : examAction === 'sit' ? '入闱应考' : '查阅放榜结果'}<ArrowRight size={14} />
+                    </button>
+                  </div>
+                )}
+                {examError && <div className="p7b-opening-error" role="alert">{examError.committed
+                  ? `科举事实已入卷，但回执未能刷新：${examError.reason}。请重新检阅，勿重复提交。`
+                  : `科举动作未入卷：${examError.reason}。账本与世界时未改写。`}</div>}
               </section>
 
               <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
@@ -497,7 +568,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     {receipt.nextStep
                       ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
                       : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
-                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开文书链与账房报部，其余业务 kind 不预支、不伪造。
+                    只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开科举最小链、文书链与账房报部，其余业务 kind 不预支、不伪造。
                   </p>
                   {advanceError && <div className="p7b-opening-error" role="alert">{advanceError.committed
                     ? `走时已入卷，但回执未能刷新：${advanceError.reason}。请重新检阅确认现状，勿重复提交。`

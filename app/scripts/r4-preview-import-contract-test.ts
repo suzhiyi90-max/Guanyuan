@@ -95,11 +95,11 @@ const previewOrigin = (slug: string, clientRequestId: string) => ({
 async function main(): Promise<void> {
   const registry = createWorldDomainEventRegistry()
   const registeredKinds = registry.schemas.map(schema => schema.kind)
-  check('catalog stays frozen with rollback kind after C-BIZ registration',
-    registry.registryVersion === '1.6.0'
+  check('catalog stays frozen with rollback kind after exam registration',
+    registry.registryVersion === '1.7.0'
     && registry.frozen
     && registeredKinds.includes('person.import.rolled_back')
-    && registeredKinds.length === 35)
+    && registeredKinds.length === 38)
 
   const adapter = createInMemoryWorldAdapter({ worldId, worldStartTime: worldTime, registry })
   const streamHead = async () => {

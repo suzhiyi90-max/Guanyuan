@@ -20,6 +20,7 @@ import type {
   DocumentTransitionAction,
   LedgerReportChoice,
 } from '../../domain/world/document'
+import type { ExamOutcome } from '../../domain/world/exam'
 import type { LifeStateFact } from '../../domain/life/state'
 import type { WorldBootstrapDescriptor } from './bootstrap'
 import {
@@ -27,6 +28,7 @@ import {
   freezeEventRegistry,
   registerEventSchema,
   validateEventPayload,
+  withHistoricalEventRegistries,
   type EventRegistry,
   type EventSchemaValidator,
   type EventSchemaValidationResult,
@@ -71,6 +73,9 @@ export type WorldDomainEventKind =
   | 'document.issued'
   | 'document.transitioned'
   | 'ledger.reported'
+  | 'exam.registration.submitted'
+  | 'exam.sat'
+  | 'exam.result.published'
 
 export type PersonCreationData = Omit<Person, 'lifeState' | 'archiveState' | 'death'>
 export type IdentityAssignmentCreationData = Omit<IdentityAssignment, 'validFrom' | 'validTo' | 'sourceEvent'>
@@ -146,6 +151,23 @@ export interface WorldDomainEventPayloadMap {
   readonly 'document.issued': { readonly document: Document }
   readonly 'document.transitioned': DocumentTransitionData
   readonly 'ledger.reported': { readonly choice: LedgerReportChoice }
+  readonly 'exam.registration.submitted': {
+    readonly examCode: string
+    readonly candidate: PersonId
+    readonly registeredAt: WorldTime
+  }
+  readonly 'exam.sat': {
+    readonly examCode: string
+    readonly candidate: PersonId
+    readonly satAt: WorldTime
+    readonly resultAvailableAt: WorldTime
+  }
+  readonly 'exam.result.published': {
+    readonly examCode: string
+    readonly candidate: PersonId
+    readonly outcome: ExamOutcome
+    readonly publishedAt: WorldTime
+  }
 }
 
 export type WorldDomainEventInput<Kind extends WorldDomainEventKind = WorldDomainEventKind> =
@@ -568,6 +590,32 @@ function isPersonImportRollbackPayload(payload: JsonValue): boolean {
     && isNonEmptyString(payload.reason)
 }
 
+function hasExamIdentity(payload: Record<string, JsonValue>, keys: readonly string[]): boolean {
+  return hasExactKeys(payload, keys)
+    && isNonEmptyString(payload.examCode)
+    && isNonEmptyString(payload.candidate)
+}
+
+function isExamRegistrationPayload(payload: JsonValue): boolean {
+  if (!isRecord(payload) || !hasExamIdentity(payload, ['examCode', 'candidate', 'registeredAt'])) return false
+  return isWorldTimeValue(payload.registeredAt)
+}
+
+function isExamSittingPayload(payload: JsonValue): boolean {
+  if (!isRecord(payload) || !hasExamIdentity(payload, ['examCode', 'candidate', 'satAt', 'resultAvailableAt'])) return false
+  if (!isWorldTimeValue(payload.satAt) || !isWorldTimeValue(payload.resultAvailableAt)) return false
+  return compareWorldTime(
+    payload.resultAvailableAt as unknown as WorldTime,
+    payload.satAt as unknown as WorldTime,
+  ) > 0
+}
+
+function isExamResultPayload(payload: JsonValue): boolean {
+  if (!isRecord(payload) || !hasExamIdentity(payload, ['examCode', 'candidate', 'outcome', 'publishedAt'])) return false
+  return (payload.outcome === 'passed' || payload.outcome === 'not-listed')
+    && isWorldTimeValue(payload.publishedAt)
+}
+
 const DOCUMENT_KINDS = [
   'chengwen', 'bingtie', 'xiangwen', 'pi', 'weiren', 'kaoyu', 'jie', 'zha', 'tixiao',
 ] as const
@@ -625,6 +673,21 @@ export function cBizSourceViolation(kind: WorldDomainEventKind, source: LedgerSo
     : `world-command-source-not-allowed:${kind}:${source}`
 }
 
+export const EXAM_EVENT_SOURCES: Readonly<Record<
+  'exam.registration.submitted' | 'exam.sat' | 'exam.result.published',
+  readonly LedgerSource[]
+>> = Object.freeze({
+  'exam.registration.submitted': Object.freeze(['player-command'] as const),
+  'exam.sat': Object.freeze(['player-command'] as const),
+  'exam.result.published': Object.freeze(['rule'] as const),
+})
+
+export function examSourceViolation(kind: WorldDomainEventKind, source: LedgerSource): string | null {
+  const allowed = (EXAM_EVENT_SOURCES as Readonly<Record<string, readonly LedgerSource[] | undefined>>)[kind]
+  if (!allowed) return null
+  return allowed.includes(source) ? null : `world-command-source-not-allowed:${kind}:${source}`
+}
+
 const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly validate: EventSchemaValidator }> = [
   { kind: 'world.initialized', validate: isBootstrapMetadata },
   { kind: 'world.time.advanced', validate: isWorldTimeAdvancedPayload },
@@ -661,10 +724,48 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
   { kind: 'document.issued', validate: isDocumentIssuedPayload },
   { kind: 'document.transitioned', validate: isDocumentTransitionPayload },
   { kind: 'ledger.reported', validate: isLedgerReportPayload },
+  { kind: 'exam.registration.submitted', validate: isExamRegistrationPayload },
+  { kind: 'exam.sat', validate: isExamSittingPayload },
+  { kind: 'exam.result.published', validate: isExamResultPayload },
 ]
 
+/**
+ * P7b 正式卷自 1.4.0 起存在。升 1.7.0 时把 1.4.0／1.5.0／1.6.0 的只读目录
+ * 一并挂上：旧事件按各自 envelope 版本取 schema，不重写、不回填、不 upcast。
+ * 这里只排除后来新增的 kind，既有 kind 的 validator 保持同一函数引用。
+ */
+const HISTORICAL_REGISTRY_EXCLUDES: Readonly<Record<string, ReadonlySet<string>>> = Object.freeze({
+  '1.4.0': new Set([
+    'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+  '1.5.0': new Set([
+    'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+  '1.6.0': new Set([
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+})
+
+function createHistoricalWorldRegistry(version: string): EventRegistry<WorldDomainEventKind> {
+  const excluded = HISTORICAL_REGISTRY_EXCLUDES[version]
+  if (!excluded) throw new Error(`world-event-historical-version-unknown:${version}`)
+  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', version)
+  for (const schema of schemas) {
+    if (excluded.has(schema.kind)) continue
+    const result = registerEventSchema(registry, { kind: schema.kind, schemaVersion: 1, validate: schema.validate })
+    if (result.status !== 'registered') throw new Error(`world-event-historical-register-failed:${version}:${schema.kind}`)
+    registry = result.registry
+  }
+  const frozen = freezeEventRegistry(registry)
+  if (frozen.status !== 'frozen') throw new Error(`world-event-historical-freeze-failed:${version}`)
+  return frozen.registry
+}
+
 export function createWorldDomainEventRegistry(): EventRegistry<WorldDomainEventKind> {
-  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.6.0')
+  let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.7.0')
+  registry = withHistoricalEventRegistries(registry, ['1.4.0', '1.5.0', '1.6.0'].map(createHistoricalWorldRegistry))
   for (const schema of schemas) {
     const result = registerEventSchema(registry, {
       kind: schema.kind,
@@ -830,6 +931,51 @@ export function createLedgerReportedEventInput(
     requestWorldTime: options.requestWorldTime,
     clientRequestId: options.clientRequestId,
     payload: { choice },
+  }
+}
+
+export function createExamRegistrationSubmittedEventInput(
+  registration: WorldDomainEventPayloadMap['exam.registration.submitted'],
+  options: {
+    readonly actor: string
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'exam.registration.submitted'> {
+  return {
+    source: 'player-command', kind: 'exam.registration.submitted', intentKind: 'exam.register',
+    actor: options.actor, requestWorldTime: options.requestWorldTime, clientRequestId: options.clientRequestId,
+    payload: { ...registration },
+  }
+}
+
+export function createExamSatEventInput(
+  sitting: WorldDomainEventPayloadMap['exam.sat'],
+  options: {
+    readonly actor: string
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'exam.sat'> {
+  return {
+    source: 'player-command', kind: 'exam.sat', intentKind: 'exam.sit',
+    actor: options.actor, requestWorldTime: options.requestWorldTime, clientRequestId: options.clientRequestId,
+    payload: { ...sitting },
+  }
+}
+
+export function createExamResultPublishedEventInput(
+  result: WorldDomainEventPayloadMap['exam.result.published'],
+  options: {
+    readonly actor: string
+    readonly requestWorldTime: WorldTime
+    readonly clientRequestId: string
+  },
+): WorldDomainEventInput<'exam.result.published'> {
+  return {
+    source: 'rule', kind: 'exam.result.published', intentKind: 'exam.publish-result',
+    actor: options.actor, requestWorldTime: options.requestWorldTime, clientRequestId: options.clientRequestId,
+    payload: { ...result },
   }
 }
 

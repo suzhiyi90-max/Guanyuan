@@ -16,6 +16,9 @@ import {
 import type { EventRegistry } from '../../domain/event-registry'
 import type { StreamCursor } from '../../domain/event-replay'
 import type { WorldAggregate } from '../../domain/world/aggregate'
+import { compareWorldTime } from '../../domain/shared/world-time'
+import { rebuildExamBoard } from '../../domain/world/exam'
+import { examResultAvailableAt, formalExamPolicy } from './exam-policy'
 import {
   ENABLED_DOCUMENT_KINDS,
   rebuildDocumentProjection,
@@ -24,6 +27,7 @@ import {
 import type { WorldDomainEventKind, WorldDomainEventPayloadMap } from './event-catalog'
 import {
   cBizSourceViolation,
+  examSourceViolation,
   validateWorldDomainEventPayload,
 } from './event-catalog'
 import type {
@@ -68,6 +72,9 @@ const intentKinds: Readonly<Record<string, WorldDomainEventKind>> = Object.freez
   'document.issue': 'document.issued',
   'document.transition': 'document.transitioned',
   'ledger.report': 'ledger.reported',
+  'exam.register': 'exam.registration.submitted',
+  'exam.sit': 'exam.sat',
+  'exam.publish-result': 'exam.result.published',
 })
 
 export interface PrepareWorldCommandOptions {
@@ -204,6 +211,55 @@ function cBizGateError(
   return projection.reports.length > 0 ? 'world-command-ledger-report-duplicate' : null
 }
 
+/** C-EXAM：来源、正式玩家、科次、顺序与 provisional 考期共用同一账本投影。 */
+function examGateError(
+  kind: WorldDomainEventKind,
+  request: WorldCommandRequest,
+  ledger: EventLedger<WorldDomainEventKind>,
+  aggregate: WorldAggregate,
+): string | null {
+  if (kind !== 'exam.registration.submitted' && kind !== 'exam.sat' && kind !== 'exam.result.published') return null
+  const playerId = aggregate.playerPersonId
+  const player = playerId ? aggregate.persons.find(person => person.id === playerId && person.lifeState === 'alive') : null
+  if (!playerId || !player) return 'world-command-exam-player-missing'
+  if (compareWorldTime(request.requestedAt, aggregate.worldTime) !== 0) return 'world-command-exam-request-time-mismatch'
+  const projection = rebuildExamBoard(ledger.events)
+  if (projection.issues.length > 0) return 'world-command-exam-projection-invalid'
+  const payload = request.payload as unknown as { candidate: string; examCode: string }
+  if (payload.candidate !== playerId) return `world-command-exam-candidate-not-player:${kind}`
+  if (payload.examCode !== formalExamPolicy.examCode) return `world-command-exam-code-unknown:${kind}`
+  if (kind === 'exam.registration.submitted') {
+    const registration = request.payload as unknown as WorldDomainEventPayloadMap['exam.registration.submitted']
+    if (compareWorldTime(registration.registeredAt, request.requestedAt) !== 0) {
+      return 'world-command-exam-registration-time-mismatch'
+    }
+    return projection.stage === 'idle' ? null : 'world-command-exam-registration-out-of-order'
+  }
+  if (kind === 'exam.sat') {
+    const sitting = request.payload as unknown as WorldDomainEventPayloadMap['exam.sat']
+    if (projection.stage !== 'registered' || !projection.registration) return 'world-command-exam-sitting-out-of-order'
+    if (compareWorldTime(sitting.satAt, request.requestedAt) !== 0) {
+      return 'world-command-exam-sitting-time-mismatch'
+    }
+    if (compareWorldTime(request.requestedAt, formalExamPolicy.sittingDeadline) > 0) {
+      return 'world-command-exam-sitting-deadline-passed'
+    }
+    return compareWorldTime(sitting.resultAvailableAt, examResultAvailableAt(request.requestedAt)) === 0
+      ? null
+      : 'world-command-exam-result-available-mismatch'
+  }
+  const result = request.payload as unknown as WorldDomainEventPayloadMap['exam.result.published']
+  if (projection.stage !== 'awaiting-result' || !projection.sitting) return 'world-command-exam-result-out-of-order'
+  if (compareWorldTime(aggregate.worldTime, projection.sitting.resultAvailableAt) < 0) {
+    return 'world-command-exam-result-not-yet-available'
+  }
+  if (compareWorldTime(result.publishedAt, projection.sitting.resultAvailableAt) !== 0
+    || compareWorldTime(request.requestedAt, result.publishedAt) < 0) {
+    return 'world-command-exam-published-time-mismatch'
+  }
+  return null
+}
+
 /**
  * Prepare one command against an immutable canonical ledger snapshot.
  *
@@ -234,6 +290,7 @@ export async function prepareWorldCommand(
     return rejected(request, aggregate.streamHead, 'world-command-intent-unsupported')
   }
   const sourceViolation = cBizSourceViolation(kind, request.source)
+    ?? examSourceViolation(kind, request.source)
     ?? (kind === 'player.goal.chosen' && request.source !== 'player-command'
       ? `world-command-source-not-allowed:${kind}:${request.source}`
       : null)
@@ -245,6 +302,7 @@ export async function prepareWorldCommand(
     return rejected(request, aggregate.streamHead, `world-command-payload-${schema.status}:${kind}`)
   }
   const gateError = cBizGateError(kind, request.payload, ledger)
+    ?? examGateError(kind, request, ledger, aggregate)
   if (gateError) {
     return rejected(request, aggregate.streamHead, gateError)
   }

@@ -24,10 +24,10 @@ try {
   // Real user path: open the formal opening folio and inspect the bound parameters.
   const registry = await page.evaluate(async () => {
     const { p7bParameterRegistry } = await import('/src/game/p7b-parameter-registry.ts')
-    const { provisionalExamConfig } = await import('/src/game/imperial-exam-preview.ts')
+    const { p7bExamConfig } = await import('/src/game/p7b-exam.ts')
     const { fingerprintP7bExamConfig } = await import('/src/game/p7b-opening.ts')
-    const before = JSON.stringify(provisionalExamConfig)
-    const fingerprintBefore = fingerprintP7bExamConfig()
+    const before = JSON.stringify(p7bExamConfig)
+    const fingerprintBefore = fingerprintP7bExamConfig(p7bExamConfig)
     const first = JSON.stringify(p7bParameterRegistry)
     const second = JSON.stringify(p7bParameterRegistry)
     return {
@@ -37,16 +37,17 @@ try {
         validation: item.validation, version: item.version, responsible: item.responsible,
         designReason: item.designReason, validationMethod: item.validationMethod, sourceRef: item.sourceRef,
       })),
-      inputUnchanged: before === JSON.stringify(provisionalExamConfig),
+      inputUnchanged: before === JSON.stringify(p7bExamConfig),
       frozenRegistry: Object.isFrozen(p7bParameterRegistry) && p7bParameterRegistry.every(Object.isFrozen),
       idempotent: first === second,
-      fingerprintStable: fingerprintBefore === fingerprintP7bExamConfig(),
-      valuesMatch: p7bParameterRegistry[0].value === provisionalExamConfig.examName
-        && p7bParameterRegistry[1].value === provisionalExamConfig.previewPacing.waitDaysBeforeResults
-        && p7bParameterRegistry[2].value === provisionalExamConfig.letter.deliveryDays,
+      fingerprintStable: fingerprintBefore === fingerprintP7bExamConfig(p7bExamConfig),
+      valuesMatch: p7bParameterRegistry[0].value === p7bExamConfig.examCode
+        && p7bParameterRegistry[1].value === p7bExamConfig.resultDelayDays
+        && p7bParameterRegistry[2].value === `day ${p7bExamConfig.sittingDeadline.day} · ${p7bExamConfig.sittingDeadline.period}`
+        && p7bParameterRegistry[3].value === p7bExamConfig.outcome,
     }
   })
-  assert(registry.rows.length === 3 && registry.valuesMatch, 'registry values drifted from the single provisional config')
+  assert(registry.rows.length === 4 && registry.valuesMatch, 'registry values drifted from the formal exam config')
   assert(registry.inputUnchanged && registry.frozenRegistry && registry.idempotent && registry.fingerprintStable,
     'registry is not frozen/read-only/idempotent or changed the bound parameter fingerprint')
   assert(registry.rows.every(row => row.productRule === '候选' && row.historicalEvidence === '无来源'

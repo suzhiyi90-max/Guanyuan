@@ -1227,11 +1227,10 @@ function applyPersonImportRolledBack(
 }
 
 /**
- * C-BIZ 首版：三个业务 kind 只推进聚合游标，不扩聚合形状。
- * 文书当前状态与报部选择由 `domain/world/document.ts` 从账本只读重建；
- * 聚合不持有第二份权威，也不为未入卷事实预留字段（不写 guanyuan.save.v1）。
+ * C-BIZ 与 P7b 科举：业务当前状态由各自模块从账本只读重建；
+ * 聚合只推进游标，不持有第二份权威，也不为未入卷事实预留字段。
  */
-function applyCBizCursorOnly(
+function applyLedgerProjectedCursorOnly(
   aggregate: WorldAggregate,
   event: LedgerEvent<WorldDomainEventKind>,
 ): WorldAggregate {
@@ -1319,7 +1318,10 @@ export function reduceWorldDomainEvent(
     case 'document.issued':
     case 'document.transitioned':
     case 'ledger.reported':
-      return applyCBizCursorOnly(aggregate, event)
+    case 'exam.registration.submitted':
+    case 'exam.sat':
+    case 'exam.result.published':
+      return applyLedgerProjectedCursorOnly(aggregate, event)
     default: {
       const unreachable: never = event.kind
       throw new Error(`world-reducer-unhandled-event:${String(unreachable)}`)
