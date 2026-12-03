@@ -217,6 +217,7 @@ export type P7bOpeningRequest =
 export type P7bOpeningCreateResult =
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
+  | { readonly status: 'incomplete'; readonly worldId: string; readonly resume: PlayerGenesisRequest | null; readonly reason: string }
   | { readonly status: 'rejected'; readonly reason: string }
 
 const authorizationPolicy: WorldCommandAuthorizationPolicy = Object.freeze({
@@ -529,6 +530,25 @@ export async function loadP7bPreviewPlayerSources(): Promise<readonly P7bPreview
   return listP7bPreviewPlayerSources(getBrowserRuntime(), p7bOpeningConfig.genesis.scenarioPackId)
 }
 
+/**
+ * 开局任一阶段失败后，只读回收账本真相。
+ * 已初始化或已建玩家都不是「旧卷未改写」：返回可继续的 incomplete，而不是让界面再次显示首次立卷。
+ * 这里只补读，不重试写命令、不回滚事实、不删除预约；读取也失败时保留原始错误。
+ */
+async function recoverP7bOpeningAfterFailure(reason: string): Promise<P7bOpeningCreateResult> {
+  try {
+    const runtime = getBrowserRuntime()
+    const ownerId = peekBrowserLocalOwnerId()
+    if (!ownerId) return { status: 'rejected', reason }
+    const reservation = await runtime.readReservation(ownerId)
+    if (!reservation) return { status: 'rejected', reason }
+    const recovered = await readReceipt(runtime, ownerId, reservation.worldId)
+    if (recovered.status === 'ready' || recovered.status === 'stale') return recovered
+    if (recovered.status === 'incomplete') return { ...recovered, reason }
+  } catch { /* 保留触发恢复前的原始错误，不用二次读取故障覆盖它。 */ }
+  return { status: 'rejected', reason }
+}
+
 export async function createP7bOpening(input: P7bOpeningRequest | string): Promise<P7bOpeningCreateResult> {
   const request: P7bOpeningRequest = typeof input === 'string' ? { mode: 'new', displayName: input } : input
   if (request.mode === 'new' && !request.displayName.trim()) {
@@ -565,12 +585,12 @@ export async function createP7bOpening(input: P7bOpeningRequest | string): Promi
     const identity = createBrowserLocalOwnerIdentityPort()
     const ownerId = await identity.resolve()
     const result = await startOwnerPlayerRuntime(createDependencies(runtime, identity), genesisRequest)
-    if (result.status === 'rejected') return { status: 'rejected', reason: result.reason }
+    if (result.status === 'rejected') return recoverP7bOpeningAfterFailure(result.reason)
     const receipt = await readReceipt(runtime, ownerId, result.worldId)
     if (receipt.status === 'ready' || receipt.status === 'stale') return { status: receipt.status, receipt: receipt.receipt }
-    return { status: 'rejected', reason: receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable' }
+    return recoverP7bOpeningAfterFailure(receipt.status === 'rejected' ? receipt.reason : 'p7b-opening-receipt-unavailable')
   } catch (error) {
-    return { status: 'rejected', reason: openingRejectionReason(error) }
+    return recoverP7bOpeningAfterFailure(openingRejectionReason(error))
   }
 }
 

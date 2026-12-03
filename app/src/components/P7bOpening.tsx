@@ -98,7 +98,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     const result = await createP7bOpening(request)
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
     else if (result.status === 'stale') setView({ status: 'stale', receipt: result.receipt })
-    else setError(result.reason)
+    else {
+      if (result.status === 'incomplete') {
+        setView({ status: 'incomplete', worldId: result.worldId, resume: result.resume })
+      }
+      setError(result.reason)
+    }
     setPending(false)
   }
 
@@ -268,7 +273,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   </div>
                 </>
               )}
-              {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。旧卷未改写。</div>}
+              {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。{view.status === 'incomplete'
+                ? '已保留本卷已入卷事实；请继续同一预约，勿改换身份来源。'
+                : '请重新检阅确认现状；不会自动重试或删除旧卷。'}</div>}
               <footer><span>两种来源都只写 `world.initialized` 与一件 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || (openingMode === 'new' ? !displayName.trim() : !previewSelectionReady)}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : openingMode === 'preview' ? '以所选预览玩家立卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
             </form>
           )}
