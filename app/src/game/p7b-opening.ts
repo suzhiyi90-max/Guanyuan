@@ -251,6 +251,23 @@ const authorizationPolicy: WorldCommandAuthorizationPolicy = Object.freeze({
 
 let browserRuntime: IndexedDbWorldRuntime | null = null
 
+/** 拒绝后只读回收他人已提交的事实；不重试命令，也不把同一流头伪装成已刷新。 */
+async function recoverP7bFreshReceipt(
+  runtime: IndexedDbWorldRuntime,
+  ownerId: OwnerId,
+  worldId: WorldId,
+  previousHead: number,
+): Promise<Pick<P7bBlockedResult, 'receipt' | 'refreshed'>> {
+  try {
+    const next = await readReceipt(runtime, ownerId, worldId)
+    if ((next.status !== 'ready' && next.status !== 'stale')
+      || next.receipt.streamHead <= previousHead) return {}
+    return { receipt: next.receipt, refreshed: true }
+  } catch {
+    return {}
+  }
+}
+
 function getBrowserRuntime(): IndexedDbWorldRuntime {
   browserRuntime ??= new IndexedDbWorldRuntime()
   return browserRuntime
@@ -470,9 +487,18 @@ export async function loadP7bOpening(): Promise<P7bOpeningLoadResult> {
   }
 }
 
+export interface P7bBlockedResult {
+  readonly status: 'blocked'
+  readonly reason: string
+  readonly committed?: true
+  /** 受理前拒绝后读到的最新只读回执；仅在流头前进时返回。 */
+  readonly receipt?: P7bOpeningReceipt
+  readonly refreshed?: true
+}
+
 export type P7bAdvanceResult =
   | { readonly status: 'advanced'; readonly receipt: P7bOpeningReceipt }
-  | { readonly status: 'blocked'; readonly reason: string; readonly committed?: true }
+  | P7bBlockedResult
 
 /**
  * 同一页面会话的正式卷写命令共用队列；后一条命令在前一条完成后重读账本与真实 head。
@@ -499,7 +525,7 @@ function serializeP7bSameSessionCommand<T>(command: () => Promise<T>): Promise<T
  * - 下一时超出已裁历史坐标（嘉靖二年）即拒绝，不自动进第三年。
  * - 提交失败不吞：rejected / conflict 原样带出，界面据此如实告示，不重试掩盖。
  */
-async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
+async function advanceP7bWorldOnePeriodUnlocked(viewHead?: number): Promise<P7bAdvanceResult> {
   let factCommitted = false
   try {
     const runtime = getBrowserRuntime()
@@ -524,7 +550,13 @@ async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
     if (!aggregate) return { status: 'blocked', reason: 'p7b-advance-projection-unavailable' }
     const from = Object.freeze({ ...aggregate.worldTime })
     const to = nextWorldTime(from)
-    if (!projectP7bCalendar(to)) return { status: 'blocked', reason: 'p7b-advance-beyond-coordinate' }
+    if (!projectP7bCalendar(to)) {
+      return {
+        status: 'blocked',
+        reason: 'p7b-advance-beyond-coordinate',
+        ...await recoverP7bFreshReceipt(runtime, ownerId, reservation.worldId, viewHead ?? aggregate.streamHead.seq),
+      }
+    }
     const submitted = await adapter.commands.submit({
       worldId: reservation.worldId,
       clientRequestId: `req:p7b:advance:${globalThis.crypto.randomUUID()}`,
@@ -539,7 +571,11 @@ async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
       },
     })
     if (submitted.status === 'rejected' || submitted.status === 'conflict') {
-      return { status: 'blocked', reason: `p7b-advance-${submitted.status}:${submitted.reason}` }
+      return {
+        status: 'blocked',
+        reason: `p7b-advance-${submitted.status}:${submitted.reason}`,
+        ...await recoverP7bFreshReceipt(runtime, ownerId, reservation.worldId, viewHead ?? aggregate.streamHead.seq),
+      }
     }
     // committed/duplicate 都表示事实已在账本；后续回执失败不得再冒充零写入。
     factCommitted = true
@@ -551,8 +587,8 @@ async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
   }
 }
 
-export function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
-  return serializeP7bSameSessionCommand(advanceP7bWorldOnePeriodUnlocked)
+export function advanceP7bWorldOnePeriod(viewHead?: number): Promise<P7bAdvanceResult> {
+  return serializeP7bSameSessionCommand(() => advanceP7bWorldOnePeriodUnlocked(viewHead))
 }
 
 export async function loadP7bPreviewPlayerSources(): Promise<readonly P7bPreviewPlayerSource[]> {
@@ -628,7 +664,7 @@ export type P7bIssuableDocumentKind = 'xiangwen' | 'chengwen'
 
 export type P7bDocumentCommandResult =
   | { readonly status: 'committed'; readonly receipt: P7bOpeningReceipt }
-  | { readonly status: 'blocked'; readonly reason: string; readonly committed?: true }
+  | P7bBlockedResult
 
 interface P7bPlayerCommandContext {
   readonly worldId: WorldId
@@ -655,6 +691,7 @@ type P7bPlayerCommandPlanResult = P7bPlayerCommandPlan | { readonly blocked: str
  */
 async function runP7bPlayerCommandUnlocked(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
+  viewHead?: number,
 ): Promise<P7bDocumentCommandResult> {
   let factCommitted = false
   try {
@@ -685,7 +722,13 @@ async function runP7bPlayerCommandUnlocked(
       head: aggregate.streamHead,
       events: loaded.ledger.events,
     })
-    if ('blocked' in plan) return { status: 'blocked', reason: plan.blocked }
+    if ('blocked' in plan) {
+      return {
+        status: 'blocked',
+        reason: plan.blocked,
+        ...await recoverP7bFreshReceipt(runtime, ownerId, reservation.worldId, viewHead ?? aggregate.streamHead.seq),
+      }
+    }
     const submitted = await adapter.commands.submit({
       worldId: reservation.worldId,
       clientRequestId: `req:p7b:${plan.intentKind}:${globalThis.crypto.randomUUID()}`,
@@ -697,7 +740,11 @@ async function runP7bPlayerCommandUnlocked(
       payload: plan.payload,
     })
     if (submitted.status === 'rejected' || submitted.status === 'conflict') {
-      return { status: 'blocked', reason: `p7b-document-${submitted.status}:${submitted.reason}` }
+      return {
+        status: 'blocked',
+        reason: `p7b-document-${submitted.status}:${submitted.reason}`,
+        ...await recoverP7bFreshReceipt(runtime, ownerId, reservation.worldId, viewHead ?? aggregate.streamHead.seq),
+      }
     }
     // 与走时同口径：事实提交后的回执故障是「已入卷待刷新」，不是受理前拒绝。
     factCommitted = true
@@ -711,11 +758,12 @@ async function runP7bPlayerCommandUnlocked(
 
 function runP7bPlayerCommand(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
+  viewHead?: number,
 ): Promise<P7bDocumentCommandResult> {
-  return serializeP7bSameSessionCommand(() => runP7bPlayerCommandUnlocked(build))
+  return serializeP7bSameSessionCommand(() => runP7bPlayerCommandUnlocked(build, viewHead))
 }
 
-export function chooseP7bPlayerGoal(aspirationCode: string): Promise<P7bDocumentCommandResult> {
+export function chooseP7bPlayerGoal(aspirationCode: string, viewHead?: number): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const aspiration = p7bOpeningConfig.aspirations.find(item => item.code === aspirationCode)
     if (!aspiration) return { blocked: 'p7b-player-goal-option-unknown' }
@@ -730,11 +778,11 @@ export function chooseP7bPlayerGoal(aspirationCode: string): Promise<P7bDocument
         },
       },
     }
-  })
+  }, viewHead)
 }
 
 /** 正式科举最小链：三个动作都只读同一账本投影，不接受 UI 传入考生、科次或结果。 */
-export function registerP7bExam(): Promise<P7bDocumentCommandResult> {
+export function registerP7bExam(viewHead?: number): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildExamBoard(context.events)
     if (projection.stage !== 'idle') return { blocked: 'p7b-exam-registration-out-of-order' }
@@ -746,10 +794,10 @@ export function registerP7bExam(): Promise<P7bDocumentCommandResult> {
         registeredAt: { day: context.worldTime.day, period: context.worldTime.period },
       },
     }
-  })
+  }, viewHead)
 }
 
-export function sitP7bExam(): Promise<P7bDocumentCommandResult> {
+export function sitP7bExam(viewHead?: number): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildExamBoard(context.events)
     if (projection.stage !== 'registered') return { blocked: 'p7b-exam-sitting-out-of-order' }
@@ -766,10 +814,10 @@ export function sitP7bExam(): Promise<P7bDocumentCommandResult> {
         })(),
       },
     }
-  })
+  }, viewHead)
 }
 
-export function publishP7bExamResult(): Promise<P7bDocumentCommandResult> {
+export function publishP7bExamResult(viewHead?: number): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildExamBoard(context.events)
     if (projection.stage !== 'awaiting-result' || !projection.sitting) return { blocked: 'p7b-exam-result-out-of-order' }
@@ -790,7 +838,7 @@ export function publishP7bExamResult(): Promise<P7bDocumentCommandResult> {
         },
       },
     }
-  })
+  }, viewHead)
 }
 
 /**
@@ -801,6 +849,7 @@ export function publishP7bExamResult(): Promise<P7bDocumentCommandResult> {
  */
 export async function issueP7bOpeningDocument(
   kind: P7bIssuableDocumentKind = 'xiangwen',
+  viewHead?: number,
 ): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildDocumentProjection(context.events)
@@ -824,7 +873,7 @@ export async function issueP7bOpeningDocument(
         },
       },
     }
-  })
+  }, viewHead)
 }
 
 /** 玩家批语只作该次流转的 Field<string>；限制长度，空白仍保留 unknown 语义。 */
@@ -841,6 +890,7 @@ export async function decideP7bOpeningDocument(
   documentId: string,
   action: 'endorsed' | 'rejected',
   note = '',
+  viewHead?: number,
 ): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const normalizedNote = note.trim()
@@ -859,7 +909,7 @@ export async function decideP7bOpeningDocument(
         note: normalizedNote ? field.value(normalizedNote) : field.unknown,
       },
     }
-  })
+  }, viewHead)
 }
 
 /**
@@ -872,6 +922,7 @@ export async function decideP7bOpeningDocument(
 export async function transitionP7bOpeningDocument(
   documentId: string,
   action: 'presented' | 'sealed' | 'filed',
+  viewHead?: number,
 ): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildDocumentProjection(context.events)
@@ -896,7 +947,7 @@ export async function transitionP7bOpeningDocument(
         note: field.unknown,
       },
     }
-  })
+  }, viewHead)
 }
 
 /**
@@ -907,10 +958,10 @@ export async function transitionP7bOpeningDocument(
  *   一经报部不再改口，重复报部由命令层与投影两处拒。
  * - 只写一条 `ledger.reported`，不动存档、不动预览档。
  */
-export async function reportP7bLedger(choice: LedgerReportChoice): Promise<P7bDocumentCommandResult> {
+export async function reportP7bLedger(choice: LedgerReportChoice, viewHead?: number): Promise<P7bDocumentCommandResult> {
   return runP7bPlayerCommand(context => {
     const projection = rebuildDocumentProjection(context.events)
     if (planLedgerReport(projection.reports) !== 'fresh') return { blocked: 'p7b-ledger-already-reported' }
     return { intentKind: 'ledger.report', payload: { choice } }
-  })
+  }, viewHead)
 }

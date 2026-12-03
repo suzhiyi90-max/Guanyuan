@@ -26,6 +26,7 @@ import { compareWorldTime } from '../domain/shared/world-time'
 import { isExamSittingOpenAt } from '../application/world/exam-policy'
 import type { PlayerGenesisRequest } from '../application/world/genesis'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
+import { readCommandRefusal } from '../game/command-refusal'
 
 type OpeningView =
   | { readonly status: 'loading' }
@@ -39,13 +40,50 @@ type P7bExamAction = 'register' | 'sit' | 'publish'
 
 const examDeadlineLabel = `day ${p7bOpeningConfig.exam.sittingDeadline.day} · ${p7bOpeningConfig.exam.sittingDeadline.period}`
 
-function describeExamCommandError(reason: string): string {
-  return reason.includes('exam-sitting-deadline-passed') ? '应考已截止' : reason
-}
-
 interface P7bCommandError {
   readonly reason: string
   readonly committed: boolean
+  readonly refreshed: boolean
+}
+
+function P7bCommandErrorNotice({ error, subject, onReload }: {
+  readonly error: P7bCommandError | null
+  readonly subject: string
+  readonly onReload: () => void
+}) {
+  const reduceMotion = useReducedMotion()
+  const code = error?.reason.split(':').at(-1) ?? ''
+  const reading = code ? readCommandRefusal(code) : null
+  const title = error?.committed
+    ? `${subject}已入卷，但回执未能刷新`
+    : error?.refreshed ? '本次未重复写入，已按最新账本刷新' : reading?.title ?? '状态未改变'
+  const detail = error?.committed
+    ? '请重新检阅确认现状，勿重复提交'
+    : error?.refreshed
+      ? '本次请求未写入，世界时未因本次操作推进；按钮、文书与事件序列已切换到最新回执'
+      : reading?.registered
+        ? `${reading.detail}本次请求未写入，账本与世界时未改写`
+        : '当前状态不接受这次操作；本次请求未写入，账本与世界时未改写'
+  return (
+    <AnimatePresence initial={false}>
+      {error && (
+        <motion.div
+          className={`p7b-opening-error${error.refreshed ? ' is-recovered' : ''}`}
+          role="alert"
+          data-command-reason={error.reason}
+          data-recovered={error.refreshed ? 'true' : 'false'}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -3 }}
+          transition={{ duration: reduceMotion ? 0 : .18 }}
+        >
+          <b>{title}</b>
+          <span>{detail}</span>
+          {!error.refreshed && <button type="button" className="text-button" onClick={onReload}><RotateCcw size={12} />重新检阅</button>}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
 }
 
 export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
@@ -140,12 +178,16 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (goalPending) return
     setGoalPending(true)
     setGoalError(null)
-    const result = await chooseP7bPlayerGoal(aspirationCode)
+    const result = await chooseP7bPlayerGoal(aspirationCode, receipt?.streamHead)
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setGoalOptionsOpen(false)
     } else {
-      setGoalError({ reason: result.reason, committed: result.committed === true })
+      if (result.receipt) {
+        setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+        setGoalOptionsOpen(false)
+      }
+      setGoalError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setGoalPending(false)
   }
@@ -154,13 +196,15 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (examPending) return
     setExamPending(action)
     setExamError(null)
+    const viewHead = receipt?.streamHead
     const result = action === 'register'
-      ? await registerP7bExam()
-      : action === 'sit' ? await sitP7bExam() : await publishP7bExamResult()
+      ? await registerP7bExam(viewHead)
+      : action === 'sit' ? await sitP7bExam(viewHead) : await publishP7bExamResult(viewHead)
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
     } else {
-      setExamError({ reason: result.reason, committed: result.committed === true })
+      if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setExamError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setExamPending(null)
   }
@@ -169,12 +213,13 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (advancing) return
     setAdvancing(true)
     setAdvanceError(null)
-    const result = await advanceP7bWorldOnePeriod()
+    const result = await advanceP7bWorldOnePeriod(receipt?.streamHead)
     if (result.status === 'advanced') {
       const nextState: 'ready' | 'stale' = result.receipt.configCurrent ? 'ready' : 'stale'
       setView({ status: nextState, receipt: result.receipt })
     } else {
-      setAdvanceError({ reason: result.reason, committed: result.committed === true })
+      if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setAdvanceError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setAdvancing(false)
   }
@@ -212,7 +257,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setDocumentError(null)
     } else {
-      setDocumentError({ reason: result.reason, committed: result.committed === true })
+      if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setDocumentError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setDocumentPending(null)
   }
@@ -221,14 +267,14 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (documentPending) return
     setDocumentPending(`issue:${kind}`)
     setDocumentError(null)
-    applyDocumentResult(await issueP7bOpeningDocument(kind))
+    applyDocumentResult(await issueP7bOpeningDocument(kind, receipt?.streamHead))
   }
 
   const decide = async (documentId: string, action: 'endorsed' | 'rejected') => {
     if (documentPending) return
     setDocumentPending(documentId)
     setDocumentError(null)
-    const result = await decideP7bOpeningDocument(documentId, action, documentNotes[documentId] ?? '')
+    const result = await decideP7bOpeningDocument(documentId, action, documentNotes[documentId] ?? '', receipt?.streamHead)
     applyDocumentResult(result)
     if (result.status === 'committed') {
       setDocumentNotes(current => {
@@ -243,7 +289,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (documentPending) return
     setDocumentPending(`${documentId}:${action}`)
     setDocumentError(null)
-    applyDocumentResult(await transitionP7bOpeningDocument(documentId, action))
+    applyDocumentResult(await transitionP7bOpeningDocument(documentId, action, receipt?.streamHead))
   }
 
   // 报部二选一：只入卷「选了哪一口径」，界面不代写数额、不预判差额性质。
@@ -251,12 +297,13 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (reportPending) return
     setReportPending(choice)
     setReportError(null)
-    const result = await reportP7bLedger(choice)
+    const result = await reportP7bLedger(choice, receipt?.streamHead)
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setReportError(null)
     } else {
-      setReportError({ reason: result.reason, committed: result.committed === true })
+      if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setReportError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setReportPending(null)
   }
@@ -408,9 +455,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     </div>
                   </>
                 )}
-                {goalError && <div className="p7b-opening-error" role="alert">{goalError.committed
-                  ? `志向已入卷，但回执未能刷新：${goalError.reason}。请重新检阅，勿重复提交。`
-                  : `志向未入卷：${goalError.reason}。账本与世界时未改写。`}</div>}
+                <P7bCommandErrorNotice error={goalError} subject="志向" onReload={() => void reload()} />
               </section>
 
               <section className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
@@ -467,9 +512,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                     </motion.div>
                   )}
                 </AnimatePresence>
-                {examError && <div className="p7b-opening-error" role="alert">{examError.committed
-                  ? `科举事实已入卷，但回执未能刷新：${describeExamCommandError(examError.reason)}。请重新检阅，勿重复提交。`
-                  : `科举动作未入卷：${describeExamCommandError(examError.reason)}。账本与世界时未改写。`}</div>}
+                <P7bCommandErrorNotice error={examError} subject="科举事实" onReload={() => void reload()} />
               </section>
 
               <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
@@ -561,9 +604,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue:xiangwen' ? '正在签发详文…' : '签一份详文'}</button>
                   <small>签发人与持有人都是本卷玩家；副本来源留空，不伪造抄本。</small>
                 </div>
-                {documentError && <div className="p7b-opening-error" role="alert">{documentError.committed
-                  ? `文书已入卷，但回执未能刷新：${documentError.reason}。请重新检阅确认现状，勿重复提交。`
-                  : `文书未入卷：${documentError.reason}。账本与世界时未改写。`}</div>}
+                <P7bCommandErrorNotice error={documentError} subject="文书" onReload={() => void reload()} />
               </section>
 
               {(() => {
@@ -589,9 +630,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                         </div>
                       </>
                     )}
-                    {reportError && <div className="p7b-opening-error" role="alert">{reportError.committed
-                      ? `报部已入卷，但回执未能刷新：${reportError.reason}。请重新检阅确认现状，勿重复提交。`
-                      : `报部未入卷：${reportError.reason}。账本与世界时未改写。`}</div>}
+                    <P7bCommandErrorNotice error={reportError} subject="报部" onReload={() => void reload()} />
                   </section>
                 )
               })()}
@@ -606,9 +645,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
                     只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开科举最小链、文书链与账房报部，其余业务 kind 不预支、不伪造。
                   </p>
-                  {advanceError && <div className="p7b-opening-error" role="alert">{advanceError.committed
-                    ? `走时已入卷，但回执未能刷新：${advanceError.reason}。请重新检阅确认现状，勿重复提交。`
-                    : `走时未成：${advanceError.reason}。世界时与账本未改写。`}</div>}
+                  <P7bCommandErrorNotice error={advanceError} subject="走时" onReload={() => void reload()} />
                 </div>
                 <button type="button" className="outline-button" data-advance="true" disabled={configReadOnly || advancing || !receipt.nextStep} onClick={() => void advance()}>{advancing ? '正在推进世界时…' : '入下一时'}<ArrowRight size={14} /></button>
               </div>

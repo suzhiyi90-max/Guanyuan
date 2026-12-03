@@ -597,7 +597,12 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-mode button[aria-pressed='true'] { border-color: var(--cinnabar); background: #a33a2b0d; color: var(--cinnabar-dark); box-shadow: inset 0 0 0 1px #a33a2b33; }
 .p7b-preview-source-note { padding: 8px 10px; border-left: 2px solid #778a7b66; background: #778a7b09; }
 .p7b-preview-source-note p { margin-top: 0; }
-.p7b-opening-error { grid-column: 1 / -1; padding: 8px 10px; border-left: 2px solid var(--cinnabar); background: #a33a2b08; color: var(--cinnabar-dark); font: 8.5px/1.7 var(--serif); }
+.p7b-opening-error { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; padding: 8px 10px; border-left: 2px solid var(--cinnabar); background: #a33a2b08; color: var(--cinnabar-dark); font: 8.5px/1.7 var(--serif); }
+.p7b-opening-error > b { font-weight: 600; }
+.p7b-opening-error > span { flex: 1 1 260px; }
+.p7b-opening-error > .text-button { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.p7b-opening-error > .text-button:active { transform: scale(.97); }
+.p7b-opening-error.is-recovered { border-left-color: var(--success); background: #778a7b0b; color: #3f624c; }
 .p7b-opening-form footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 3px; padding-top: 11px; border-top: 1px dashed #cbb99c; }
 .p7b-opening-form footer span { max-width: 520px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
 .p7b-opening-form footer button { min-height: 42px; font-size: 9px; }
