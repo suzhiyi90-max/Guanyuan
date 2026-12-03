@@ -442,7 +442,7 @@ export async function loadP7bOpening(): Promise<P7bOpeningLoadResult> {
 
 export type P7bAdvanceResult =
   | { readonly status: 'advanced'; readonly receipt: P7bOpeningReceipt }
-  | { readonly status: 'blocked'; readonly reason: string }
+  | { readonly status: 'blocked'; readonly reason: string; readonly committed?: true }
 
 /**
  * 同一页面会话的正式卷写命令共用队列；后一条命令在前一条完成后重读账本与真实 head。
@@ -470,6 +470,7 @@ function serializeP7bSameSessionCommand<T>(command: () => Promise<T>): Promise<T
  * - 提交失败不吞：rejected / conflict 原样带出，界面据此如实告示，不重试掩盖。
  */
 async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
+  let factCommitted = false
   try {
     const runtime = getBrowserRuntime()
     const ownerId = peekBrowserLocalOwnerId()
@@ -510,11 +511,13 @@ async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
     if (submitted.status === 'rejected' || submitted.status === 'conflict') {
       return { status: 'blocked', reason: `p7b-advance-${submitted.status}:${submitted.reason}` }
     }
+    // committed/duplicate 都表示事实已在账本；后续回执失败不得再冒充零写入。
+    factCommitted = true
     const next = await readReceipt(runtime, ownerId, reservation.worldId)
     if (next.status === 'ready' || next.status === 'stale') return { status: 'advanced', receipt: next.receipt }
-    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-advance-receipt-unavailable' }
+    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-advance-receipt-unavailable', committed: true }
   } catch (error) {
-    return { status: 'blocked', reason: openingRejectionReason(error) }
+    return { status: 'blocked', reason: openingRejectionReason(error), ...(factCommitted ? { committed: true as const } : {}) }
   }
 }
 
@@ -576,7 +579,7 @@ export type P7bIssuableDocumentKind = 'xiangwen' | 'chengwen'
 
 export type P7bDocumentCommandResult =
   | { readonly status: 'committed'; readonly receipt: P7bOpeningReceipt }
-  | { readonly status: 'blocked'; readonly reason: string }
+  | { readonly status: 'blocked'; readonly reason: string; readonly committed?: true }
 
 interface P7bPlayerCommandContext {
   readonly worldId: WorldId
@@ -598,6 +601,7 @@ type P7bPlayerCommandPlanResult = P7bPlayerCommandPlan | { readonly blocked: str
 async function runP7bPlayerCommandUnlocked(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
 ): Promise<P7bDocumentCommandResult> {
+  let factCommitted = false
   try {
     const runtime = getBrowserRuntime()
     const ownerId = peekBrowserLocalOwnerId()
@@ -640,11 +644,13 @@ async function runP7bPlayerCommandUnlocked(
     if (submitted.status === 'rejected' || submitted.status === 'conflict') {
       return { status: 'blocked', reason: `p7b-document-${submitted.status}:${submitted.reason}` }
     }
+    // 与走时同口径：事实提交后的回执故障是「已入卷待刷新」，不是受理前拒绝。
+    factCommitted = true
     const next = await readReceipt(runtime, ownerId, reservation.worldId)
     if (next.status === 'ready' || next.status === 'stale') return { status: 'committed', receipt: next.receipt }
-    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-document-receipt-unavailable' }
+    return { status: 'blocked', reason: next.status === 'rejected' ? next.reason : 'p7b-document-receipt-unavailable', committed: true }
   } catch (error) {
-    return { status: 'blocked', reason: openingRejectionReason(error) }
+    return { status: 'blocked', reason: openingRejectionReason(error), ...(factCommitted ? { committed: true as const } : {}) }
   }
 }
 

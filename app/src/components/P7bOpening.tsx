@@ -29,6 +29,11 @@ type OpeningView =
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'error'; readonly reason: string }
 
+interface P7bCommandError {
+  readonly reason: string
+  readonly committed: boolean
+}
+
 export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
@@ -39,12 +44,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [selectedPreviewWorldId, setSelectedPreviewWorldId] = useState('')
   const [pending, setPending] = useState(false)
   const [advancing, setAdvancing] = useState(false)
-  const [advanceError, setAdvanceError] = useState<string | null>(null)
+  const [advanceError, setAdvanceError] = useState<P7bCommandError | null>(null)
   const [documentPending, setDocumentPending] = useState<string | null>(null)
   const [documentNotes, setDocumentNotes] = useState<Readonly<Record<string, string>>>({})
-  const [documentError, setDocumentError] = useState<string | null>(null)
+  const [documentError, setDocumentError] = useState<P7bCommandError | null>(null)
   const [reportPending, setReportPending] = useState<LedgerReportChoice | null>(null)
-  const [reportError, setReportError] = useState<string | null>(null)
+  const [reportError, setReportError] = useState<P7bCommandError | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
 
@@ -106,7 +111,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
       const nextState: 'ready' | 'stale' = result.receipt.configCurrent ? 'ready' : 'stale'
       setView({ status: nextState, receipt: result.receipt })
     } else {
-      setAdvanceError(result.reason)
+      setAdvanceError({ reason: result.reason, committed: result.committed === true })
     }
     setAdvancing(false)
   }
@@ -123,7 +128,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setDocumentError(null)
     } else {
-      setDocumentError(result.reason)
+      setDocumentError({ reason: result.reason, committed: result.committed === true })
     }
     setDocumentPending(null)
   }
@@ -167,7 +172,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setReportError(null)
     } else {
-      setReportError(result.reason)
+      setReportError({ reason: result.reason, committed: result.committed === true })
     }
     setReportPending(null)
   }
@@ -379,7 +384,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   <button type="button" className="outline-button" data-issue-document="xiangwen" disabled={configReadOnly || documentPending !== null} onClick={() => void issue('xiangwen')}>{documentPending === 'issue:xiangwen' ? '正在签发详文…' : '签一份详文'}</button>
                   <small>签发人与持有人都是本卷玩家；副本来源留空，不伪造抄本。</small>
                 </div>
-                {documentError && <div className="p7b-opening-error" role="alert">文书未入卷：{documentError}。账本与世界时未改写。</div>}
+                {documentError && <div className="p7b-opening-error" role="alert">{documentError.committed
+                  ? `文书已入卷，但回执未能刷新：${documentError.reason}。请重新检阅确认现状，勿重复提交。`
+                  : `文书未入卷：${documentError.reason}。账本与世界时未改写。`}</div>}
               </section>
 
               {(() => {
@@ -405,7 +412,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                         </div>
                       </>
                     )}
-                    {reportError && <div className="p7b-opening-error" role="alert">报部未入卷：{reportError}。账本与世界时未改写。</div>}
+                    {reportError && <div className="p7b-opening-error" role="alert">{reportError.committed
+                      ? `报部已入卷，但回执未能刷新：${reportError.reason}。请重新检阅确认现状，勿重复提交。`
+                      : `报部未入卷：${reportError.reason}。账本与世界时未改写。`}</div>}
                   </section>
                 )
               })()}
@@ -420,7 +429,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
                     只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开文书链与账房报部，其余业务 kind 不预支、不伪造。
                   </p>
-                  {advanceError && <div className="p7b-opening-error" role="alert">走时未成：{advanceError}。世界时与账本未改写。</div>}
+                  {advanceError && <div className="p7b-opening-error" role="alert">{advanceError.committed
+                    ? `走时已入卷，但回执未能刷新：${advanceError.reason}。请重新检阅确认现状，勿重复提交。`
+                    : `走时未成：${advanceError.reason}。世界时与账本未改写。`}</div>}
                 </div>
                 <button type="button" className="outline-button" data-advance="true" disabled={configReadOnly || advancing || !receipt.nextStep} onClick={() => void advance()}>{advancing ? '正在推进世界时…' : '入下一时'}<ArrowRight size={14} /></button>
               </div>
