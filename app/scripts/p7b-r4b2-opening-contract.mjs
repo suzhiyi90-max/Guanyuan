@@ -230,10 +230,13 @@ try {
     selected: await select.inputValue(),
     ledgerResumeMarkers: await page.locator('[data-resume-from-ledger="true"]').count(),
     resumeEnabled: await page.getByRole('button', { name: '继续建立正式开局卷', exact: true }).isEnabled(),
+    modeLocked: await page.locator('[data-opening-mode="new"]').isDisabled(),
+    sourceLocked: await select.isDisabled(),
     formText: await page.locator('.p7b-opening-form').innerText(),
   }
   assert(recoveryView.selected === fixture.previewWorldId
-    && recoveryView.ledgerResumeMarkers === 1 && recoveryView.resumeEnabled,
+    && recoveryView.ledgerResumeMarkers === 1 && recoveryView.resumeEnabled
+    && recoveryView.modeLocked && recoveryView.sourceLocked,
   `canonical opening did not remain resumable while its preview source was unavailable: ${JSON.stringify(recoveryView)}`)
   await page.getByRole('button', { name: '继续建立正式开局卷', exact: true }).click()
   const receipt = page.locator('.p7b-opening-receipt')

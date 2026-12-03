@@ -99,6 +99,9 @@ try {
   })
   await initializationPage.getByRole('button', { name: '建立正式开局卷', exact: true }).click()
   const initializationInterrupted = await assertInterruptedFeedback(initializationPage, 'reserved', 1)
+  assert(await initializationPage.locator('#p7b-player-name').isEditable()
+    && await initializationPage.locator('[data-opening-mode="preview"]').isEnabled(),
+  'an initialization-only reservation must still allow choosing the player identity')
   await assertRecovered(initializationPage, initializationInterrupted)
   await initializationContext.close()
 
@@ -119,6 +122,12 @@ try {
   })
   await bindingPage.getByRole('button', { name: '建立正式开局卷', exact: true }).click()
   const bindingInterrupted = await assertInterruptedFeedback(bindingPage, 'genesis-event-committed', 2)
+  const committedName = bindingPage.locator('#p7b-player-name')
+  if (await committedName.isEditable()) await committedName.fill('陈误改')
+  assert(await committedName.inputValue() === '陈恢复'
+    && !(await committedName.isEditable())
+    && await bindingPage.locator('[data-opening-mode="preview"]').isDisabled(),
+  'a committed player name/source remained editable instead of continuing from the canonical genesis request')
   await assertRecovered(bindingPage, bindingInterrupted)
   await bindingContext.close()
 

@@ -85,14 +85,16 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     event.preventDefault()
     const selected = previewSources.find(item => item.source.previewWorldId === selectedPreviewWorldId)
     const resume = view.status === 'incomplete' ? view.resume : null
-    const resumePreview = resume?.mode === 'preview' && resume.source.previewWorldId === selectedPreviewWorldId
-      ? resume.source : null
-    const request = openingMode === 'new'
-      ? { mode: 'new' as const, displayName }
-      : selected
-        ? { mode: 'preview' as const, ...selected.source }
-        : resumePreview ? { mode: 'preview' as const, ...resumePreview } : null
-    if (pending || (openingMode === 'new' && !displayName.trim()) || !request) return
+    const request = resume?.mode === 'new'
+      ? { mode: 'new' as const, displayName: resume.displayName }
+      : resume?.mode === 'preview'
+        ? { mode: 'preview' as const, ...resume.source }
+        : openingMode === 'new'
+          ? { mode: 'new' as const, displayName }
+          : selected
+            ? { mode: 'preview' as const, ...selected.source }
+            : null
+    if (pending || (!resume && openingMode === 'new' && !displayName.trim()) || !request) return
     setPending(true)
     setError(null)
     const result = await createP7bOpening(request)
@@ -101,6 +103,11 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     else {
       if (result.status === 'incomplete') {
         setView({ status: 'incomplete', worldId: result.worldId, resume: result.resume })
+        if (result.resume) {
+          setOpeningMode(result.resume.mode)
+          if (result.resume.mode === 'new') setDisplayName(result.resume.displayName)
+          else setSelectedPreviewWorldId(result.resume.source.previewWorldId)
+        }
       }
       setError(result.reason)
     }
@@ -122,11 +129,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+  const committedResume = view.status === 'incomplete' ? view.resume : null
   const configReadOnly = view.status === 'stale'
   const selectedPreviewSource = previewSources.find(item => item.source.previewWorldId === selectedPreviewWorldId) ?? null
-  const resumePreviewSource = view.status === 'incomplete' && view.resume?.mode === 'preview'
-    && view.resume.source.previewWorldId === selectedPreviewWorldId ? view.resume.source : null
-  const previewSelectionReady = Boolean(selectedPreviewSource ?? resumePreviewSource)
+  const resumePreviewSource = committedResume?.mode === 'preview'
+    && committedResume.source.previewWorldId === selectedPreviewWorldId ? committedResume.source : null
+  const previewSelectionReady = committedResume !== null || Boolean(selectedPreviewSource ?? resumePreviewSource)
 
   const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
     if (result.status === 'committed') {
@@ -244,21 +252,21 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
           {view.status === 'error' && <section className="p7b-opening-status is-error" role="alert"><RotateCcw size={18} /><div><b>正式开局卷未能检阅</b><p>{view.reason}。当前没有改写或删除任何旧卷。</p><button type="button" className="outline-button" onClick={() => void reload()}>重新检阅</button></div></section>}
 
           {(view.status === 'missing' || view.status === 'incomplete') && (
-            <form className="p7b-opening-form" onSubmit={event => void submit(event)}>
-              <div><span className="eyebrow">新档 / 空白关系</span><h3>{view.status === 'incomplete' ? '继续完成这一卷。' : '选择这一局的身份来源。'}</h3><p>{view.status === 'incomplete' ? `预约 ${view.worldId} 尚未完成；继续会复用同一预约与账本事件，不另开卷。` : '可新建玩家，也可只带入一卷预览里的唯一玩家角色；NPC、关系、事件与认知都不随迁。'}</p></div>
+            <form className="p7b-opening-form" data-identity-locked={committedResume ? 'true' : 'false'} onSubmit={event => void submit(event)}>
+              <div><span className="eyebrow">新档 / 空白关系</span><h3>{view.status === 'incomplete' ? '继续完成这一卷。' : '选择这一局的身份来源。'}</h3><p>{view.status === 'incomplete' ? committedResume ? `玩家事件已入卷；姓名与身份来源按正式账本锁定。继续只完成预约 ${view.worldId} 的校验与绑定，不改名、不换卷、不重复建人。` : `预约 ${view.worldId} 尚未完成；继续会复用同一预约与账本事件，不另开卷。` : '可新建玩家，也可只带入一卷预览里的唯一玩家角色；NPC、关系、事件与认知都不随迁。'}</p></div>
               <div className="p7b-opening-mode" role="group" aria-label="开局身份来源">
-                <button type="button" className="outline-button" data-opening-mode="new" aria-pressed={openingMode === 'new'} disabled={pending} onClick={() => { setOpeningMode('new'); setError(null) }}>新建玩家角色</button>
-                <button type="button" className="outline-button" data-opening-mode="preview" aria-pressed={openingMode === 'preview'} disabled={pending} onClick={() => { setOpeningMode('preview'); setError(null) }}>以预览卷玩家角色开局</button>
+                <button type="button" className="outline-button" data-opening-mode="new" aria-pressed={openingMode === 'new'} disabled={pending || committedResume !== null} onClick={() => { setOpeningMode('new'); setError(null) }}>新建玩家角色</button>
+                <button type="button" className="outline-button" data-opening-mode="preview" aria-pressed={openingMode === 'preview'} disabled={pending || committedResume !== null} onClick={() => { setOpeningMode('preview'); setError(null) }}>以预览卷玩家角色开局</button>
               </div>
               {openingMode === 'new' ? (
                 <>
                   <label htmlFor="p7b-player-name">玩家姓名</label>
-                  <input id="p7b-player-name" name="displayName" value={displayName} maxLength={40} autoComplete="off" onChange={event => setDisplayName(event.target.value)} disabled={pending} placeholder="例如：陈生" />
+                  <input id="p7b-player-name" name="displayName" value={displayName} maxLength={40} autoComplete="off" readOnly={committedResume?.mode === 'new'} onChange={event => setDisplayName(event.target.value)} disabled={pending} placeholder="例如：陈生" />
                 </>
               ) : (
                 <>
                   <label htmlFor="p7b-preview-player">预览卷</label>
-                  <select id="p7b-preview-player" data-preview-player-select value={selectedPreviewWorldId} disabled={pending || !previewSelectionReady} onChange={event => setSelectedPreviewWorldId(event.target.value)}>
+                  <select id="p7b-preview-player" data-preview-player-select value={selectedPreviewWorldId} disabled={pending || committedResume !== null || !previewSelectionReady} onChange={event => setSelectedPreviewWorldId(event.target.value)}>
                     {resumePreviewSource && !selectedPreviewSource && <option value={resumePreviewSource.previewWorldId}>本卷已提交来源 · {resumePreviewSource.previewWorldId} / {resumePreviewSource.slug}</option>}
                     {!resumePreviewSource && previewSources.length === 0
                       ? <option value="">没有已通过校验的玩家预览卷</option>
@@ -276,7 +284,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
               {error && <div className="p7b-opening-error" role="alert">建立未完成：{error}。{view.status === 'incomplete'
                 ? '已保留本卷已入卷事实；请继续同一预约，勿改换身份来源。'
                 : '请重新检阅确认现状；不会自动重试或删除旧卷。'}</div>}
-              <footer><span>两种来源都只写 `world.initialized` 与一件 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || (openingMode === 'new' ? !displayName.trim() : !previewSelectionReady)}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : openingMode === 'preview' ? '以所选预览玩家立卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
+              <footer><span>两种来源都只写 `world.initialized` 与一件 `person.created`；`guanyuan.save.v1` 不读、不写、不删。</span><button type="submit" className="primary-button" disabled={pending || (!committedResume && (openingMode === 'new' ? !displayName.trim() : !previewSelectionReady))}>{pending ? '正在建立正式开局卷…' : view.status === 'incomplete' ? '继续建立正式开局卷' : openingMode === 'preview' ? '以所选预览玩家立卷' : '建立正式开局卷'}<ArrowRight size={16} /></button></footer>
             </form>
           )}
 
