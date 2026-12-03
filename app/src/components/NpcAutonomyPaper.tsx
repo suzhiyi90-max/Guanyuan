@@ -1,5 +1,5 @@
 import { Ban, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
-import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcWorldTick } from '../game/npc-autonomy'
+import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcAutonomyLod, type NpcWorldTick } from '../game/npc-autonomy'
 import { readSimLod } from '../game/term-namespace'
 
 const outcomeCopy = {
@@ -32,12 +32,24 @@ export function NpcAutonomyDay({ tick }: { tick: NpcWorldTick }) {
   return <div className="npc-autonomy-day" data-day={tick.day} data-lod={tick.lod} data-sim-lod={readSimLod(tick.lod)?.id ?? ''} data-outcome={tick.outcome}><TickRecord tick={tick} compact /></div>
 }
 
-export function NpcAutonomyPaper({ ticks }: { ticks: readonly NpcWorldTick[] }) {
+export function NpcAutonomyPaper({ ticks, nextLod, onNextLodChange }: { ticks: readonly NpcWorldTick[], nextLod: NpcAutonomyLod, onNextLodChange: (lod: NpcAutonomyLod) => void }) {
   const latest = ticks.at(-1) ?? null
   return (
     <section className="npc-autonomy-paper" aria-label="NPC 自主最小调度" aria-live="polite">
       <header><span><ScrollText size={15} />世界自主</span><b>{latest ? `当前粒度 ${npcAutonomyLodLabel(latest.lod)}` : '尚未跨日'}</b></header>
       <div className="npc-autonomy-lead"><h3>你不点，日子也走。</h3><p>{provisionalNpcAutonomyConfig.notice}</p></div>
+      <fieldset className="npc-autonomy-lod-picker">
+        <legend>次日模拟粒度</legend>
+        <div role="group" aria-label="次日 NPC 模拟粒度">
+          {(['L0', 'L1'] as const).map(lod => (
+            <button key={lod} type="button" data-lod={lod} aria-pressed={nextLod === lod} onClick={() => onNextLodChange(lod)}>
+              <b>{lod === 'L0' ? '近场' : '关系圈'}</b>
+              <small>{lod === 'L0' ? 'SIM-LOD-0 · 关系圈日程留存' : 'SIM-LOD-1 · 续演人物日程'}</small>
+            </button>
+          ))}
+        </div>
+        <p>只影响下一次跨日；不追补过去，也不改写已入卷事实。</p>
+      </fieldset>
       {latest ? <TickRecord tick={latest} /> : (
         <div className="npc-autonomy-empty"><Clock3 size={18} /><p>尚未跨日。推进到次日后，NPC 会按自己的日程留下动机、成本、风险与结果。</p></div>
       )}
@@ -47,7 +59,7 @@ export function NpcAutonomyPaper({ ticks }: { ticks: readonly NpcWorldTick[] }) 
           <ol>{ticks.map(tick => <li key={tick.id}><span>第 {tick.day} 日</span><div><b>{tick.intention ? `${tick.intention.actorName} · ${tick.schedule?.action}` : '平静时段'}</b><p>{tick.result}</p></div><small>{outcomeCopy[tick.outcome].label}</small></li>)}</ol>
         </details>
       )}
-      <footer><ShieldAlert size={13} />只读投影 · 事实来自事件流 · 降级不丢日程</footer>
+      <footer><ShieldAlert size={13} />tick 只读 · 粒度用于下次跨日 · 降级不丢日程</footer>
     </section>
   )
 }

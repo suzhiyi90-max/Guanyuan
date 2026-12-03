@@ -4903,6 +4903,18 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .npc-autonomy-lead { padding: 10px 11px 0; }
 .npc-autonomy-lead h3 { color: var(--ink-0); font: 600 16px/1.45 var(--serif); }
 .npc-autonomy-lead p { margin-top: 5px; color: var(--ink-3); font: 7.5px/1.7 var(--serif); }
+
+.npc-autonomy-lod-picker { min-width: 0; margin: 10px 10px 0; padding: 0; border: 0; }
+.npc-autonomy-lod-picker > legend { padding: 0; color: var(--ink-2); font: 600 8px/1.5 var(--serif); letter-spacing: .08em; }
+.npc-autonomy-lod-picker > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.npc-autonomy-lod-picker button { min-width: 0; min-height: 44px; padding: 7px 8px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--ink-2); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+.npc-autonomy-lod-picker button:hover { border-color: #a33a2b77; background: #fff8ec; }
+.npc-autonomy-lod-picker button:active { transform: translateY(1px); }
+.npc-autonomy-lod-picker button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.npc-autonomy-lod-picker button[aria-pressed='true'] { border-color: #a33a2b88; background: #fff8ec; box-shadow: inset 3px 0 #a33a2b55; }
+.npc-autonomy-lod-picker button > b { display: block; color: var(--ink-0); font: 600 10px/1.4 var(--serif); }
+.npc-autonomy-lod-picker button > small { display: block; margin-top: 3px; color: var(--ink-3); font: 7px/1.5 var(--serif); }
+.npc-autonomy-lod-picker > p { margin: 5px 0 0; color: var(--ink-3); font: 7px/1.6 var(--serif); }
 .npc-autonomy-tick { margin: 10px 10px 0; padding: 10px; border: 1px solid #d1c2a9; background: #fbf6eb; }
 .npc-autonomy-tick > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--indigo); font: 7.5px/1.5 var(--serif); }
 .npc-autonomy-tick > header > span { display: inline-flex; align-items: center; gap: 5px; }

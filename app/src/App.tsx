@@ -930,6 +930,8 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     log: state.log,
     state,
     worldTicks: game.worldTicks,
+    nextAutonomyLod: game.nextAutonomyLod,
+    onNextAutonomyLodChange: game.setNextAutonomyLod,
     scene,
     handlers: powerHandlers,
     onOpenPower: () => setOverlay('power'),

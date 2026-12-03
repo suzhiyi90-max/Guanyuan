@@ -3,7 +3,7 @@ import { people } from '../data'
 import { goalReckoningOf, officialAvailableOf, periods, verdictOf } from './engine'
 import type { OfficialActionId, RiverPlan, TaskStage, ToastMessage } from '../types'
 import { aftermathClosedOf, type GameState, type LedgerReportChoice } from './model'
-import { isNpcWorldTick, planNpcWorldTick, type NpcWorldTick } from './npc-autonomy'
+import { isNpcWorldTick, planNpcWorldTick, type NpcAutonomyLod, type NpcWorldTick } from './npc-autonomy'
 export type { GameState } from './model'
 import type { CommandResult } from './commands'
 import {
@@ -122,6 +122,7 @@ export function useGuanyuanGame() {
   const [restored, setRestored] = useState(false)
   const [resumed, setResumed] = useState(false)
   const [startup, setStartup] = useState<StartupState>({ status: 'loading' })
+  const [nextAutonomyLod, setNextAutonomyLod] = useState<NpcAutonomyLod>('L1')
   const [retryNonce, setRetryNonce] = useState(0)
   const retryPendingRef = useRef(false)
   const retryTimerRef = useRef(0)
@@ -470,9 +471,9 @@ export function useGuanyuanGame() {
   const continueNextDay = useCallback(() => {
     const current = runtimeRef.current!.state
     if (current.day >= 11) return asCommandResult(commitIntent({ kind: 'day.advanced', payload: {} }))
-    const tick = planNpcWorldTick(current, current.day + 1, 'L1')
+    const tick = planNpcWorldTick(current, current.day + 1, nextAutonomyLod)
     return asCommandResult(commitIntent({ kind: 'day.advanced', payload: { tick } }))
-  }, [commitIntent])
+  }, [commitIntent, nextAutonomyLod])
 
   const closeAftermath = useCallback(() => (
     asCommandResult(commitIntent({ kind: 'aftermath.closed', payload: {} }))
@@ -526,6 +527,8 @@ export function useGuanyuanGame() {
     resumed,
     startup,
     worldTicks,
+    nextAutonomyLod,
+    setNextAutonomyLod,
     worldEventTimes,
     gateDecisions,
     chooseSavedWorld,

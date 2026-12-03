@@ -142,10 +142,37 @@ try {
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
-    await page.locator('.world-clock').scrollIntoViewIfNeeded()
+    await page.goto(base, { waitUntil: 'domcontentloaded' })
+    await page.locator('.main-nav').waitFor({ state: 'visible' })
+    if (width < 960) await page.locator('.desk-tab').click()
+    const autonomyPaper = width < 960
+      ? page.locator('.desk-drawer .npc-autonomy-paper')
+      : page.locator('.scene-layout > .today-aside .npc-autonomy-paper')
+    await autonomyPaper.waitFor({ state: 'visible' })
+    await autonomyPaper.scrollIntoViewIfNeeded()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-    assert(!overflow, `affairs NPC autonomy clock horizontal overflow at ${width}px`)
-    await page.locator('.world-clock').screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png` })
+    assert(!overflow, `NPC autonomy LOD picker horizontal overflow at ${width}px`)
+    await autonomyPaper.screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png` })
+  }
+
+  for (const [lod, expectedReason] of [['L0', 'lod-not-enabled'], ['L1', '雨信未至']]) {
+    const choicePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+    await choicePage.goto(`${base}?smoke=day10`, { waitUntil: 'domcontentloaded' })
+    await choicePage.locator('.main-nav').waitFor({ state: 'visible' })
+    const lodChoice = choicePage.locator(`.npc-autonomy-lod-picker button[data-lod="${lod}"]`)
+    await lodChoice.click()
+    assert(await lodChoice.getAttribute('aria-pressed') === 'true', `${lod} next-day simulation choice was not selected`)
+    await choicePage.locator('.main-nav').getByRole('button', { name: '事务', exact: true }).click()
+    await choicePage.locator('.epilogue-entry').first().click()
+    for (const label of ['续读 行状', '续读 志向对账', '续读 留下的账']) {
+      await choicePage.getByRole('button', { name: label, exact: true }).click()
+    }
+    await choicePage.getByRole('button', { name: '合上册子 · 进入第十一日', exact: true }).click()
+    await choicePage.locator('.app-shell[data-day="11"]').waitFor({ state: 'visible' })
+    await choicePage.locator('.nav-items button').first().click()
+    const chosenTick = await choicePage.locator('.npc-autonomy-tick').innerText()
+    assert(chosenTick.includes(`SIM-LOD-${lod === 'L0' ? '0' : '1'}`) && chosenTick.includes(expectedReason), `real chapter advance did not commit the selected ${lod} simulation plan`)
+    await choicePage.close()
   }
 
   console.log('P5a NPC autonomy contract PASS')
