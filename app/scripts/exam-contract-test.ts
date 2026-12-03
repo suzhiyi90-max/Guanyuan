@@ -3,7 +3,7 @@
  * ① 报名 → 应考 → 走时到可查时点 → rule 放榜 passed；三事件与候补投影同源；
  * ② 越序/重复/非玩家/玩家直调/提前放榜零写入，not-listed 不形成候补，允许迟报。
  */
-import { brandedId, field, type JsonValue, type WorldTime } from '../src/domain'
+import { brandedId, field, validateEventPayload, type JsonValue, type WorldTime } from '../src/domain'
 import { appendLedgerEvent } from '../src/domain/event-ledger'
 import {
   createInMemoryWorldAdapter,
@@ -172,7 +172,35 @@ assert(JSON.stringify(rebuildExamBoard(passedPath.adapter.readLedger().events)) 
   && JSON.stringify(passedPath.adapter.readLedger().events) === beforeReplay,
 'ExamBoard replay was not stable and read-only')
 
-// 历史 1.5.0／1.6.0 事件以原 envelope 回放；不借当前目录回填或伪造 upcaster。
+// 1.0–1.6 的真实聚合重建均保留原 envelope；不借当前目录回填或伪造 upcaster。
+const projector = createWorldAggregateProjector({ registry, worldStartTime: now })
+for (const version of ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0']) {
+  const legacyPath = await harness(`legacy-${version}`)
+  const legacyTime = appendLedgerEvent(legacyPath.adapter.readLedger(), {
+    source: 'player-command', kind: 'world.time.advanced', intentKind: 'world.time.advance', actor: 'owner:exam-contract',
+    requestWorldTime: available, clientRequestId: `historical:${version}`, registryVersion: version, schemaVersion: 1,
+    payload: { from: now, to: available }, visibility: [], causedBy: null,
+  }, available)
+  assert(legacyTime.status === 'appended', `${version} historical fixture could not be appended`)
+  if (legacyTime.status === 'appended') {
+    const replayed = await projector.rebuild({
+      ledger: legacyTime.ledger,
+      target: { kind: 'event', seq: legacyTime.event.seq, eventId: legacyTime.event.id },
+    })
+    assert(replayed.status === 'valid' && legacyTime.event.registryVersion === version,
+      `${version} historical event did not replay at its original envelope: ${JSON.stringify(replayed)}`)
+  }
+}
+const importedOrigin = { kind: 'preview-imported', previewWorldId: 'world:preview:old', slug: 'old-player', importClientRequestId: 'req:old-import' } as unknown as JsonValue
+const importedPersonPayload = { person: passedPath.person, origin: importedOrigin } as unknown as JsonValue
+assert(validateEventPayload(registry, 'person.created', importedPersonPayload, '1.3.0').status === 'payload-invalid'
+  && validateEventPayload(registry, 'person.created', importedPersonPayload, '1.4.0').status === 'valid',
+'1.3.0/1.4.0 person.origin schemas were not kept distinct')
+assert(validateEventPayload(registry, 'world.time.advanced', { from: now, to: available }, '9.9.9').status === 'schema-not-found'
+  && validateEventPayload(registry, 'asset.custody.transferred', {
+    assetId: 'asset:old', fromPersonId: 'person:a', toPersonId: 'person:b',
+  } as unknown as JsonValue, '1.2.0').status === 'schema-not-found',
+'unknown registry versions fell through, or future kinds leaked into 1.2.0')
 const historicalReport = appendLedgerEvent(passedPath.adapter.readLedger(), {
   source: 'player-command', kind: 'ledger.reported', intentKind: 'ledger.report', actor: 'owner:exam-contract',
   requestWorldTime: available, clientRequestId: 'historical:1.5.0', registryVersion: '1.5.0', schemaVersion: 1,
@@ -244,6 +272,16 @@ const duplicates = [
 assert(duplicates.every(item => item.status === 'rejected') && failedPath.adapter.readLedger().head === beforeDuplicates,
 'semantic duplicate exam commands wrote facts')
 
+const expectedHistoricalSchemaCounts: Readonly<Record<string, number>> = {
+  '1.0.0': 28, '1.1.0': 28, '1.2.0': 29, '1.3.0': 30,
+  '1.4.0': 31, '1.5.0': 34, '1.6.0': 35,
+}
+assert(Object.entries(expectedHistoricalSchemaCounts).every(([version, count]) => {
+  const selected = validateEventPayload(registry, 'world.time.advanced', { from: now, to: available }, version)
+  return selected.status === 'valid' && selected.schemaRef.registryVersion === version
+    && registry.historical?.some(item => item.registryVersion === version && item.schemas.length === count)
+}) && registry.historical?.length === 7,
+'historical registry coverage or published schema counts drifted')
 assert(registry.frozen && registry.registryVersion === '1.7.0' && registry.schemas.length === 38
   && EXAM_EVENT_SOURCES['exam.registration.submitted'].join(',') === 'player-command'
   && EXAM_EVENT_SOURCES['exam.sat'].join(',') === 'player-command'

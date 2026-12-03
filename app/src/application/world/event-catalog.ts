@@ -280,7 +280,12 @@ function isPersonOrigin(value: JsonValue | undefined): boolean {
   return value.kind === 'player-character' && hasExactKeys(value, ['kind'])
 }
 
-function isPersonCreationPayload(payload: JsonValue): boolean {
+function isPersonOriginForVersion(value: JsonValue | undefined, allowPreviewImport: boolean): boolean {
+  if (value && isRecord(value) && value.kind === 'preview-imported' && !allowPreviewImport) return false
+  return isPersonOrigin(value)
+}
+
+function isPersonCreationPayload(payload: JsonValue, allowPreviewImport = true): boolean {
   if (!isRecord(payload) || !hasExactKeys(payload, ['person', 'origin']) || !isRecord(payload.person)) return false
   const person = payload.person
   if (!hasExactKeys(person,
@@ -297,7 +302,7 @@ function isPersonCreationPayload(payload: JsonValue): boolean {
   return [domains.body, domains.mind, domains.knowledge, domains.scheduleScope, domains.economy, domains.location]
     .every(isNonEmptyString)
     && isStringArray(domains.goals)
-    && isPersonOrigin(payload.origin)
+    && isPersonOriginForVersion(payload.origin, allowPreviewImport)
 }
 
 function isOrganizationPayload(payload: JsonValue): boolean {
@@ -730,11 +735,33 @@ const schemas: ReadonlyArray<{ readonly kind: WorldDomainEventKind; readonly val
 ]
 
 /**
- * P7b 正式卷自 1.4.0 起存在。升 1.7.0 时把 1.4.0／1.5.0／1.6.0 的只读目录
- * 一并挂上：旧事件按各自 envelope 版本取 schema，不重写、不回填、不 upcast。
- * 这里只排除后来新增的 kind，既有 kind 的 validator 保持同一函数引用。
+ * 保留已发布的 1.0.0–1.6.0 只读目录，避免旧 envelope 在升 1.7.0 后
+ * 被迫按当前 schema 校验。kind 集合依据发布快照：1.0/1.1=28、1.2=29、
+ * 1.3=30、1.4=31、1.5=34、1.6=35；唯一已核实的既有 payload 原位差异是
+ * 1.4.0 才允许 preview-imported origin（1.4 最终形态允许可选 playerCharacter）。
+ * 历史 validator 只用于回放，不参与新事件写入，也不是 upcaster。
  */
 const HISTORICAL_REGISTRY_EXCLUDES: Readonly<Record<string, ReadonlySet<string>>> = Object.freeze({
+  '1.0.0': new Set([
+    'life.state.fact.recorded', 'asset.custody.transferred', 'person.import.rolled_back',
+    'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+  '1.1.0': new Set([
+    'life.state.fact.recorded', 'asset.custody.transferred', 'person.import.rolled_back',
+    'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+  '1.2.0': new Set([
+    'asset.custody.transferred', 'person.import.rolled_back',
+    'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
+  '1.3.0': new Set([
+    'person.import.rolled_back',
+    'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
+    'exam.registration.submitted', 'exam.sat', 'exam.result.published',
+  ]),
   '1.4.0': new Set([
     'document.issued', 'document.transitioned', 'ledger.reported', 'player.goal.chosen',
     'exam.registration.submitted', 'exam.sat', 'exam.result.published',
@@ -754,7 +781,10 @@ function createHistoricalWorldRegistry(version: string): EventRegistry<WorldDoma
   let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', version)
   for (const schema of schemas) {
     if (excluded.has(schema.kind)) continue
-    const result = registerEventSchema(registry, { kind: schema.kind, schemaVersion: 1, validate: schema.validate })
+    const validate = schema.kind === 'person.created' && ['1.0.0', '1.1.0', '1.2.0', '1.3.0'].includes(version)
+      ? (payload: JsonValue) => isPersonCreationPayload(payload, false)
+      : schema.validate
+    const result = registerEventSchema(registry, { kind: schema.kind, schemaVersion: 1, validate })
     if (result.status !== 'registered') throw new Error(`world-event-historical-register-failed:${version}:${schema.kind}`)
     registry = result.registry
   }
@@ -765,7 +795,10 @@ function createHistoricalWorldRegistry(version: string): EventRegistry<WorldDoma
 
 export function createWorldDomainEventRegistry(): EventRegistry<WorldDomainEventKind> {
   let registry = createEventRegistry<WorldDomainEventKind>('guanyuan.world-domain', '1.7.0')
-  registry = withHistoricalEventRegistries(registry, ['1.4.0', '1.5.0', '1.6.0'].map(createHistoricalWorldRegistry))
+  registry = withHistoricalEventRegistries(
+    registry,
+    ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'].map(createHistoricalWorldRegistry),
+  )
   for (const schema of schemas) {
     const result = registerEventSchema(registry, {
       kind: schema.kind,
