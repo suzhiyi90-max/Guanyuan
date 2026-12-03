@@ -4915,6 +4915,20 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .npc-autonomy-lod-picker button > b { display: block; color: var(--ink-0); font: 600 10px/1.4 var(--serif); }
 .npc-autonomy-lod-picker button > small { display: block; margin-top: 3px; color: var(--ink-3); font: 7px/1.5 var(--serif); }
 .npc-autonomy-lod-picker > p { margin: 5px 0 0; color: var(--ink-3); font: 7px/1.6 var(--serif); }
+.npc-autonomy-next-preview { min-width: 0; margin: 10px 10px 0; padding: 10px; border: 1px solid #c7b99f; border-left: 3px solid #778a7b; background: #f9f3e7; animation: npc-schedule-in .24s cubic-bezier(.16, 1, .3, 1) both; }
+.npc-autonomy-next-preview > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; color: var(--indigo); font: 600 8px/1.5 var(--serif); }
+.npc-autonomy-next-preview > header > span { display: inline-flex; align-items: center; gap: 5px; }
+.npc-autonomy-next-preview > header > b { color: var(--success); font: 600 7px/1.5 var(--sans); white-space: nowrap; }
+.npc-autonomy-next-preview h4 { margin-top: 8px; color: var(--ink-0); font: 600 12px/1.5 var(--serif); }
+.npc-autonomy-next-preview dl { display: grid; gap: 6px; margin: 9px 0 0; }
+.npc-autonomy-next-preview dl > div { min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+.npc-autonomy-next-preview dt { color: var(--ink-3); font: 7.5px/1.6 var(--serif); }
+.npc-autonomy-next-preview dd { margin: 0; color: var(--ink-2); font: 8px/1.65 var(--serif); overflow-wrap: anywhere; }
+.npc-autonomy-next-preview > footer { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 7px; border-top: 1px dashed #d5c6ac; color: var(--ink-3); font: 7px/1.6 var(--serif); }
+.npc-autonomy-next-preview > footer > svg { flex: 0 0 auto; }
+.npc-autonomy-next-empty { margin-top: 8px; color: var(--ink-3); font: 8px/1.7 var(--serif); }
+@keyframes npc-schedule-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .npc-autonomy-next-preview { animation: none; } }
 .npc-autonomy-tick { margin: 10px 10px 0; padding: 10px; border: 1px solid #d1c2a9; background: #fbf6eb; }
 .npc-autonomy-tick > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--indigo); font: 7.5px/1.5 var(--serif); }
 .npc-autonomy-tick > header > span { display: inline-flex; align-items: center; gap: 5px; }

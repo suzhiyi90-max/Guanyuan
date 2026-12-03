@@ -155,13 +155,19 @@ try {
     await autonomyPaper.screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png` })
   }
 
-  for (const [lod, expectedReason] of [['L0', 'lod-not-enabled'], ['L1', '雨信未至']]) {
+  for (const [lod, expectedReason, expectedPreviewReason] of [['L0', 'lod-not-enabled', '只处理近场人物'], ['L1', '雨信未至', '雨信未至']]) {
     const choicePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
     await choicePage.goto(`${base}?smoke=day10`, { waitUntil: 'domcontentloaded' })
     await choicePage.locator('.main-nav').waitFor({ state: 'visible' })
     const lodChoice = choicePage.locator(`.npc-autonomy-lod-picker button[data-lod="${lod}"]`)
     await lodChoice.click()
     assert(await lodChoice.getAttribute('aria-pressed') === 'true', `${lod} next-day simulation choice was not selected`)
+    const nextPreview = choicePage.locator('.npc-autonomy-next-preview')
+    await nextPreview.waitFor({ state: 'visible', timeout: 5000 })
+    const nextPreviewText = await nextPreview.innerText()
+    assert(await nextPreview.getAttribute('data-lod') === lod && await nextPreview.getAttribute('data-day') === '11'
+      && ['林绍棠', '核对会勘签押', '动机', '风险', expectedPreviewReason].every(text => nextPreviewText.includes(text))
+      && !nextPreviewText.includes('行动结果'), `${lod} next-day schedule preview did not share the selected plan without revealing its outcome`)
     await choicePage.locator('.main-nav').getByRole('button', { name: '事务', exact: true }).click()
     await choicePage.locator('.epilogue-entry').first().click()
     for (const label of ['续读 行状', '续读 志向对账', '续读 留下的账']) {

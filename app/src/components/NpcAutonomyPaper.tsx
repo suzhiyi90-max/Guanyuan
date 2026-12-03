@@ -1,4 +1,4 @@
-import { Ban, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
+import { Ban, CalendarDays, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
 import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcAutonomyLod, type NpcWorldTick } from '../game/npc-autonomy'
 import { readSimLod } from '../game/term-namespace'
 
@@ -28,11 +28,38 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
   )
 }
 
+function NextSchedulePreview({ tick }: { tick: NpcWorldTick }) {
+  const scheduleStatus = tick.reason === 'lod-not-enabled'
+    ? `当前 ${npcAutonomyLodLabel(tick.lod)} 只处理近场人物；这条关系圈日程保留，不补写未模拟时段。`
+    : tick.reason === 'world-event-pending'
+      ? '有未决世界事件；日程与风险保留，暂缓到事件办理之后。'
+      : tick.reason
+        ? `日程保留 · ${tick.reason}`
+        : '纳入下一次跨日模拟；是否行动、拒绝或平静，以实际入卷为准。'
+  return (
+    <section className="npc-autonomy-next-preview" data-lod={tick.lod} data-day={tick.day} aria-label={`世界第 ${tick.day} 日 NPC 日程预览`}>
+      <header><span><CalendarDays size={13} />次日日程 · 第 {tick.day} 日 {tick.period}</span><b>只读 · 未入卷</b></header>
+      {tick.intention && tick.schedule ? (
+        <>
+          <h4>{tick.intention.actorName} · {tick.schedule.action}</h4>
+          <p className="npc-autonomy-actor">{tick.intention.actorRole} · {tick.schedule.place}</p>
+          <dl>
+            <div><dt>动机</dt><dd>{tick.intention.motive}</dd></div>
+            <div><dt>风险</dt><dd>{tick.intention.risk}</dd></div>
+            <div><dt>日程安排</dt><dd>{scheduleStatus}</dd></div>
+          </dl>
+        </>
+      ) : <p className="npc-autonomy-next-empty">次日没有可展开的人物日程；世界仍会按既有规则推进。</p>}
+      <footer><ShieldAlert size={12} />只读预排 · 不预告成败 · 切换粒度不写入账本</footer>
+    </section>
+  )
+}
+
 export function NpcAutonomyDay({ tick }: { tick: NpcWorldTick }) {
   return <div className="npc-autonomy-day" data-day={tick.day} data-lod={tick.lod} data-sim-lod={readSimLod(tick.lod)?.id ?? ''} data-outcome={tick.outcome}><TickRecord tick={tick} compact /></div>
 }
 
-export function NpcAutonomyPaper({ ticks, nextLod, onNextLodChange }: { ticks: readonly NpcWorldTick[], nextLod: NpcAutonomyLod, onNextLodChange: (lod: NpcAutonomyLod) => void }) {
+export function NpcAutonomyPaper({ ticks, nextLod, nextTick, onNextLodChange }: { ticks: readonly NpcWorldTick[], nextLod: NpcAutonomyLod, nextTick: NpcWorldTick | null, onNextLodChange: (lod: NpcAutonomyLod) => void }) {
   const latest = ticks.at(-1) ?? null
   return (
     <section className="npc-autonomy-paper" aria-label="NPC 自主最小调度" aria-live="polite">
@@ -50,6 +77,7 @@ export function NpcAutonomyPaper({ ticks, nextLod, onNextLodChange }: { ticks: r
         </div>
         <p>只作用于下一次成功跨日，随后回到关系圈；拒绝时保留本次选择，换卷或重开不串用。不追补过去，也不改写已入卷事实。</p>
       </fieldset>
+      {nextTick && <NextSchedulePreview key={`${nextTick.day}-${nextTick.lod}`} tick={nextTick} />}
       {latest ? <TickRecord tick={latest} /> : (
         <div className="npc-autonomy-empty"><Clock3 size={18} /><p>尚未跨日。推进到次日后，NPC 会按自己的日程留下动机、成本、风险与结果。</p></div>
       )}

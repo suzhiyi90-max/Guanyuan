@@ -40,7 +40,7 @@ import { derivePhysicalCondition, derivePrivateFundsAccount, derivePublicFundsAc
 import type { GateGiftDecision } from '../game/gate-gift-decision'
 import { deriveHomeGatePosture } from '../game/home-gate-posture'
 import type { GameState } from '../game/useGame'
-import type { NpcAutonomyLod, NpcWorldTick } from '../game/npc-autonomy'
+import { planNpcWorldTick, type NpcAutonomyLod, type NpcWorldTick } from '../game/npc-autonomy'
 import type { LedgerReportChoice } from '../game/model'
 import type { PowerContext, PowerHandlers } from '../power'
 import type { GameLog, Period, SceneId } from '../types'
@@ -96,6 +96,8 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
   }
   const inspectedEvent = fixedEvents.find(event => event.day === inspectedDay) ?? fixedEvents[0]
   const inspectedState = inspectedDay < day ? '已过' : inspectedDay === day ? '今日' : '未到'
+  // 与真实跨日共用同一确定性计划；这里只读预排，不发布事件，也不展示行动成败。
+  const nextAutonomyTick = day >= 11 ? null : planNpcWorldTick(state, day + 1, nextAutonomyLod)
   return (
     <aside className="today-aside" ref={deskAsideRef} data-desk-active={deskSection}>
       {<nav className="desk-index" aria-label={idPrefix === 'main' ? '案头四签' : '掌上案头四签'}>
@@ -119,7 +121,7 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
         <button className="paper-action secondary" onClick={onOpenAffairs}><ClipboardList size={17} /><span>{taskStarted ? '事务 · 抢护执行与检查点' : '事务 · 几条线同时在走'}</span><ChevronRight size={17} /></button>
       </section>
       <div id={`${idPrefix}-anchor-docket`} data-desk-section="docket"><TodayDocket state={state} handlers={{ onOpenDoc, onOpenReview, onOpenPlan, onOpenBanquet, onOpenAffairs }} /></div>
-      <NpcAutonomyPaper ticks={worldTicks} nextLod={nextAutonomyLod} onNextLodChange={onNextAutonomyLodChange} />
+      <NpcAutonomyPaper ticks={worldTicks} nextLod={nextAutonomyLod} nextTick={nextAutonomyTick} onNextLodChange={onNextAutonomyLodChange} />
       <OutcomeSlip state={state} onOpen={onOpenCausality} />
       <PowerBrief key={powerContext} state={state} context={powerContext} handlers={handlers} onOpen={onOpenPower} />
       {pendingEventTitle && <motion.section className="official-letter is-world" onClick={onOpenWorld} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenWorld()} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
