@@ -1,5 +1,5 @@
 import { Ban, CalendarDays, Clock3, Hourglass, ScrollText, ShieldAlert, Sunrise, UserRound } from 'lucide-react'
-import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, provisionalNpcAutonomyConfig, type NpcAutonomyLod, type NpcWorldTick } from '../game/npc-autonomy'
+import { npcAutonomyLodLabel, npcAutonomyOutcomeLabel, npcAutonomyReasonLabel, provisionalNpcAutonomyConfig, type NpcAutonomyLod, type NpcWorldTick } from '../game/npc-autonomy'
 import { readSimLod } from '../game/term-namespace'
 
 const outcomeCopy = {
@@ -21,7 +21,7 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
         {tick.intention && <div><dt>动机</dt><dd>{tick.intention.motive}</dd></div>}
         <div><dt>成本</dt><dd>NPC {tick.cost.actorPeriods} 时段 · 玩家 {tick.cost.playerPeriods} 时段</dd></div>
         {tick.intention && <div><dt>风险</dt><dd>{tick.intention.risk}</dd></div>}
-        {tick.reason && <div><dt>{tick.outcome === 'refused' ? '拒绝理由' : '延迟原因'}</dt><dd>{tick.reason}</dd></div>}
+        {tick.reason && <div><dt>{tick.outcome === 'refused' ? '拒绝理由' : '延迟原因'}</dt><dd data-reason-code={tick.reason}>{npcAutonomyReasonLabel(tick.reason)}</dd></div>}
         <div><dt>结果</dt><dd>{tick.result}</dd></div>
       </dl>
     </article>
@@ -29,13 +29,9 @@ function TickRecord({ tick, compact = false }: { tick: NpcWorldTick, compact?: b
 }
 
 function NextSchedulePreview({ tick }: { tick: NpcWorldTick }) {
-  const scheduleStatus = tick.reason === 'lod-not-enabled'
-    ? `当前 ${npcAutonomyLodLabel(tick.lod)} 只处理近场人物；这条关系圈日程保留，不补写未模拟时段。`
-    : tick.reason === 'world-event-pending'
-      ? '有未决世界事件；日程与风险保留，暂缓到事件办理之后。'
-      : tick.reason
-        ? `日程保留 · ${tick.reason}`
-        : '纳入下一次跨日模拟；是否行动、拒绝或平静，以实际入卷为准。'
+  const scheduleStatus = tick.reason
+    ? npcAutonomyReasonLabel(tick.reason)
+    : '纳入下一次跨日模拟；是否行动、拒绝或平静，以实际入卷为准。'
   return (
     <section className="npc-autonomy-next-preview" data-lod={tick.lod} data-day={tick.day} aria-label={`世界第 ${tick.day} 日 NPC 日程预览`}>
       <header><span><CalendarDays size={13} />次日日程 · 第 {tick.day} 日 {tick.period}</span><b>只读 · 未入卷</b></header>
@@ -46,7 +42,7 @@ function NextSchedulePreview({ tick }: { tick: NpcWorldTick }) {
           <dl>
             <div><dt>动机</dt><dd>{tick.intention.motive}</dd></div>
             <div><dt>风险</dt><dd>{tick.intention.risk}</dd></div>
-            <div><dt>日程安排</dt><dd>{scheduleStatus}</dd></div>
+            <div><dt>事前条件</dt><dd data-reason-code={tick.reason ?? ''}>{scheduleStatus}</dd></div>
           </dl>
         </>
       ) : <p className="npc-autonomy-next-empty">次日没有可展开的人物日程；世界仍会按既有规则推进。</p>}

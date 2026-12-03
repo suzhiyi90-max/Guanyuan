@@ -126,6 +126,13 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
     && nonEmpty(schedule.action) && nonEmpty(schedule.place)
 }
 
+/** 机器原因码只用于校验与回放；界面统一读这份解释，不改写已入卷原值。 */
+export function npcAutonomyReasonLabel(reason: string): string {
+  if (reason === 'lod-not-enabled') return '当前为近场粒度，关系圈日程保留，未补写未模拟时段'
+  if (reason === 'world-event-pending') return '有未决世界事件，日程与风险保留，暂缓到事件办理之后'
+  return reason
+}
+
 export function planNpcWorldTick(state: { readonly day: number; readonly pendingEvent: string | null }, targetDay: number, lodInput: NpcAutonomyLodInput): NpcWorldTick {
   if (!Number.isSafeInteger(targetDay) || targetDay !== state.day + 1 || targetDay < 2 || targetDay > 11) {
     throw new Error('npc-autonomy-target-day-invalid')

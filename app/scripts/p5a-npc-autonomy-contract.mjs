@@ -62,7 +62,10 @@ try {
   await page.getByRole('button', { name: /^查验第3日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="3"]').waitFor({ state: 'visible' })
   const deferredDay = await page.locator('.npc-autonomy-day').innerText()
-  assert(['林绍棠', '延迟', 'SIM-LOD-0 · 近场', 'lod-not-enabled', 'NPC 0 时段 · 玩家 0 时段'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason or zero-cost replay')
+  assert(['林绍棠', '延迟', 'SIM-LOD-0 · 近场', '当前为近场粒度', 'NPC 0 时段 · 玩家 0 时段'].every(text => deferredDay.includes(text))
+    && !deferredDay.includes('lod-not-enabled')
+    && await page.locator('.npc-autonomy-day[data-day="3"] [data-reason-code="lod-not-enabled"]').count() === 1,
+  'affairs L0 deferred autonomy day missing readable degradation reason or raw code leaked into visible copy')
   await page.getByRole('button', { name: /^查验第4日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="4"]').waitFor({ state: 'visible' })
   const quietDay = await page.locator('.npc-autonomy-day').innerText()
@@ -74,7 +77,7 @@ try {
 
   const domain = await page.evaluate(async () => {
     const { createInitialGameState } = await import('/src/game/initial-state.ts')
-    const { planNpcWorldTick, isNpcWorldTick } = await import('/src/game/npc-autonomy.ts')
+    const { planNpcWorldTick, isNpcWorldTick, npcAutonomyReasonLabel } = await import('/src/game/npc-autonomy.ts')
     const { createPreviewRuntimeSession, dispatchPreviewRuntimeIntent } = await import('/src/game/runtime-orchestrator.ts')
     const initial = createInitialGameState()
     const l0Accepted = planNpcWorldTick(initial, 2, 'L0')
@@ -112,6 +115,8 @@ try {
       acceptedCostPreserved: l0Accepted.cost.actorPeriods === 1 && l0Accepted.cost.playerPeriods === 0,
       deferred: l0Deferred.outcome,
       deferredReason: l0Deferred.reason,
+      deferredReasonLabel: npcAutonomyReasonLabel(l0Deferred.reason),
+      pendingReasonLabel: npcAutonomyReasonLabel(pendingDeferred.reason),
       retainedIntention: l0Deferred.intention?.actorId,
       retainedRisk: l0Deferred.intention?.risk,
       quiet: l0Quiet.outcome,
@@ -138,7 +143,7 @@ try {
       legacyAccepted: legacy.status === 'appended' && legacy.session.state.day === 2,
     }
   })
-  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.forgedPlanShapeValid && domain.forgedPlanRejected && domain.forgedPlanUnchanged && domain.forgedQuietShapeValid && domain.forgedQuietRejected && domain.forgedQuietUnchanged && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, deterministic tick replay, invalid tick rejection or legacy payload compatibility failed')
+  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.deferredReasonLabel.includes('近场粒度') && domain.pendingReasonLabel.includes('未决世界事件') && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.forgedPlanShapeValid && domain.forgedPlanRejected && domain.forgedPlanUnchanged && domain.forgedQuietShapeValid && domain.forgedQuietRejected && domain.forgedQuietUnchanged && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, deterministic tick replay, invalid tick rejection or legacy payload compatibility failed')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
@@ -155,7 +160,7 @@ try {
     await autonomyPaper.screenshot({ path: `${out}/p5a-npc-autonomy-${width}.png` })
   }
 
-  for (const [lod, expectedReason, expectedPreviewReason] of [['L0', 'lod-not-enabled', '只处理近场人物'], ['L1', '雨信未至', '雨信未至']]) {
+  for (const [lod, expectedReason, expectedPreviewReason] of [['L0', 'lod-not-enabled', '近场粒度'], ['L1', '雨信未至', '雨信未至']]) {
     const choicePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
     await choicePage.goto(`${base}?smoke=day10`, { waitUntil: 'domcontentloaded' })
     await choicePage.locator('.main-nav').waitFor({ state: 'visible' })
@@ -166,8 +171,8 @@ try {
     await nextPreview.waitFor({ state: 'visible', timeout: 5000 })
     const nextPreviewText = await nextPreview.innerText()
     assert(await nextPreview.getAttribute('data-lod') === lod && await nextPreview.getAttribute('data-day') === '11'
-      && ['林绍棠', '核对会勘签押', '动机', '风险', expectedPreviewReason].every(text => nextPreviewText.includes(text))
-      && !nextPreviewText.includes('行动结果'), `${lod} next-day schedule preview did not share the selected plan without revealing its outcome`)
+      && ['林绍棠', '核对会勘签押', '动机', '风险', '事前条件', expectedPreviewReason].every(text => nextPreviewText.includes(text))
+      && !nextPreviewText.includes('行动结果') && !nextPreviewText.includes('lod-not-enabled'), `${lod} next-day schedule preview did not share readable preconditions without revealing its outcome`)
     await choicePage.locator('.main-nav').getByRole('button', { name: '事务', exact: true }).click()
     await choicePage.locator('.epilogue-entry').first().click()
     for (const label of ['续读 行状', '续读 志向对账', '续读 留下的账']) {
@@ -177,7 +182,9 @@ try {
     await choicePage.locator('.app-shell[data-day="11"]').waitFor({ state: 'visible' })
     await choicePage.locator('.nav-items button').first().click()
     const chosenTick = await choicePage.locator('.npc-autonomy-tick').innerText()
-    assert(chosenTick.includes(`SIM-LOD-${lod === 'L0' ? '0' : '1'}`) && chosenTick.includes(expectedReason), `real chapter advance did not commit the selected ${lod} simulation plan`)
+    assert(chosenTick.includes(`SIM-LOD-${lod === 'L0' ? '0' : '1'}`)
+      && chosenTick.includes(lod === 'L0' ? '当前为近场粒度' : expectedReason)
+      && !chosenTick.includes('lod-not-enabled'), `real chapter advance did not commit the selected ${lod} simulation plan with readable reason`)
     assert(await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L1"]').getAttribute('aria-pressed') === 'true', `${lod} one-shot simulation choice was not released after a successful day advance`)
     await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L0"]').click()
     await choicePage.locator('.nav-brand').click()
