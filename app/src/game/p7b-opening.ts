@@ -445,6 +445,18 @@ export type P7bAdvanceResult =
   | { readonly status: 'blocked'; readonly reason: string }
 
 /**
+ * 同一页面会话的正式卷写命令共用队列；后一条命令在前一条完成后重读账本与真实 head。
+ * 只消除同页跨区域的本地竞争，不吞错误、不自动重试，也不替代跨标签页 expectedHead 闸。
+ */
+let p7bSameSessionCommandTail: Promise<void> = Promise.resolve()
+
+function serializeP7bSameSessionCommand<T>(command: () => Promise<T>): Promise<T> {
+  const result = p7bSameSessionCommandTail.then(command)
+  p7bSameSessionCommandTail = result.then(() => undefined, () => undefined)
+  return result
+}
+
+/**
  * 把正式卷的世界时推进一个时段（晨→午→暮→夜→次日晨）。
  *
  * 这是正式卷的第一条非 genesis 命令，走的是既有 `world.time.advance` 意图与
@@ -457,7 +469,7 @@ export type P7bAdvanceResult =
  * - 下一时超出已裁历史坐标（嘉靖二年）即拒绝，不自动进第三年。
  * - 提交失败不吞：rejected / conflict 原样带出，界面据此如实告示，不重试掩盖。
  */
-export async function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
+async function advanceP7bWorldOnePeriodUnlocked(): Promise<P7bAdvanceResult> {
   try {
     const runtime = getBrowserRuntime()
     const ownerId = peekBrowserLocalOwnerId()
@@ -504,6 +516,10 @@ export async function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
   } catch (error) {
     return { status: 'blocked', reason: openingRejectionReason(error) }
   }
+}
+
+export function advanceP7bWorldOnePeriod(): Promise<P7bAdvanceResult> {
+  return serializeP7bSameSessionCommand(advanceP7bWorldOnePeriodUnlocked)
 }
 
 export async function loadP7bPreviewPlayerSources(): Promise<readonly P7bPreviewPlayerSource[]> {
@@ -579,7 +595,7 @@ type P7bPlayerCommandPlanResult = P7bPlayerCommandPlan | { readonly blocked: str
  * 与走时同一条通路：只经既有 `WorldCommandPort` 提交既有意图，不新增 kind、
  * 不升 registry 版本、不加信封字段；受理失败原样带出，不重试掩盖。
  */
-async function runP7bPlayerCommand(
+async function runP7bPlayerCommandUnlocked(
   build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
 ): Promise<P7bDocumentCommandResult> {
   try {
@@ -630,6 +646,12 @@ async function runP7bPlayerCommand(
   } catch (error) {
     return { status: 'blocked', reason: openingRejectionReason(error) }
   }
+}
+
+function runP7bPlayerCommand(
+  build: (context: P7bPlayerCommandContext) => P7bPlayerCommandPlanResult,
+): Promise<P7bDocumentCommandResult> {
+  return serializeP7bSameSessionCommand(() => runP7bPlayerCommandUnlocked(build))
 }
 
 /**
