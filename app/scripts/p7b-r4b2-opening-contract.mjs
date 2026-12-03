@@ -178,11 +178,45 @@ try {
     && interrupted.events[1]?.payload?.origin?.playerCharacter === true,
   'preview opening pre-created a native player or omitted playerCharacter')
 
-  await page.evaluate(async () => {
+  const changedSource = await page.evaluate(async ({ emptyWorldId, worldId }) => {
+    const { createP7bOpening } = await import('/src/game/p7b-opening.ts')
     const { IndexedDbWorldRuntime } = await import('/src/persistence/indexeddb-world-runtime.ts')
-    IndexedDbWorldRuntime.prototype.finalizeOwnerPersonBinding = window.__r4b2OriginalFinalize
-  })
-  await page.getByRole('button', { name: '以所选预览玩家立卷', exact: true }).click()
+    const result = await createP7bOpening({ mode: 'preview', previewWorldId: emptyWorldId, slug: 'player' })
+    const runtime = new IndexedDbWorldRuntime()
+    const loaded = await runtime.loadLedger(worldId)
+    return { result, eventCount: loaded.status === 'loaded' ? loaded.ledger.events.length : -1 }
+  }, { emptyWorldId: fixture.emptyWorldId, worldId: interrupted.worldId })
+  assert(changedSource.result.status === 'rejected'
+    && changedSource.result.reason === 'p7b-preview-player-source-invalid' && changedSource.eventCount === 2,
+  `a changed preview source bypassed canonical recovery or wrote an event: ${JSON.stringify(changedSource)}`)
+
+  // 同源 person.created 已入卷后，即使预览目录暂不可读，也必须能从正式账本恢复。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.evaluate(async previewWorldId => {
+    const { IndexedDbWorldRuntime } = await import('/src/persistence/indexeddb-world-runtime.ts')
+    const original = IndexedDbWorldRuntime.prototype.loadLedger
+    IndexedDbWorldRuntime.prototype.loadLedger = async function (worldId, ...args) {
+      if (String(worldId) === previewWorldId) return { status: 'rejected', reason: 'r4b2-simulated-preview-unavailable' }
+      return original.call(this, worldId, ...args)
+    }
+  }, fixture.previewWorldId)
+  await openOpening()
+  await select.waitFor({ state: 'visible' })
+  await page.waitForFunction(expected => {
+    const source = document.querySelector('[data-preview-player-select]')
+    return source instanceof HTMLSelectElement && source.value === expected
+      && document.querySelectorAll('[data-resume-from-ledger="true"]').length === 1
+  }, fixture.previewWorldId)
+  const recoveryView = {
+    selected: await select.inputValue(),
+    ledgerResumeMarkers: await page.locator('[data-resume-from-ledger="true"]').count(),
+    resumeEnabled: await page.getByRole('button', { name: '继续建立正式开局卷', exact: true }).isEnabled(),
+    formText: await page.locator('.p7b-opening-form').innerText(),
+  }
+  assert(recoveryView.selected === fixture.previewWorldId
+    && recoveryView.ledgerResumeMarkers === 1 && recoveryView.resumeEnabled,
+  `canonical opening did not remain resumable while its preview source was unavailable: ${JSON.stringify(recoveryView)}`)
+  await page.getByRole('button', { name: '继续建立正式开局卷', exact: true }).click()
   const receipt = page.locator('.p7b-opening-receipt')
   await receipt.waitFor({ state: 'visible' })
   const worldId = await receipt.getAttribute('data-world-id')

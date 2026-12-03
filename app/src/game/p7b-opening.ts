@@ -15,6 +15,8 @@ import {
 import type { WorldCommandAuthorizationPolicy } from '../application/world/authorization-gate'
 import type { WorldBootstrapRequest } from '../application/world/bootstrap'
 import type { GenesisPersonFactoryPort, PlayerGenesisRequest } from '../application/world/genesis'
+import type { OwnerWorldReservation } from '../application/world/durable-ports'
+import type { PersonCreationData } from '../application/world/event-catalog'
 import type { PreviewPersonImportSource } from '../application/world/preview-person-import'
 import { initializeWorldThroughPorts } from '../application/world/initialize'
 import { createBrowserLocalOwnerIdentityPort, peekBrowserLocalOwnerId } from '../infrastructure/local-owner-identity'
@@ -203,7 +205,7 @@ function nextStepOf(current: WorldTime): { readonly worldTime: WorldTime; readon
 
 export type P7bOpeningLoadResult =
   | { readonly status: 'missing' }
-  | { readonly status: 'incomplete'; readonly worldId: string }
+  | { readonly status: 'incomplete'; readonly worldId: string; readonly resume: PlayerGenesisRequest | null }
   | { readonly status: 'ready'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'stale'; readonly receipt: P7bOpeningReceipt }
   | { readonly status: 'rejected'; readonly reason: string }
@@ -295,6 +297,55 @@ function createDependencies(runtime: IndexedDbWorldRuntime, identity: OwnerIdent
   })
 }
 
+/**
+ * C-R4B2 恢复只认已提交的正式 person.created，不再要求原预览卷可读。
+ * 这里只提取既有 genesis 请求所需的身份字段；事件、checkpoint 与 Owner 绑定
+ * 仍由 runPlayerGenesis / readReceipt 逐项复核，UI 不得直接指定绑定。
+ */
+async function readCommittedGenesisRequest(
+  runtime: IndexedDbWorldRuntime,
+  reservation: OwnerWorldReservation,
+): Promise<PlayerGenesisRequest | null> {
+  if (reservation.state === 'reserved') return null
+  try {
+    const loaded = await runtime.loadLedger(reservation.worldId)
+    if (loaded.status !== 'loaded') return null
+    const matches = loaded.ledger.events.filter(event => event.clientRequestId === reservation.clientRequestId)
+    if (matches.length !== 1) return null
+    const event = matches[0]!
+    if (event.kind !== 'person.created' || event.worldId !== reservation.worldId
+      || event.actor !== reservation.ownerId || event.source !== 'player-command'
+      || event.intentKind !== 'person.create'
+      || event.requestWorldTime.day !== reservation.worldStartTime.day
+      || event.requestWorldTime.period !== reservation.worldStartTime.period) return null
+    const payload = event.payload as unknown as {
+      readonly person?: PersonCreationData
+      readonly origin?: PersonOrigin
+    }
+    const person = payload.person
+    const origin = payload.origin
+    if (!person || typeof person.id !== 'string' || typeof person.displayName !== 'string'
+      || !person.displayName.trim() || !person.birth || !isPlayerCharacterOrigin(origin)) return null
+    if (reservation.genesis && (reservation.genesis.eventId !== event.id
+      || reservation.genesis.personId !== person.id)) return null
+    if (origin?.kind === 'player-character') {
+      return Object.freeze({ mode: 'new', displayName: person.displayName })
+    }
+    if (origin?.kind === 'preview-imported'
+      && origin.importClientRequestId === reservation.clientRequestId) {
+      return Object.freeze({
+        mode: 'preview',
+        displayName: person.displayName,
+        birth: person.birth,
+        source: Object.freeze({ previewWorldId: origin.previewWorldId, slug: origin.slug }),
+      })
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 async function readReceipt(
   runtime: IndexedDbWorldRuntime,
   ownerId: OwnerId,
@@ -302,7 +353,13 @@ async function readReceipt(
 ): Promise<P7bOpeningLoadResult> {
   const reservation = await runtime.readReservation(ownerId)
   if (!reservation || reservation.worldId !== worldId) return { status: 'rejected', reason: 'p7b-opening-reservation-mismatch' }
-  if (reservation.state !== 'binding-finalized') return { status: 'incomplete', worldId: String(worldId) }
+  if (reservation.state !== 'binding-finalized') {
+    return {
+      status: 'incomplete',
+      worldId: String(worldId),
+      resume: await readCommittedGenesisRequest(runtime, reservation),
+    }
+  }
   const binding = await runtime.readOwnerPersonBinding(ownerId)
   if (!binding || binding.worldId !== worldId) return { status: 'rejected', reason: 'p7b-opening-binding-mismatch' }
   const loaded = await runtime.loadLedger(worldId)
@@ -462,14 +519,26 @@ export async function createP7bOpening(input: P7bOpeningRequest | string): Promi
     const runtime = getBrowserRuntime()
     let genesisRequest: PlayerGenesisRequest
     if (request.mode === 'preview') {
-      // 来源非法时在 identity.resolve() 与 reserveWorld() 之前拒绝，零 Owner/世界写入。
-      const selected = await readP7bPreviewPlayerSource(runtime, p7bOpeningConfig.genesis.scenarioPackId, request)
-      if (!selected) return { status: 'rejected', reason: 'p7b-preview-player-source-invalid' }
-      genesisRequest = {
-        mode: 'preview',
-        displayName: selected.displayName,
-        birth: selected.birth,
-        source: selected.source,
+      // 已有同源正式事件时，以账本恢复；原预览目录暂时不可读不应卡死绑定。
+      const existingOwnerId = peekBrowserLocalOwnerId()
+      const existingReservation = existingOwnerId ? await runtime.readReservation(existingOwnerId) : null
+      const committed = existingReservation
+        ? await readCommittedGenesisRequest(runtime, existingReservation)
+        : null
+      if (committed?.mode === 'preview'
+        && committed.source.previewWorldId === request.previewWorldId
+        && committed.source.slug === request.slug) {
+        genesisRequest = committed
+      } else {
+        // 新开局来源非法时在 identity.resolve() 与 reserveWorld() 之前拒绝，零 Owner/世界写入。
+        const selected = await readP7bPreviewPlayerSource(runtime, p7bOpeningConfig.genesis.scenarioPackId, request)
+        if (!selected) return { status: 'rejected', reason: 'p7b-preview-player-source-invalid' }
+        genesisRequest = {
+          mode: 'preview',
+          displayName: selected.displayName,
+          birth: selected.birth,
+          source: selected.source,
+        }
       }
     } else {
       genesisRequest = { mode: 'new', displayName: request.displayName.trim() }
