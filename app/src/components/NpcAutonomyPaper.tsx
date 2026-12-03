@@ -48,7 +48,7 @@ export function NpcAutonomyPaper({ ticks, nextLod, onNextLodChange }: { ticks: r
             </button>
           ))}
         </div>
-        <p>只影响下一次跨日；不追补过去，也不改写已入卷事实。</p>
+        <p>只作用于下一次成功跨日，随后回到关系圈；拒绝时保留本次选择，换卷或重开不串用。不追补过去，也不改写已入卷事实。</p>
       </fieldset>
       {latest ? <TickRecord tick={latest} /> : (
         <div className="npc-autonomy-empty"><Clock3 size={18} /><p>尚未跨日。推进到次日后，NPC 会按自己的日程留下动机、成本、风险与结果。</p></div>

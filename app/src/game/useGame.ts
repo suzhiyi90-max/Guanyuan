@@ -126,6 +126,9 @@ export function useGuanyuanGame() {
   const [retryNonce, setRetryNonce] = useState(0)
   const retryPendingRef = useRef(false)
   const retryTimerRef = useRef(0)
+  const activeWorldId = runtimeRef.current?.worldId ?? null
+  // 次日粒度是一次性会话选择，不属于任何世界事实；换卷或重开一律回到默认关系圈。
+  useEffect(() => setNextAutonomyLod('L1'), [activeWorldId])
   const worldTicks = useMemo<NpcWorldTick[]>(() => (runtimeRef.current?.ledger.events ?? []).flatMap(event => {
     if (event.kind !== 'day.advanced') return []
     const tick = (event.payload as Record<string, unknown>).tick
@@ -472,7 +475,10 @@ export function useGuanyuanGame() {
     const current = runtimeRef.current!.state
     if (current.day >= 11) return asCommandResult(commitIntent({ kind: 'day.advanced', payload: {} }))
     const tick = planNpcWorldTick(current, current.day + 1, nextAutonomyLod)
-    return asCommandResult(commitIntent({ kind: 'day.advanced', payload: { tick } }))
+    const result = commitIntent({ kind: 'day.advanced', payload: { tick } })
+    // 只有命令被受理才消费本次选择；拒绝时保留，玩家解决阻塞后可按原意重试。
+    if (result.status !== 'rejected') setNextAutonomyLod('L1')
+    return asCommandResult(result)
   }, [commitIntent, nextAutonomyLod])
 
   const closeAftermath = useCallback(() => (

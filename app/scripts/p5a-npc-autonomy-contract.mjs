@@ -172,6 +172,15 @@ try {
     await choicePage.locator('.nav-items button').first().click()
     const chosenTick = await choicePage.locator('.npc-autonomy-tick').innerText()
     assert(chosenTick.includes(`SIM-LOD-${lod === 'L0' ? '0' : '1'}`) && chosenTick.includes(expectedReason), `real chapter advance did not commit the selected ${lod} simulation plan`)
+    assert(await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L1"]').getAttribute('aria-pressed') === 'true', `${lod} one-shot simulation choice was not released after a successful day advance`)
+    await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L0"]').click()
+    await choicePage.locator('.nav-brand').click()
+    await choicePage.locator('.save-folio-head').click()
+    await choicePage.getByRole('button', { name: '清空重立志', exact: true }).click()
+    await choicePage.locator('.save-folio-act.is-danger.is-armed').click()
+    await choicePage.locator('.goal-card').first().click()
+    await choicePage.getByRole('button', { name: '以此立志，进入第一日', exact: true }).click()
+    assert(await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L1"]').getAttribute('aria-pressed') === 'true', 'next-day simulation choice leaked into a new preview world')
     await choicePage.close()
   }
 
