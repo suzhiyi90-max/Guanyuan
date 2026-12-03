@@ -62,7 +62,7 @@ try {
   await page.getByRole('button', { name: /^查验第3日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="3"]').waitFor({ state: 'visible' })
   const deferredDay = await page.locator('.npc-autonomy-day').innerText()
-  assert(['林绍棠', '延迟', 'SIM-LOD-0 · 近场', 'lod-not-enabled'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason')
+  assert(['林绍棠', '延迟', 'SIM-LOD-0 · 近场', 'lod-not-enabled', 'NPC 0 时段 · 玩家 0 时段'].every(text => deferredDay.includes(text)), 'affairs L0 deferred autonomy day missing degradation reason or zero-cost replay')
   await page.getByRole('button', { name: /^查验第4日/ }).click()
   await page.locator('.npc-autonomy-day[data-day="4"]').waitFor({ state: 'visible' })
   const quietDay = await page.locator('.npc-autonomy-day').innerText()
@@ -84,12 +84,19 @@ try {
     const pendingDeferred = planNpcWorldTick({ day: 2, pendingEvent: 'material-arrival' }, 3, 'L1')
     const forgedSession = createPreviewRuntimeSession('world:p5a-forged-cost')
     const forged = dispatchPreviewRuntimeIntent(forgedSession, { kind: 'day.advanced', payload: { tick: { ...l1Refused, cost: { actorPeriods: 1, playerPeriods: 0 } } } }, 'p5a-forged')
+    const forgedDeferredSeed = createPreviewRuntimeSession('world:p5a-forged-deferred-cost')
+    const forgedDeferredBase = dispatchPreviewRuntimeIntent(forgedDeferredSeed, { kind: 'day.advanced', payload: { tick: l0Accepted } }, 'p5a-before-forged-deferred')
+    if (forgedDeferredBase.status === 'rejected') throw new Error(`p5a-forged-deferred-seed-rejected:${forgedDeferredBase.reason}`)
+    const forgedDeferredReady = dispatchPreviewRuntimeIntent(forgedDeferredBase.session, { kind: 'world.event.resolved', payload: { eventId: 'material-arrival', optionId: 'weigh' } }, 'p5a-before-forged-deferred-resolution')
+    if (forgedDeferredReady.status === 'rejected') throw new Error(`p5a-forged-deferred-resolution-rejected:${forgedDeferredReady.reason}`)
+    const forgedDeferred = dispatchPreviewRuntimeIntent(forgedDeferredReady.session, { kind: 'day.advanced', payload: { tick: { ...l0Deferred, cost: { actorPeriods: 1, playerPeriods: 0 } } } }, 'p5a-forged-deferred')
     const invalidSession = createPreviewRuntimeSession('world:p5a-invalid-tick')
     const invalid = dispatchPreviewRuntimeIntent(invalidSession, { kind: 'day.advanced', payload: { tick: { ...l0Accepted, day: 3 } } }, 'p5a-invalid')
     const legacySession = createPreviewRuntimeSession('world:p5a-legacy-day')
     const legacy = dispatchPreviewRuntimeIntent(legacySession, { kind: 'day.advanced', payload: {} }, 'p5a-legacy')
     return {
       accepted: l0Accepted.outcome,
+      acceptedCostPreserved: l0Accepted.cost.actorPeriods === 1 && l0Accepted.cost.playerPeriods === 0,
       deferred: l0Deferred.outcome,
       deferredReason: l0Deferred.reason,
       retainedIntention: l0Deferred.intention?.actorId,
@@ -101,7 +108,10 @@ try {
       refusedValid: isNpcWorldTick(l1Refused),
       forgedRejected: forged.status === 'rejected',
       forgedUnchanged: forged.session.state === forgedSession.state,
+      forgedDeferredRejected: forgedDeferred.status === 'rejected',
+      forgedDeferredUnchanged: forgedDeferred.session.state === forgedDeferredReady.session.state,
       pendingDeferred: pendingDeferred.reason,
+      pendingDeferredZeroCost: pendingDeferred.cost.actorPeriods === 0 && pendingDeferred.cost.playerPeriods === 0,
       validTick: isNpcWorldTick(l0Accepted),
       legacyDeferredValid: isNpcWorldTick(l0Deferred),
       invalidRejected: invalid.status === 'rejected',
@@ -109,7 +119,7 @@ try {
       legacyAccepted: legacy.status === 'appended' && legacy.session.state.day === 2,
     }
   })
-  assert(domain.accepted === 'accepted' && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged, 'L0/L1 degradation, refusal zero-cost invariant, pending-event deferral, invalid tick rejection or legacy payload compatibility failed')
+  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, invalid tick rejection or legacy payload compatibility failed')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })

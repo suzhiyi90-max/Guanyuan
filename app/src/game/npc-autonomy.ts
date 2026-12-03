@@ -111,8 +111,9 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
   const cost = value.cost
   if (!isRecord(cost) || !Number.isSafeInteger(cost.actorPeriods) || !Number.isSafeInteger(cost.playerPeriods)
     || (cost.actorPeriods as number) < 0 || (cost.playerPeriods as number) < 0) return false
-  // 拒绝是「想做而未做」：不得借拒绝结果虚增 NPC 或玩家时段，也不得产生新权威事实。
-  if (value.outcome === 'refused' && (cost.actorPeriods !== 0 || cost.playerPeriods !== 0)) return false
+  // 拒绝与延迟都没有实际行动：不得借未执行意图虚增 NPC 或玩家时段。
+  if ((value.outcome === 'refused' || value.outcome === 'deferred')
+    && (cost.actorPeriods !== 0 || cost.playerPeriods !== 0)) return false
   if (value.outcome === 'quiet') return value.intention === null && value.schedule === null
   const intention = value.intention
   const schedule = value.schedule
@@ -179,7 +180,7 @@ export function planNpcWorldTick(state: { readonly day: number; readonly pending
     schedule,
     outcome,
     reason,
-    cost: Object.freeze({ actorPeriods: entry.outcome === 'refused' ? 0 : 1, playerPeriods: 0 }),
+    cost: Object.freeze({ actorPeriods: outcome === 'accepted' ? 1 : 0, playerPeriods: 0 }),
     result,
   })
 }
