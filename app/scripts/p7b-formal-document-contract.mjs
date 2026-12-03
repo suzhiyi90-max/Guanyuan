@@ -97,7 +97,7 @@ try {
   assert(Boolean(worldId), '正式回执缺 data-world-id')
   const tail = worldId.slice(-8)
 
-  const playerRow = page.locator('.p7b-opening-receipt dl > div').filter({ hasText: '玩家' })
+  const playerRow = page.locator('.p7b-opening-receipt dl > div').filter({ has: page.locator('dt').getByText('玩家', { exact: true }) })
   const personId = flat(await playerRow.locator('dd').innerText())
   assert(personId.length > 0, '回执缺玩家 personId')
 

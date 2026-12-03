@@ -204,6 +204,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     setFormalWorld(describeFormalWorld(await loadP7bOpening()))
   }, [])
   useEffect(() => { void refreshFormalWorld() }, [refreshFormalWorld])
+  const formalWorldWasOpen = useRef(false)
+  useEffect(() => {
+    const justClosed = formalWorldWasOpen.current && overlay !== 'opening'
+    formalWorldWasOpen.current = overlay === 'opening'
+    // 所有离开路径（收起、回来处浮签、Esc、场景转场）共用同一账本重读，不能只刷新按钮出口。
+    if (justClosed) void refreshFormalWorld()
+  }, [overlay, refreshFormalWorld])
 
   const exportSave = useCallback(async () => {
     const result = await game.exportPortableSavePackage()
@@ -1085,7 +1092,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'summary' && <DaySummary key="summary" log={state.log} privateFunds={state.privateFunds} day={state.day} reckoning={goalReckoningOf(state)} onContinue={handleNextDay} onLocate={locateFromLog} />}
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
         {overlay === 'exam' && <ImperialExamPreview key="exam" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {overlay === 'opening' && <P7bOpening key="opening" onClose={() => { setOverlay(null); void refreshFormalWorld() }} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
+        {overlay === 'opening' && <P7bOpening key="opening" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => { setReturnSpot(captureSpot('立志纸', 'P7b 正式开局')); setOverlay('opening') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} formalWorld={formalWorld} onOpenFormalWorld={openFormalWorld} />}
       </AnimatePresence>
 
