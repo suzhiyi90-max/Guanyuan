@@ -57,6 +57,22 @@ async function advanceTo(day, period) {
   throw new Error(`world time did not reach ${day}/${period}`)
 }
 
+async function leaveOpeningToAffairs() {
+  await page.getByRole('button', { name: '返回立志纸' }).click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+  const prologueBack = await page.locator('.prologue').isVisible().catch(() => false)
+  if (prologueBack) {
+    await page.locator('.goal-card').first().click()
+    await page.locator('.start-button').click()
+    await page.locator('.prologue').waitFor({ state: 'detached' })
+    await page.locator('.today-aside').waitFor({ state: 'visible' })
+  }
+  await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
+  const line = page.locator('.affairs-side [data-formal-exam]')
+  await line.waitFor({ state: 'visible', timeout: 12000 })
+  return line
+}
+
 async function examRows(worldId) {
   return page.evaluate(async id => {
     const db = await new Promise((resolve, reject) => {
@@ -104,6 +120,25 @@ try {
   assert(flat(await chain.innerText()).includes('已放榜 · 候补候选'), '中举后未显示候补候选')
   assert(await chain.locator('[data-exam-action]').count() === 0, '放榜后仍显示可执行动作')
 
+  // 真实路径 A：放榜后离开开局卷，事务盘应能直接看到同一候补结果并回到本卷。
+  const examLine = await leaveOpeningToAffairs()
+  assert(await examLine.getAttribute('data-exam-stage') === 'candidate'
+    && await examLine.getAttribute('data-exam-outcome') === 'passed',
+  `事务盘科举阶段/结果与账本不一致: ${await examLine.getAttribute('data-exam-stage')}/${await examLine.getAttribute('data-exam-outcome')}`)
+  assert(flat(await examLine.innerText()).includes('候补候选')
+    && flat(await examLine.innerText()).includes('候补不是官职或授权'),
+  `事务盘候补摘要缺结果或边界: ${flat(await examLine.innerText())}`)
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const geometry = await examLine.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert(geometry.scroll <= geometry.client + 1, `${width}px 事务盘科举线横向溢出: ${geometry.scroll}/${geometry.client}`)
+    await page.locator('.affairs-side').screenshot({ path: `${out}/${width}-affairs-exam.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await examLine.click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'candidate')
+
   const rows = await examRows(worldId)
   const exam = rows.filter(event => event.kind.startsWith('exam.'))
   assert(rows.length === 9 && exam.length === 3
@@ -131,6 +166,30 @@ try {
     && await reopened.locator('[data-exam-action]').count() === 0,
   '刷新后科举结果未从同一账本恢复')
   assert((await examRows(worldId)).length === 9, '刷新或重开追加了事件')
+
+  // 真实路径 B：整页重开后不进开局卷，也能从事务盘读回同一放榜投影。
+  await page.getByRole('button', { name: '返回立志纸' }).click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  const prologueRestored = await page.locator('.prologue').waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false)
+  if (prologueRestored) {
+    await page.locator('.goal-card').first().click()
+    await page.locator('.start-button').click()
+    await page.locator('.prologue').waitFor({ state: 'detached' })
+  } else {
+    await page.locator('.today-aside').waitFor({ state: 'visible' })
+  }
+  await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
+  const reopenedLine = page.locator('.affairs-side [data-formal-exam]')
+  await reopenedLine.waitFor({ state: 'visible', timeout: 12000 })
+  assert(await reopenedLine.getAttribute('data-exam-stage') === 'candidate'
+    && flat(await reopenedLine.innerText()).includes('放榜 seq 9'),
+  '整页重开后事务盘未从账本恢复科举结果')
+  assert((await examRows(worldId)).length === 9, '事务盘恢复或回跳追加了事件')
+
+  await reopenedLine.click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+  await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'candidate')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: 1000 })

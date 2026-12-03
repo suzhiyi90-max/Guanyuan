@@ -6,6 +6,8 @@
  */
 import type { P7bOpeningLoadResult, P7bOpeningReceipt, P7bWorldTrail } from './p7b-opening'
 import type { P7bDocumentBoard, P7bDocumentEntry } from './p7b-documents'
+import type { ExamBoard, ExamOutcome, ExamStage } from '../domain/world/exam'
+import { compareWorldTime, type WorldTime } from '../domain/shared/world-time'
 import { formalWorldScopeLabel } from './region-scope'
 
 export type FormalWorldState = 'missing' | 'incomplete' | 'ready' | 'stale' | 'rejected'
@@ -17,6 +19,15 @@ const EMPTY_TRAIL: P7bWorldTrail = Object.freeze({
   head: 0,
   contiguous: true,
 })
+
+export interface FormalExamSummary {
+  readonly stage: ExamStage
+  readonly outcome: ExamOutcome | null
+  /** 当前世界时是否已到放榜可查时点；未应考或已有结果时为 null。 */
+  readonly resultReady: boolean | null
+  readonly title: string
+  readonly detail: string
+}
 
 export interface FormalWorldView {
   readonly state: FormalWorldState
@@ -50,6 +61,8 @@ export interface FormalWorldView {
   readonly documentLatest: string | null
   /** 已报部口径（账本投影）；未报部为 null，界面不得据本地状态推断报过。 */
   readonly reportLabel: string | null
+  /** 科举最小链的只读摘要；未立或不可检阅时为 null，不另存阶段。 */
+  readonly exam: FormalExamSummary | null
   /** 是否可进入开局卷查看（未立时也可进入去建立）。 */
   readonly canOpen: boolean
 }
@@ -85,6 +98,38 @@ function documentSummaryOf(board: P7bDocumentBoard): { pending: number; endorsed
   }
 }
 
+/** 科举摘要只复述 ExamBoard 与当前世界时；能否操作仍由开局卷的既有命令闸决定。 */
+function examSummaryOf(board: ExamBoard, worldTime: WorldTime): FormalExamSummary {
+  const resultReady = board.stage === 'awaiting-result' && board.sitting
+    ? compareWorldTime(worldTime, board.sitting.resultAvailableAt) >= 0
+    : null
+  let title = '科举 · 尚未报名'
+  let detail = '报名与应考只在正式开局卷办理'
+  if (board.stage === 'registered') {
+    title = '科举 · 已报名 尚未应考'
+    detail = `报名 seq ${board.registration?.seq ?? '—'} · 应考时限与结果以开局卷为准`
+  } else if (board.stage === 'awaiting-result') {
+    title = resultReady ? '科举 · 候榜已至可查时点' : '科举 · 候榜中'
+    const availableAt = board.sitting?.resultAvailableAt
+    detail = resultReady
+      ? `应考 seq ${board.sitting?.seq ?? '—'} · 进开局卷查阅放榜结果`
+      : `应考 seq ${board.sitting?.seq ?? '—'}${availableAt ? ` · 可查时点 day ${availableAt.day} · ${availableAt.period}` : ''}`
+  } else if (board.stage === 'candidate') {
+    title = '科举 · 已放榜 候补候选'
+    detail = `放榜 seq ${board.result?.seq ?? '—'} · 候补不是官职或授权`
+  } else if (board.stage === 'not-listed') {
+    title = '科举 · 已放榜 未列名'
+    detail = `放榜 seq ${board.result?.seq ?? '—'} · 不生成官职或候补排期`
+  }
+  return Object.freeze({
+    stage: board.stage,
+    outcome: board.outcome,
+    resultReady,
+    title,
+    detail,
+  })
+}
+
 function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): FormalWorldView {
   const calendar = receipt.calendarLabel ?? 'worldDay 1 · 晨'
   const reported = receipt.documentBoard.reports[0] ?? null
@@ -117,6 +162,7 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     documentRejected: summary.rejected,
     documentLatest: summary.latest,
     reportLabel: reported?.label ?? null,
+    exam: examSummaryOf(receipt.exam, receipt.worldTime),
     canOpen: true,
   })
 }
@@ -144,6 +190,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentRejected: 0,
       documentLatest: null,
       reportLabel: null,
+      exam: null,
       canOpen: true,
     })
   }
@@ -167,6 +214,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentRejected: 0,
       documentLatest: null,
       reportLabel: null,
+      exam: null,
       canOpen: true,
     })
   }
@@ -189,6 +237,7 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     documentRejected: 0,
     documentLatest: null,
     reportLabel: null,
+    exam: null,
     canOpen: true,
   })
 }

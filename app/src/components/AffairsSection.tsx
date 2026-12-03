@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleDollarSign, Coins, FileSearch, Flag, Landmark, Layers, Link2, LockKeyhole, PackageOpen, Plus, RotateCcw, ScrollText, Stamp, UsersRound, Waves, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleDollarSign, Coins, FileSearch, Flag, GraduationCap, Landmark, Layers, Link2, LockKeyhole, PackageOpen, Plus, RotateCcw, ScrollText, Stamp, UsersRound, Waves, X } from 'lucide-react'
 import { nextCheckpointOf, periods, taskProgressOf, taskStageOf, type GameState } from '../game/useGame'
 import { aftermathClosedOf } from '../game/model'
 import { worldEvents } from '../game/schedule'
@@ -347,6 +347,33 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 <ArrowRight size={14} />
               </button>
             )}
+            <AnimatePresence initial={false}>
+              {formalWorld?.exam && onOpenFormalWorld && (
+                <motion.button
+                  key="formal-exam"
+                  type="button"
+                  layout
+                  className="formal-exam"
+                  data-formal-exam="true"
+                  data-exam-stage={formalWorld.exam.stage}
+                  data-exam-outcome={formalWorld.exam.outcome ?? ''}
+                  data-exam-result-ready={formalWorld.exam.resultReady === null ? undefined : String(formalWorld.exam.resultReady)}
+                  onClick={onOpenFormalWorld}
+                  initial={{ opacity: 0, y: reduceMotion ? 0 : -5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: reduceMotion ? 0 : -3 }}
+                  transition={{ duration: reduceMotion ? 0 : .18 }}
+                  whileTap={reduceMotion ? undefined : { scale: .985 }}
+                >
+                  <GraduationCap size={15} />
+                  <div>
+                    <b>{formalWorld.exam.title}</b>
+                    <small>{formalWorld.exam.detail}</small>
+                  </div>
+                  <ArrowRight size={14} />
+                </motion.button>
+              )}
+            </AnimatePresence>
             {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
               <button
                 type="button"
