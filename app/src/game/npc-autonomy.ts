@@ -111,9 +111,9 @@ export function isNpcWorldTick(value: unknown): value is NpcWorldTick {
   const cost = value.cost
   if (!isRecord(cost) || !Number.isSafeInteger(cost.actorPeriods) || !Number.isSafeInteger(cost.playerPeriods)
     || (cost.actorPeriods as number) < 0 || (cost.playerPeriods as number) < 0) return false
-  // 拒绝与延迟都没有实际行动：不得借未执行意图虚增 NPC 或玩家时段。
-  if ((value.outcome === 'refused' || value.outcome === 'deferred')
-    && (cost.actorPeriods !== 0 || cost.playerPeriods !== 0)) return false
+  // 只有实际 accepted 才记 NPC 1 时段；延迟、拒绝与平静均未行动，玩家始终为 0。
+  const expectedActorPeriods = value.outcome === 'accepted' ? 1 : 0
+  if (cost.actorPeriods !== expectedActorPeriods || cost.playerPeriods !== 0) return false
   if (value.outcome === 'quiet') return value.intention === null && value.schedule === null
   const intention = value.intention
   const schedule = value.schedule

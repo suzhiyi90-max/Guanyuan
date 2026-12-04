@@ -133,7 +133,9 @@ try {
       forgedPlanShapeValid: isNpcWorldTick(forgedPlan),
       forgedPlanRejected: forgedPlanResult.status === 'rejected',
       forgedPlanUnchanged: forgedPlanResult.session.state === forgedPlanSession.state && forgedPlanResult.session.ledger === forgedPlanSession.ledger,
-      forgedQuietShapeValid: isNpcWorldTick(forgedQuiet),
+      forgedQuietShapeInvalid: !isNpcWorldTick(forgedQuiet),
+      acceptedZeroCostInvalid: !isNpcWorldTick({ ...l0Accepted, cost: { actorPeriods: 0, playerPeriods: 0 } }),
+      acceptedPlayerCostInvalid: !isNpcWorldTick({ ...l0Accepted, cost: { actorPeriods: 1, playerPeriods: 1 } }),
       forgedQuietRejected: forgedQuietResult.status === 'rejected',
       forgedQuietUnchanged: forgedQuietResult.session.state === quietReady3.session.state && forgedQuietResult.session.ledger === quietReady3.session.ledger,
       validTick: isNpcWorldTick(l0Accepted),
@@ -143,7 +145,7 @@ try {
       legacyAccepted: legacy.status === 'appended' && legacy.session.state.day === 2,
     }
   })
-  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.deferredReasonLabel.includes('近场粒度') && domain.pendingReasonLabel.includes('未决世界事件') && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.forgedPlanShapeValid && domain.forgedPlanRejected && domain.forgedPlanUnchanged && domain.forgedQuietShapeValid && domain.forgedQuietRejected && domain.forgedQuietUnchanged && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, deterministic tick replay, invalid tick rejection or legacy payload compatibility failed')
+  assert(domain.accepted === 'accepted' && domain.acceptedCostPreserved && domain.deferred === 'deferred' && domain.deferredReason === 'lod-not-enabled' && domain.deferredReasonLabel.includes('近场粒度') && domain.pendingReasonLabel.includes('未决世界事件') && domain.retainedIntention === 'xiancheng' && domain.retainedRisk && domain.quiet === 'quiet' && domain.pendingDeferred === 'world-event-pending' && domain.pendingDeferredZeroCost && domain.forgedPlanShapeValid && domain.forgedPlanRejected && domain.forgedPlanUnchanged && domain.forgedQuietShapeInvalid && domain.acceptedZeroCostInvalid && domain.acceptedPlayerCostInvalid && domain.forgedQuietRejected && domain.forgedQuietUnchanged && domain.validTick && domain.legacyDeferredValid && domain.invalidRejected && domain.invalidUnchanged && domain.legacyAccepted && domain.refused === 'refused' && domain.refusedReason === '旧欠未清，不肯再留字据。' && domain.refusedZeroCost && domain.refusedValid && domain.forgedRejected && domain.forgedUnchanged && domain.forgedDeferredRejected && domain.forgedDeferredUnchanged, 'L0/L1 degradation, deferred/refusal zero-cost invariants, pending-event deferral, deterministic tick replay, invalid tick rejection or legacy payload compatibility failed')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 900 })
@@ -186,7 +188,6 @@ try {
       && chosenTick.includes(lod === 'L0' ? '当前为近场粒度' : expectedReason)
       && !chosenTick.includes('lod-not-enabled'), `real chapter advance did not commit the selected ${lod} simulation plan with readable reason`)
     assert(await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L1"]').getAttribute('aria-pressed') === 'true', `${lod} one-shot simulation choice was not released after a successful day advance`)
-    await choicePage.locator('.npc-autonomy-lod-picker button[data-lod="L0"]').click()
     await choicePage.locator('.nav-brand').click()
     await choicePage.locator('.save-folio-head').click()
     await choicePage.getByRole('button', { name: '清空重立志', exact: true }).click()
