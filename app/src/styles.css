@@ -4663,6 +4663,8 @@ html[data-rulebase-fallback='true'] .rule-base-note { display: block; }
   .scene-presence-row.is-things { grid-column: 1 / -1; }
   .scene-presence > footer { grid-column: 1 / -1; margin-top: 2px; }
   .scene-presence-row.is-things i { font-size: 7.5px; }
+  /* FE-150：窄屏在场面板整体让出点击，但「回原处」物件按钮必须可点，否则触控下这条导航整条失效。 */
+  .scene-presence .presence-thing { pointer-events: auto; }
   .world-plate-band { height: 108px; margin: 10px 0 12px; }
   .world-plate-caption { padding: 7px 10px; }
   .world-plate-caption span { font-size: 10.5px; }
@@ -7614,6 +7616,23 @@ button.profile-accum-group:hover { background: #fff8e9; border-color: #b9a583; }
   .pw-entry, .pw-alt { min-height: 44px; }
   .debt-entry footer button { min-height: 44px; }
   .read-colhead-return { min-height: 44px; }
+  /* FE-150：今日案头可点控件触控命中 ≥44px（桌面 hover:hover 零变化）。
+     覆盖场景区在场物件与出入口、案头四签、正式卷检阅、行内链接、卷内页签、首启提示与事务／日程行。 */
+  .presence-thing { min-height: 44px; min-width: 44px; }
+  .scene-switcher { height: auto; min-height: 48px; }
+  .scene-switcher button { min-height: 44px; }
+  .scene-switcher .scene-atlas-button { min-width: 44px; }
+  .scene-intel-button, .scene-exit { min-height: 44px; }
+  .desk-index > button { min-height: 44px; }
+  .formal-world-strip > button { min-height: 44px; min-width: 44px; }
+  .outcome-slip-link, .rb-chip, .calendar-clock-link { min-height: 44px; }
+  .folio-progress.is-link, .folio-index-row { min-height: 44px; }
+  .first-run-know, .first-run-later { min-height: 44px; }
+  .first-run-later { min-width: 44px; }
+  .pw-brief-open, .pw-brief-row, .rumor-chip { min-height: 44px; }
+  .paper-action, .calendar-row { min-height: 44px; }
+  .recent-slips li > button, .place-trail > ol > li > button, .rumor-stops > li > button { min-height: 44px; }
+  .top-hud .hud-actions > button { min-height: 44px; }
 }
 
 /* FE-143：人情簿缺图保留界面原 grain 底样（4246 组）；图到位才整幅 cover 盖过。 */
