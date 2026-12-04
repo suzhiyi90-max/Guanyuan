@@ -152,6 +152,7 @@ try {
   assert(decided[0].meta.includes('批（准） seq 4'), `流转行应记批（准）: ${decided[0].meta}`)
   assert(decided[0].notes.includes('批语：所陈尚可，准。'), `文书卡未回放玩家批语: ${JSON.stringify(decided[0].notes)}`)
   assert(decided[0].decide.length === 0, `已批文书不应再出现批语入口: ${decided[0].decide.join(',')}`)
+  await page.waitForFunction(id => document.activeElement?.getAttribute('data-document-result') === id, decided[0].id)
 
   const afterDecide = await ledgerRows(worldId)
   assert(afterDecide.length === 4, `批后账本应为 4 件，实得 ${afterDecide.length}`)

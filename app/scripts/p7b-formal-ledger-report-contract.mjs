@@ -120,6 +120,7 @@ try {
   assert(doneText.includes('据实开报'), `已报部文案未记口径: ${doneText}`)
   assert(doneText.includes('一经报部不再改口'), `已报部文案缺改口边界: ${doneText}`)
   assert(await block.getAttribute('data-report-choice') === 'actual', `机读钩子未记口径: ${await block.getAttribute('data-report-choice')}`)
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-report-result') === 'actual')
 
   const afterReport = await ledgerRows(worldId)
   assert(afterReport.length === 3, `报部后账本应为 3 件，实得 ${afterReport.length}`)
@@ -178,6 +179,8 @@ try {
   assert(await page.locator('.p7b-ledger-report [data-ledger-report]').count() === 0, '重开后仍出现报部入口')
   const replayedText = flat(await page.locator('.p7b-report-done').innerText())
   assert(replayedText.includes('据实开报'), `重开后报部口径丢失: ${replayedText}`)
+  await page.waitForTimeout(300)
+  assert(!await page.evaluate(() => Boolean(document.activeElement?.closest('[data-report-result]'))), '只读重开不应把焦点抢到旧报部结果')
 
   for (const width of [1440, 720, 512]) {
     await page.setViewportSize({ width, height: 980 })

@@ -43,6 +43,10 @@ type P7bDecisionReview =
   | { readonly kind: 'report'; readonly choice: LedgerReportChoice }
   | { readonly kind: 'document'; readonly documentId: string; readonly action: 'endorsed' | 'rejected'; readonly note: string }
 
+type P7bSuccessFocus =
+  | { readonly kind: 'report' }
+  | { readonly kind: 'document'; readonly documentId: string }
+
 const reportChoiceLabels: Readonly<Record<LedgerReportChoice, string>> = {
   book: '照簿开报',
   actual: '据实开报',
@@ -188,10 +192,14 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [goalError, setGoalError] = useState<P7bCommandError | null>(null)
   const [examPending, setExamPending] = useState<P7bExamAction | null>(null)
   const [examError, setExamError] = useState<P7bCommandError | null>(null)
+  const [successFocus, setSuccessFocus] = useState<P7bSuccessFocus | null>(null)
+  const documentListRef = useRef<HTMLOListElement>(null)
+  const reportResultRef = useRef<HTMLParagraphElement>(null)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
     setError(null)
+    setSuccessFocus(null)
     setAdvanceError(null)
     setDocumentError(null)
     setReportError(null)
@@ -305,6 +313,21 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+
+  // 只有本轮成功命令才登记焦点；普通加载、刷新与重开旧卷不抢焦点。
+  useEffect(() => {
+    if (!successFocus || !receipt) return
+    const frame = requestAnimationFrame(() => {
+      const target = successFocus.kind === 'report'
+        ? reportResultRef.current
+        : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
+      if (!target) return
+      target.focus({ preventScroll: true })
+      setSuccessFocus(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [successFocus, receipt])
+
   const committedResume = view.status === 'incomplete' ? view.resume : null
   const configReadOnly = view.status === 'stale'
   const selectedPreviewSource = previewSources.find(item => item.source.previewWorldId === selectedPreviewWorldId) ?? null
@@ -333,9 +356,13 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     : receipt?.exam.stage === 'registered' ? 1
       : receipt?.exam.stage === 'awaiting-result' ? 2 : 3
 
-  const applyDocumentResult = (result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>) => {
+  const applyDocumentResult = (
+    result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>,
+    focusDocumentId?: string,
+  ) => {
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      if (focusDocumentId) setSuccessFocus({ kind: 'document', documentId: focusDocumentId })
       setDocumentError(null)
     } else {
       if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
@@ -356,7 +383,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setDocumentPending(review.documentId)
     setDocumentError(null)
     const result = await decideP7bOpeningDocument(review.documentId, review.action, review.note, receipt?.streamHead)
-    applyDocumentResult(result)
+    applyDocumentResult(result, review.documentId)
     if (result.status === 'committed' || result.receipt) setDecisionReview(null)
     if (result.status === 'committed') {
       setDocumentNotes(current => {
@@ -371,7 +398,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (documentPending) return
     setDocumentPending(`${documentId}:${action}`)
     setDocumentError(null)
-    applyDocumentResult(await transitionP7bOpeningDocument(documentId, action, receipt?.streamHead))
+    applyDocumentResult(await transitionP7bOpeningDocument(documentId, action, receipt?.streamHead), documentId)
   }
 
   // 报部二选一：只入卷「选了哪一口径」，界面不代写数额、不预判差额性质。
@@ -382,6 +409,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     const result = await reportP7bLedger(choice, receipt?.streamHead)
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setSuccessFocus({ kind: 'report' })
       setReportError(null)
       setDecisionReview(null)
     } else {
@@ -635,9 +663,9 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 {receipt.documentBoard.total === 0
                   ? <p className="p7b-documents-empty">尚无文书。签一份呈文或详文只入卷一条签发事件：不改世界时、不结算事务、不写存档。</p>
                   : (
-                    <ol className="p7b-documents-list" aria-label="本卷文书">
+                    <ol ref={documentListRef} className="p7b-documents-list" aria-label="本卷文书">
                       {receipt.documentBoard.documents.map(document => (
-                        <li key={document.id} data-document-id={document.id} data-document-status={document.status}>
+                        <li key={document.id} data-document-id={document.id} data-document-status={document.status} data-document-result={document.id} tabIndex={-1}>
                           <div className="p7b-document-head">
                             <b>{document.kindLabel}</b>
                             <small>第 {document.version} 版</small>
@@ -721,7 +749,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       <small>{reported ? `已报部 seq ${reported.seq}` : '两口径待选 · 只入卷一条'}</small>
                     </header>
                     {reported ? (
-                      <p className="p7b-report-done" data-report-seq={reported.seq}>
+                      <p ref={reportResultRef} className="p7b-report-done" data-report-seq={reported.seq} data-report-result={reported.choice} tabIndex={-1}>
                         已报部 <b>{reported.label}</b> · {reported.at ?? '时点不可投影'}
                         <span>一经报部不再改口；账本只留这一句选择，差额性质未定，不改证据与真相。</span>
                       </p>
