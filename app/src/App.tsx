@@ -477,7 +477,19 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     () => notify('汛后善后已办结', '题销、考语与河工长尾已归档；第一章收束。'),
   )
 
-  const openPerson = (id: string) => {
+  const openPerson = (id: string, peopleOrigin?: 'roster' | 'network' | 'collection') => {
+    if (peopleOrigin) {
+      const personName = people.find(person => person.id === id)?.name ?? '人物'
+      const detail = peopleOrigin === 'network'
+        ? `人情谱 · 关系谱 · ${personName}`
+        : peopleOrigin === 'collection'
+          ? `图鉴 · ${personName}`
+          : `名册 · ${personName}`
+      setReturnSpot({
+        ...captureSpot('人情', detail),
+        focusSelector: peopleOrigin === 'network' ? `.network-node[data-person-id="${id}"]` : undefined,
+      })
+    }
     setSelectedPersonId(id)
     setPersonArchive(null)
     setOverlay('person')
@@ -749,7 +761,12 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       holdReturnFocus(['#life-tab-gift'], true)
       restoreScrollTo(spot.scrollTop)
     } else if (!spot.overlay && spot.section === 'people') {
-      holdReturnFocus(['.network-node[aria-pressed="true"]', '.people-view-tabs button[aria-selected="true"]', '.people-debt-button'], true)
+      holdReturnFocus([
+        ...(spot.focusSelector ? [spot.focusSelector] : []),
+        '.network-node[aria-pressed="true"]',
+        '.people-view-tabs button[aria-selected="true"]',
+        '.people-debt-button',
+      ], true)
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'person') {
       holdReturnFocus(['.archive-title', '.person-drawer .archive-entry'], true)
@@ -1099,7 +1116,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
             <TodayAside {...todayAsideProps} />
             </motion.div>}
             {activeSection === 'affairs' && <AffairsSection key="affairs" state={state} worldTicks={game.worldTicks} eventTimes={game.worldEventTimes} onOpenPlan={openPlan} onOpenEvidence={() => setOverlay('evidence')} onOpenReview={() => setOverlay('review')} onOpenEpilogue={() => setOverlay('epilogue')} onNavigate={navigate} onGoRiver={() => { setActiveSection('today'); changeScene('river') }} onOpenCausality={openCausality} onOpenBrief={openBrief} onCloseAftermath={closeAftermath} clockRequest={clockRequest} onOpenWorld={currentEvent ? () => setOverlay('world') : undefined} formalWorld={formalWorld} onOpenFormalWorld={openFormalWorld} />}
-            {activeSection === 'people' && <PeopleSection key="people" state={state} onSelect={openPerson} onOpenDebt={openDebt} onOpenDebtFor={openDebtFor} focusRequest={peopleRequest} />}
+            {activeSection === 'people' && <PeopleSection key="people" state={state} onSelect={(id, origin) => openPerson(id, origin)} onOpenDebt={openDebt} onOpenDebtFor={openDebtFor} focusRequest={peopleRequest} />}
             {activeSection === 'ledger' && <LedgerSection key="ledger" unlocked={state.unlocked} selected={selectedLedger} onToggle={id => toggleSelection(id, 'ledger')} onRemember={handleRememberLedger} remembered={ledgerRemembered} onReport={handleReportLedger} onAudit={handleAudit} audited={audited} onOpenEvidence={() => setOverlay('evidence')} material={state.material} state={state} recentSpots={recentForDesk} onRecentJump={jumpRecent} readAcrossJump={readAcrossJump} onOpenLastReview={focus => openDocumentAt(focus, 'ledger')} reviewOrigin={currentOrigin ?? undefined} onBackReviewOrigin={backToReviewOrigin} onOpenFolio={openFolio} />}
             {activeSection === 'life' && <LifeSection key="life" privateFunds={state.privateFunds} giftEntries={state.giftEntries} onOpenBanquet={() => setOverlay('banquet')} onOpenAtlas={stationId => openAtlas('city', stationId)} log={state.log} period={period} state={state} gateDecisions={game.gateDecisions} requestedSpace={lifeDestination.space} requestedStreetId={lifeDestination.streetId} requestVersion={lifeDestination.version} recentSpots={recentForDesk} onRecentJump={jumpRecent} readAcrossJump={readAcrossJump} onOpenRumor={openRumorTarget} onOpenPlace={openPlace} />}
           </AnimatePresence>

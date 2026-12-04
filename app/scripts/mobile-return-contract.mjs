@@ -805,6 +805,20 @@ try {
     await page.waitForFunction(() => document.activeElement?.matches('.network-node[aria-label*="王慎之"]'))
     check(`FE-203 person-from-debt ${width}px 二次回跳恢复人情谱原人物`, await page.locator('.network-node[aria-label*="王慎之"]').getAttribute('aria-pressed') === 'true')
 
+    await page.locator('.network-open-person').click()
+    await page.locator('.person-drawer').waitFor({ state: 'visible' })
+    const directPersonState = await inspectOverlayReturn('.drawer-return-slip', '.person-drawer')
+    check(`FE-203 person-direct-network ${width}px 保留人情谱来源`, Boolean(directPersonState.label?.includes('人情谱')), directPersonState.label ?? '')
+    if (directPersonState.mobile) {
+      await last('.drawer-return-slip').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await page.locator('.return-chip').click()
+    }
+    await page.locator('.person-drawer').waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.matches('.network-node[aria-label*="王慎之"]'))
+    check(`FE-203 person-direct-network ${width}px 返回恢复原人物与焦点`, await page.locator('.network-node[aria-label*="王慎之"]').getAttribute('aria-pressed') === 'true')
+
     await enterGoal()
     await waitForStable('.prologue')
     const goalState = await inspectOverlayReturn('.prologue-return-slip', '.prologue')

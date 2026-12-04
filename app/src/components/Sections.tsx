@@ -200,7 +200,7 @@ const collectionVolumes = [
   { id: 'past' as CollectionVolume, label: '前代名臣册', note: '著作与师承' },
 ]
 
-export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focusRequest }: { state: GameState, onSelect: (id: string) => void, onOpenDebt?: () => void, onOpenDebtFor?: (id: string) => void, focusRequest?: { id?: string, view?: 'network', version: number } | null }) {
+export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focusRequest }: { state: GameState, onSelect: (id: string, origin?: 'roster' | 'network' | 'collection') => void, onOpenDebt?: () => void, onOpenDebtFor?: (id: string) => void, focusRequest?: { id?: string, view?: 'network', version: number } | null }) {
   const working = people.filter(person => revealDepthOf(person.id, state) === '共事').length
   const known = people.filter(person => state.asked.includes(person.id)).length
   const reduceMotion = useReducedMotion()
@@ -314,7 +314,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
               const specialty = specialtyOf(person)
               const debtCount = person.tokens.owesYou + person.tokens.youOwe + person.tokens.hook
               return (
-                <motion.button className={`person-card depth-${depth}`} data-has-debt={isKnown && debtCount > 0 ? 'true' : undefined} key={person.id} onClick={() => onSelect(person.id)} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .045 }}>
+                <motion.button className={`person-card depth-${depth}`} data-has-debt={isKnown && debtCount > 0 ? 'true' : undefined} key={person.id} onClick={() => onSelect(person.id, 'roster')} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .045 }}>
                   <div className="person-card-top">
                     <Portrait person={person} silhouette={!isKnown} size={54} />
                     <div className="person-card-title"><span>{person.role}</span><h2>{person.name}</h2><small>{isKnown ? specialty.label : '只闻其名'}</small></div>
@@ -346,7 +346,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
                 const depth = revealDepthOf(person.id, state)
                 const position = networkPositions[index]
                 const inspected = person.id === networkId
-                return <motion.button key={person.id} ref={element => { networkNodes.current[index] = element }} tabIndex={inspected ? 0 : -1} className={`network-node depth-${depth} ${inspected ? 'is-inspected' : ''} ${spotlight && !inspected ? 'is-muted' : ''}`} style={{ left: `${position.x / 10}%`, top: `${position.y / 5.6}%`, x: '-50%', y: '-50%' }} onMouseEnter={() => { setNetworkId(person.id); setSpotlight(person.id) }} onMouseLeave={() => setSpotlight(null)} onFocus={() => { setNetworkId(person.id); setSpotlight(person.id) }} onBlur={() => setSpotlight(null)} onClick={() => inspectNetworkNode(person.id)} aria-pressed={inspected} aria-label={`查验${person.name}的接触路径与名目，${depth}`} initial={{ opacity: 0, scale: reduceMotion ? 1 : .94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduceMotion ? 0 : .26, delay: reduceMotion ? 0 : .12 + index * .045 }}>
+                return <motion.button key={person.id} ref={element => { networkNodes.current[index] = element }} tabIndex={inspected ? 0 : -1} className={`network-node depth-${depth} ${inspected ? 'is-inspected' : ''} ${spotlight && !inspected ? 'is-muted' : ''}`} data-person-id={person.id} style={{ left: `${position.x / 10}%`, top: `${position.y / 5.6}%`, x: '-50%', y: '-50%' }} onMouseEnter={() => { setNetworkId(person.id); setSpotlight(person.id) }} onMouseLeave={() => setSpotlight(null)} onFocus={() => { setNetworkId(person.id); setSpotlight(person.id) }} onBlur={() => setSpotlight(null)} onClick={() => inspectNetworkNode(person.id)} aria-pressed={inspected} aria-label={`查验${person.name}的接触路径与名目，${depth}`} initial={{ opacity: 0, scale: reduceMotion ? 1 : .94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduceMotion ? 0 : .26, delay: reduceMotion ? 0 : .12 + index * .045 }}>
                   <Portrait person={person} silhouette={depth === '闻名'} size={46} />
                   <span><b>{person.name}</b><small>{person.role}</small></span><em>{depth}</em>
                 </motion.button>
@@ -358,7 +358,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
                 <motion.div key={networkPerson.id} initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }} transition={{ duration: reduceMotion ? 0 : .18 }}>
                   <div className="network-person-title"><Portrait person={networkPerson} silhouette={networkDepth === '闻名'} size={58} /><div><span>{networkPerson.role}</span><h3>{networkPerson.name}</h3><small className={`depth-tag depth-${networkDepth}`}>{networkDepth}</small></div></div>
                   {networkHistory.length ? <ol className="network-history">{networkHistory.map((row, index) => <li key={row}><span>{String(index + 1).padStart(2, '0')}</span><p>{row}</p></li>)}</ol> : <div className="network-empty empty-slip" data-empty-slip="true"><EyeOff size={18} /><p>尚未正式接触</p><small>只列公开身份与闻名记录 不展开三问 动机或秘密</small></div>}
-                  <button className="outline-button network-open-person" onClick={() => onSelect(networkPerson.id)}>展开人物卷<ArrowRight size={15} /></button>
+                  <button className="outline-button network-open-person" onClick={() => onSelect(networkPerson.id, 'network')}>展开人物卷<ArrowRight size={15} /></button>
                   <div className="network-debt-slip" data-network-debt="true">
                     <header><span>人情簿 · 名目</span><b>{networkDepth === '闻名' ? '未展开' : networkTokenTotal ? `${networkTokenTotal} 笔` : '无条目'}</b></header>
                     {networkDepth === '闻名'
@@ -420,7 +420,7 @@ export function PeopleSection({ state, onSelect, onOpenDebt, onOpenDebtFor, focu
                           <section><h3>共同经历</h3>{selectedHistory.length ? selectedHistory.map(row => <p key={row}>{row}</p>) : <p>已经相识 尚无共同办事记录</p>}</section>
                           <section><h3>所得说法</h3><p>{state.asked.includes(selectedPerson.id) ? `${selectedPerson.claimId} · ${selectedPerson.claim}` : '尚未正式问话 不预填三问'}</p></section>
                         </div>}
-                        <button className="text-link collection-open-person" onClick={() => onSelect(selectedPerson.id)}>展开人物卷<ArrowRight size={14} /></button>
+                        <button className="text-link collection-open-person" onClick={() => onSelect(selectedPerson.id, 'collection')}>展开人物卷<ArrowRight size={14} /></button>
                         <small className="collection-no-buff">只作行状与关系回查 不增加能力或资源</small>
                       </motion.div>
                     </AnimatePresence>
