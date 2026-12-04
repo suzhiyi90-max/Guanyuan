@@ -587,8 +587,9 @@ export function LedgerSection({ unlocked, selected, onToggle, onRemember, rememb
         const index = order.indexOf(ledgerFolio)
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? order.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length
         setLedgerFolio(order[next])
+        document.getElementById(`ledger-tab-${order[next]}`)?.focus()
       }}>
-        {([['three', '三数'], ['material', '料账'], ['compare', '并置']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={ledgerFolio === id} tabIndex={ledgerFolio === id ? 0 : -1} data-sound="tab:ledger" onClick={() => setLedgerFolio(id)}>{label}<i className={`folio-tab-dot ${visited.includes(id) ? 'is-read' : ''}`} aria-hidden="true" /></button>)}
+        {([['three', '三数'], ['material', '料账'], ['compare', '并置']] as const).map(([id, label]) => <button key={id} id={`ledger-tab-${id}`} role="tab" aria-selected={ledgerFolio === id} tabIndex={ledgerFolio === id ? 0 : -1} data-sound="tab:ledger" onClick={() => setLedgerFolio(id)}>{label}<i className={`folio-tab-dot ${visited.includes(id) ? 'is-read' : ''}`} aria-hidden="true" /></button>)}
         <FolioHead label="账房三分签" index={folioIndex} total={folioOrder.length} visited={visitedPages} folioKey="ledger" compact />
         <FolioProgress index={folioIndex} total={folioOrder.length} label={(['三数', '料账', '并置'] as const)[folioIndex - 1]} visited={visitedPages} active />
         <FolioIndex variant="inline" active="ledger" onOpen={onOpenFolio} />
