@@ -8403,4 +8403,17 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
   .location-switch > button { min-height: 44px; }
   .location-anchor { min-height: 44px; }
   .save-folio-head { min-height: 44px; }
+  /* 文书元信息行原高 43px，装不下 44px 的回原处纸签（顶边被裁 1px），触控下放宽到 46px */
+  .document-meta { min-height: 46px; }
+  /* 触控 + 键盘：命中线保持透明 44px（焦点态也不得塌回 2.4px），焦点提示改由可见墨线承担——否则焦点态会把命中线铺成 44px 朱砂宽带 */
+  .atlas-route:focus-visible .atlas-route-hit { stroke: transparent; stroke-width: 44px; }
+  .atlas-route:focus-visible .atlas-route-ink { stroke: var(--cinnabar); stroke-width: 1.6; }
 }
+
+/* FE-155：键盘焦点可见性——外描焦点环（2px + 1~3px 外扩）在贴边处会被 overflow:hidden 吃掉一侧：
+   主导航贴 .app-shell 左/上缘、案头卡与各卷末行贴 .workspace 下缘、叠层末行贴视口下缘、顶栏名牌贴上缘；
+   实测 1440／390／720 共 27 处被裁（含 27 条元素级 outline-offset:1px 规则，特异性高于全局）。
+   故统一改内描：环画在自身盒内，四边都不受祖先裁剪。!important 只改「已有 outline 的元素」的偏移量，
+   不新增焦点环、不改 outline 颜色与宽度、不改控件尺寸／命中／文案／回调／焦点顺序。 */
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+a:focus-visible, summary:focus-visible, [role='button']:focus-visible { outline-offset: -2px !important; }
