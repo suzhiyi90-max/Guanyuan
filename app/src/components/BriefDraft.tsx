@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, FileWarning, Link2, ScrollText, Stamp, X } from 'lucide-react'
@@ -75,7 +75,22 @@ export function BriefDraft({ state, onClose, onOpenPlan, onOpenReview, onOpenDos
   const available = (Object.keys(kindMeta) as DraftKind[]).filter(kind => drafts[kind])
   const [kind, setKind] = useState<DraftKind>(available[0] ?? 'brief')
   const [gloss, setGloss] = useState(false)
+  const tabRefs = useRef<Partial<Record<DraftKind, HTMLButtonElement | null>>>({})
   const draft = drafts[kind]
+  const moveTab = (event: KeyboardEvent<HTMLDivElement>, target: DraftKind) => {
+    event.preventDefault()
+    setKind(target)
+    tabRefs.current[target]?.focus()
+  }
+  const handleTabKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || available.length === 0) return
+    const index = Math.max(0, available.indexOf(kind))
+    if (event.key === 'Home') return moveTab(event, available[0])
+    if (event.key === 'End') return moveTab(event, available[available.length - 1])
+    const direction = event.key === 'ArrowRight' ? 1 : -1
+    const target = available[(index + direction + available.length) % available.length]
+    moveTab(event, target)
+  }
   const reasons: Record<DraftKind, string> = {
     brief: '尚未签押委牌，无抢护可详',
     petition: '府札未到，无上宪可禀',
@@ -98,17 +113,17 @@ export function BriefDraft({ state, onClose, onOpenPlan, onOpenReview, onOpenDos
           </div>
         </header>
 
-        <div className="brief-tabs" role="tablist" aria-label="文书种类">
+        <div className="brief-tabs" role="tablist" aria-label="文书种类" onKeyDown={handleTabKeys}>
           {(Object.keys(kindMeta) as DraftKind[]).map(item => {
             const ready = Boolean(drafts[item])
-            return <button key={item} role="tab" aria-selected={kind === item} aria-disabled={!ready} disabled={!ready} tabIndex={kind === item ? 0 : -1} onClick={() => setKind(item)} title={ready ? kindMeta[item].note : reasons[item]}>
+            return <button key={item} ref={node => { tabRefs.current[item] = node }} id={`brief-tab-${item}`} role="tab" aria-selected={kind === item} aria-controls="brief-panel" aria-disabled={!ready} disabled={!ready} tabIndex={kind === item ? 0 : -1} onClick={() => setKind(item)} title={ready ? kindMeta[item].note : reasons[item]}>
               {kind === item && ready && <motion.span className="brief-tab-ink" layoutId="brief-tab-ink" transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 390, damping: 34 }} aria-hidden="true" />}
               <span>{kindMeta[item].label}</span><small>{ready ? kindMeta[item].note : reasons[item]}</small>
             </button>
           })}
         </div>
 
-        <div className="brief-body">
+        <div className="brief-body" id="brief-panel" role="tabpanel" aria-labelledby={`brief-tab-${kind}`}>
           {draft ? <>
             <article className={`brief-sheet ${gloss ? 'is-gloss' : ''}`} aria-label={`${kindMeta[kind].label}拟稿`}>
               <div className="brief-mark">拟稿 · 未入卷</div>
