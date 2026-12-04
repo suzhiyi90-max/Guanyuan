@@ -53,6 +53,13 @@ const deskSections = [
   { id: 'log', label: '日志' },
 ] as const
 
+// 案头可点卡片统一键盘激活：role="button" 需同时响应 Enter 与 Space，Space 还要拦住默认滚页。
+const activateOnKey = (handler: () => void) => (event: KeyboardEvent) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  handler()
+}
+
 export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAffairs, onOpenReview, pendingEventTitle, onOpenWorld, reviewAvailable, reviewPending, cluesCount, taskStarted, period, log, state, worldTicks, nextAutonomyLod, onNextAutonomyLodChange, scene, handlers, onOpenPower, onOpenCausality, onLocateWorldDay, onLocateLog, idPrefix = 'main', withDeskIndex = false, guideOpen = false, onGuideDismiss, recentSpots, onRecentJump, onGuidePoint, onGuideReplay, onOpenRumor, onOpenPlace, epiloguePage, onOpenEpiloguePage, reviewOrigin, onBackReviewOrigin, reviewMarks, onOpenFolio, onAwaitInk, narrativeReady = false, narrativeEnabled = false, formalWorld = null, onOpenFormalWorld }: { day: number, onOpenDoc: () => void, onOpenPlan: () => void, onOpenBanquet: () => void, onOpenAffairs: () => void, onOpenReview: () => void, pendingEventTitle: string | null, onOpenWorld: () => void, reviewAvailable: boolean, reviewPending: boolean, cluesCount: number, taskStarted: boolean, period: Period, log: GameLog, state: GameState, worldTicks: readonly NpcWorldTick[], nextAutonomyLod: NpcAutonomyLod, onNextAutonomyLodChange: (lod: NpcAutonomyLod) => void, scene: SceneId, handlers?: PowerHandlers, onOpenPower: () => void, onOpenCausality: () => void, onLocateWorldDay?: (day: number) => void, onLocateLog?: (kind: 'affairs' | 'document' | 'intel') => void, idPrefix?: string, withDeskIndex?: boolean, guideOpen?: boolean, onGuideDismiss?: () => void, recentSpots?: RecentSpot[], onRecentJump?: (spot: RecentSpot) => void, onGuidePoint?: (target: FocusTarget) => void, onGuideReplay?: () => void, onOpenRumor?: (target: 'street' | 'intel') => void, onOpenPlace?: (id: PlaceId) => void, epiloguePage?: number, onOpenEpiloguePage?: () => void, reviewOrigin?: ReviewOrigin, onBackReviewOrigin?: () => void, reviewMarks?: PlaceId[], onOpenFolio?: (key: FolioKey) => void, onAwaitInk?: () => void, narrativeReady?: boolean, narrativeEnabled?: boolean, formalWorld?: FormalWorldView | null, onOpenFormalWorld?: () => void }) {
   // 场合决定有效身份：在签押房是正印官，在东堤是河工主持人，在夜书房只是私第里的官。
   const powerContext: PowerContext = scene === 'river' ? 'river' : scene === 'study' ? 'study' : 'seat'
@@ -98,6 +105,13 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
   const inspectedState = inspectedDay < day ? '已过' : inspectedDay === day ? '今日' : '未到'
   // 与真实跨日共用同一确定性计划；这里只读预排，不发布事件，也不展示行动成败。
   const nextAutonomyTick = day >= 11 ? null : planNpcWorldTick(state, day + 1, nextAutonomyLod)
+  // 案头四张可点卡片共用同一套进出：减少动态效果时直接落到终态，不闪一帧透明。
+  const cardMotion = {
+    initial: reduceMotion ? false : { opacity: 0, y: 10 },
+    animate: { opacity: 1, y: 0 },
+    exit: { opacity: 0, y: reduceMotion ? 0 : -6 },
+    transition: { duration: reduceMotion ? 0 : .24 },
+  }
   return (
     <aside className="today-aside" ref={deskAsideRef} data-desk-active={deskSection}>
       {<nav className="desk-index" aria-label={idPrefix === 'main' ? '案头四签' : '掌上案头四签'}>
@@ -124,27 +138,29 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
       <NpcAutonomyPaper ticks={worldTicks} nextLod={nextAutonomyLod} nextTick={nextAutonomyTick} onNextLodChange={onNextAutonomyLodChange} />
       <OutcomeSlip state={state} onOpen={onOpenCausality} />
       <PowerBrief key={powerContext} state={state} context={powerContext} handlers={handlers} onOpen={onOpenPower} />
-      {pendingEventTitle && <motion.section className="official-letter is-world" onClick={onOpenWorld} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenWorld()} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <span className="official-seal">报</span>
-        <div><span>{pendingEventTitle}</span><p>有一件未决的事 · 点开再定 不会自动推进</p></div>
-        <ChevronRight size={16} />
-        <i className="official-dot" />
-      </motion.section>}
-      {reviewAvailable && <motion.section className="official-letter" onClick={onOpenReview} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenReview()} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24 }}>
-        <span className="official-seal">查</span>
-        <div><span>上宪来文</span><p>知府批 · 委员覆勘 料价再核</p></div>
-        <ChevronRight size={16} />
-        {reviewPending && <i className="official-dot" />}
-      </motion.section>}
-      {onAwaitInk && <motion.section className={`official-letter is-narration ${narrativeReady ? 'is-ready' : ''}`} onClick={onAwaitInk} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onAwaitInk()} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .24 }} aria-label={narrativeReady ? '候一笔新的叙述' : '备笔 · 开启 AI 叙事'}>
-        <span className="official-seal">笔</span>
-        <div><span>{narrativeReady ? '案上候墨' : '叙事笔墨 · 未备'}</span><p>{narrativeReady ? '模型只写叙述 · 判定与存档仍在本地' : narrativeEnabled ? '已开 · 尚未填钥匙 点开即备' : '可选的一支笔 · 不开也完全照旧可玩'}</p></div>
-        <ChevronRight size={16} />
-        {narrativeReady && <i className="official-dot" />}
-      </motion.section>}
-      <section className="event-invitation" onClick={onOpenBanquet} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpenBanquet()}>
+      <AnimatePresence>
+        {pendingEventTitle && <motion.section key="desk-world" className="official-letter is-world" onClick={onOpenWorld} role="button" tabIndex={0} onKeyDown={activateOnKey(onOpenWorld)} {...cardMotion}>
+          <span className="official-seal">报</span>
+          <div><span>{pendingEventTitle}</span><p>有一件未决的事 · 点开再定 不会自动推进</p></div>
+          <ChevronRight size={16} />
+          <i className="official-dot" />
+        </motion.section>}
+        {reviewAvailable && <motion.section key="desk-review" className="official-letter" onClick={onOpenReview} role="button" tabIndex={0} onKeyDown={activateOnKey(onOpenReview)} {...cardMotion}>
+          <span className="official-seal">查</span>
+          <div><span>上宪来文</span><p>知府批 · 委员覆勘 料价再核</p></div>
+          <ChevronRight size={16} />
+          {reviewPending && <i className="official-dot" />}
+        </motion.section>}
+        {onAwaitInk && <motion.section key="desk-narration" className={`official-letter is-narration ${narrativeReady ? 'is-ready' : ''}`} onClick={onAwaitInk} role="button" tabIndex={0} onKeyDown={activateOnKey(() => { onAwaitInk?.() })} {...cardMotion} aria-label={narrativeReady ? '候一笔新的叙述' : '备笔 · 开启 AI 叙事'}>
+          <span className="official-seal">笔</span>
+          <div><span>{narrativeReady ? '案上候墨' : '叙事笔墨 · 未备'}</span><p>{narrativeReady ? '模型只写叙述 · 判定与存档仍在本地' : narrativeEnabled ? '已开 · 尚未填钥匙 点开即备' : '可选的一支笔 · 不开也完全照旧可玩'}</p></div>
+          <ChevronRight size={16} />
+          {narrativeReady && <i className="official-dot" />}
+        </motion.section>}
+      </AnimatePresence>
+      <motion.section className="event-invitation" onClick={onOpenBanquet} role="button" tabIndex={0} onKeyDown={activateOnKey(onOpenBanquet)} {...cardMotion}>
         <div className="invitation-mark">夜</div><div><span>桑宅接风帖</span><p>{period === '夜' ? '灯已点上，今夜须作个取舍' : '今夜 · 私囊、人情与旧欠'}</p></div><ChevronRight size={16} />
-      </section>
+      </motion.section>
       <section className="flood-calendar" id={`${idPrefix}-anchor-calendar`} data-desk-section="calendar"><header><h3>一汛日程</h3><span>{day >= 11 ? '汛后善后' : day >= 9 ? '洪峰已至' : `距洪峰 ${9 - day} 日`}</span></header>{fixedEvents.map(event => {
         const current = event.day === day
         const passed = event.day < day
