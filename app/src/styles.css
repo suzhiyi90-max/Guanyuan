@@ -8362,3 +8362,45 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
 .save-folio-formal .save-folio-trail-toggle { min-height: 36px; margin-top: 5px; padding: 3px 9px; border: 1px dotted #b58a4266; background: #b58a4208; color: var(--ink-2); font: 8px var(--serif); }
 .save-folio-formal .save-folio-trail-toggle:hover { color: var(--cinnabar-dark); }
 .save-folio-formal .save-folio-act { justify-self: start; margin-top: 3px; }
+
+/* FE-153：叠层（抽屉 / 弹层 / 面板）内触控命中补到 44px；桌面 hover:hover 零变化。
+   置于文件末：与既有 ≤1220 / ≤700 特化规则同特异性时以本块为准。
+   宽度仍按内容，与 FE-149 顶栏五印同口径；不改文案、回调、命令、事件与投影。 */
+@media (hover: none) {
+  /* 叠层内主 / 次按钮、文字链与则例引用 */
+  .overlay-backdrop .primary-button, .overlay-backdrop .outline-button { min-height: 44px; }
+  .overlay-backdrop .text-link, .overlay-backdrop .rb-why-link { min-height: 44px; }
+  /* 折叠摘要：掌上案头「看依据」与证据板「来源钉」 */
+  .docket-why > summary, .chain-source-pin > summary { min-height: 44px; }
+  /* 回原处纸签：叠层与志向纸同源 */
+  .overlay-backdrop .folio-slip.is-compact, .prologue .folio-slip.is-compact { min-height: 44px; }
+  /* 权界纸：禁则「去」与回声四签 */
+  .pw-prohibition > button { min-width: 44px; min-height: 44px; }
+  .pw-echo-tabs > button { min-height: 44px; }
+  /* 阅览偏好面板：收起、字号 / 墨色签、静音与总音量 */
+  .read-prefs-head button { min-width: 44px; min-height: 44px; }
+  .read-prefs-chips > button { height: auto; min-height: 44px; }
+  .read-mute { min-height: 44px; }
+  .read-volume { height: 44px; }
+  /* 舆图：折页、节点与城郭地点；路段命中按笔画宽度计（透明命中线加粗，可见墨线不动） */
+  .atlas-fold-toggle { min-height: 44px; }
+  .overlay-backdrop .atlas-node, .overlay-backdrop .city-location-node { min-height: 44px; }
+  .atlas-route-hit { stroke-width: 44px; }
+  /* 世界事件卡：十日日签与曝光展开 */
+  .world-date-rail > button { height: auto; min-height: 44px; }
+  .world-exposure-toggle { min-height: 44px; }
+  /* 因果纸：来源签与回原处 */
+  .causal-source { min-height: 44px; }
+  .causal-evidence-row > button { min-height: 44px; }
+  /* 拟稿：文种页签 */
+  .brief-tabs > button { min-height: 44px; }
+  /* 人物卷 / 章末 / 抢护委牌 / 地点纸 / 志向纸存档 / 首启三件事书签 */
+  .first-run-bookmark { min-height: 44px; }
+  .name-card-flip { min-height: 44px; }
+  .career-folio-corner { min-height: 44px; }
+  .career-heading .folio-head.is-grand { min-height: 44px; }
+  .guarantee-check { min-height: 44px; }
+  .location-switch > button { min-height: 44px; }
+  .location-anchor { min-height: 44px; }
+  .save-folio-head { min-height: 44px; }
+}
