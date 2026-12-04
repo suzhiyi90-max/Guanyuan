@@ -7633,6 +7633,13 @@ button.profile-accum-group:hover { background: #fff8e9; border-color: #b9a583; }
   .paper-action, .calendar-row { min-height: 44px; }
   .recent-slips li > button, .place-trail > ol > li > button, .rumor-stops > li > button { min-height: 44px; }
   .top-hud .hud-actions > button { min-height: 44px; }
+  /* FE-151：案卷（文书）卷触控命中补到 44px——文书四视图页签、印目录、检阅动作与文种卡回链。 */
+  .document-tabs { min-height: 44px; }
+  .document-tabs button { min-height: 44px; }
+  .dossier-registry-print { min-height: 44px; min-width: 44px; }
+  .dossier-inspector-actions > .primary-button { min-height: 44px; }
+  .dossier-inspector-actions .text-link, .doc-kind footer .text-link { min-height: 44px; }
+  .document-folio-strip .folio-head { min-height: 44px; }
 }
 
 /* FE-143：人情簿缺图保留界面原 grain 底样（4246 组）；图到位才整幅 cover 盖过。 */
