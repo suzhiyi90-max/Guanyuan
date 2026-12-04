@@ -13,7 +13,7 @@
   --ink-0: #1c1a17;
   --ink-1: #2e2a24;
   --ink-2: #5a5145;
-  --ink-3: #857a69;
+  --ink-3: #6b6153;
   --cinnabar: #a33a2b;
   --cinnabar-dark: #7e2a20;
   --indigo: #2e4756;
@@ -8417,3 +8417,59 @@ button.archive-node:hover { border-color: var(--cinnabar); color: var(--cinnabar
    不新增焦点环、不改 outline 颜色与宽度、不改控件尺寸／命中／文案／回调／焦点顺序。 */
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
 a:focus-visible, summary:focus-visible, [role='button']:focus-visible { outline-offset: -2px !important; }
+
+/* FE-156：色彩对比度（WCAG AA）——次级墨色与印章小字在纸面上长期不达 4.5:1。
+   实测（1440、六卷、截图像素采样）479 处红项，主因是 --ink-3 与三枚印章小字的 opacity 折算：
+   ① --ink-3 由 #857a69 调深到 #6b6153（原值在 #ece4d4～#fcf4ec 纸面上只有 3.3～3.9）；
+   ② .power-seal / .read-seal 小字原 opacity .72 把靛色折成 #677881（4.2），抬到 .9；
+   ③ .rule-seal 小字原 opacity .72 把告警色折成 #aa8662（3.1），改用不透明深告警色 #7d4f24；
+   ④ 青瓷色作文字（可 / 信 两枚印签）原 #778a7b 只有 3.1～3.4，文字用法改 #5d6f61。
+   只改文字前景色与既有透明度，不动尺寸、命中、文案、回调、命令、事件与投影。 */
+.power-seal small, .read-seal small { opacity: .9; }
+.rule-seal small { opacity: 1; color: #7d4f24; }
+.pw-tier[data-tier='可'] .pw-tier-seal, .pw-aside-row[data-tier='可'] .pw-tier-seal, .pw-strip-row[data-tier='可'] .pw-tier-seal,
+.pw-impression[data-kind='trust'] .pw-impression-seal { color: #5d6f61; }
+/* ⑤ 散落的硬编码淡墨（#7c7467 / #968b7a / #9b8d76 / #9b907e / #b5a68d / #a3957d / #a1927c / #aa9878）
+   在纸面上只有 1.8～3.9，统一改用已调深的 --ink-3；不改字号、不改层级、不动 hover / active 语义。 */
+.calendar-row, .calendar-row small { color: var(--ink-3); }
+.presence-ambient, .docket-done, .scene-presence-row > b.is-unknown { color: var(--ink-3); }
+.period-track > div { color: var(--ink-3); }
+.gift-entry > span:not(.gift-select-ink) { color: var(--ink-3); }
+.money-equation > i { color: var(--ink-3); }
+.pw-audience[data-stance='未详'] .pw-stance { color: var(--ink-3); }
+.selection-placeholder svg { color: var(--ink-3); }
+/* ⑥ 金色 / 赭色底签上的字：底色实采 #ccb48c～#ecc484（亮度 0.47～0.60），--ink-3 只有 3.0～4.1，
+   朱砂只有 3.6～4.5；底签不改色，只把签上的字提到 --ink-1 / --cinnabar-dark。 */
+.read-across.is-strip .read-across-strip-head > span { color: var(--cinnabar-dark); }
+.read-across.is-strip .read-across-strip-head > small,
+.read-across.is-strip .read-across-strip-grid > button > i,
+.read-across.is-strip .read-across-strip-grid > button > span,
+.read-across.is-strip .read-across-strip-grid > button > small { color: var(--ink-1); }
+.doc-kind > header > i, .doc-kind > footer > button.text-link { color: var(--cinnabar-dark); }
+.doc-kind > header > span, .doc-kind > footer > span { color: var(--ink-1); }
+.first-run-slip .first-run-head > small, .first-run-slip .first-run-head > span { color: var(--ink-1); }
+.first-run-slip .first-run-point { color: var(--cinnabar-dark); }
+.money-equation.money-ledger-strip button.money-number > em,
+.money-equation.money-ledger-strip span { color: var(--ink-1); }
+.doc-kind-chain > header .eyebrow { color: var(--ink-1); }
+.life-account-inspector > header > b { color: var(--cinnabar-dark); }
+/* ⑦ 空态 / 未详 / 附注里的硬编码淡墨（#8a7f6c / #a1927c / #a89b86）改用 --ink-3；
+   生活空间页签副标原 opacity .65 把 --ink-3 折成 #9b9183（2.6），改为不透明（字号差仍承担层级）。 */
+.pw-audience.is-blank > p, .pw-echo-note span, .pw-tag.is-blank b, .pw-action-trace.is-blank { color: var(--ink-3); }
+.life-space-tabs > button > small { opacity: 1; }
+/* ⑧ 另一批金色底签（实采 #dcccac～#ecdcb4）：首启三件事、料账条、文种卡副题、最近看过、阶段轨已过节点、
+   抢护进度、人情名帖副标与深度签——底签不改色，只把签上的字提到 --ink-1 / --cinnabar-dark。 */
+.first-run-slip small, .first-run-slip .first-run-later,
+.money-equation.money-ledger-strip small,
+.doc-kind h4 small,
+.recent-slips > header > small,
+.doc-kind-chain > header > span.chain-note, .doc-kind-foot > span,
+.stage-track > button.stage-node.passed > b,
+.task-progress-head > b > small, .task-progress-head > span, .task-running > small,
+.person-card .person-card-title > small, .person-card .person-card-bottom > span { color: var(--ink-1); }
+.person-card .depth-tag, .money-equation .ledger-report-open { color: var(--cinnabar-dark); }
+.money-equation .report-pending-button, .life-account-inspector > small, .task-progress > small { color: var(--ink-1); }
+/* 残余（未改，须 owner 定方向）：已过日与并置视图用 opacity 弱化整块
+   （.calendar-row.passed .5、.world-day-rail > button.passed .52、
+   .ledger-section:has([data-active='compare']) .material-ledger .58），
+   opacity 把前景与底色同时拉近，提到 4.5:1 等于取消弱化；另 .scene-presence 半透明面板叠在场景美术上。 */
