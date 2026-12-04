@@ -108,7 +108,7 @@ export function TodayAside({ day, onOpenDoc, onOpenPlan, onOpenBanquet, onOpenAf
       {formalWorld && <div className="formal-world-strip" data-formal-state={formalWorld.state} title={formalWorld.detail}>
         <b>{formalWorld.scope}</b>
         <span>{formalWorld.headline}</span>
-        {onOpenFormalWorld && <button type="button" onClick={onOpenFormalWorld} aria-label="检阅正式开局卷">检阅</button>}
+        {onOpenFormalWorld && <button type="button" onClick={() => onOpenFormalWorld()} aria-label="检阅正式开局卷">检阅</button>}
       </div>}
       {guideOpen && onGuideDismiss && <FirstRunSlip onDismiss={onGuideDismiss} onPoint={withDeskIndex ? undefined : onGuidePoint} />}
       <section className="urgent-paper" id={`${idPrefix}-anchor-urgent`} data-desk-section="urgent">

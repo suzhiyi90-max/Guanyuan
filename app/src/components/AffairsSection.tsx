@@ -14,7 +14,7 @@ import type { SectionId, TaskStage } from '../types'
 import { npcAutonomyOutcomeLabel, type NpcWorldTick } from '../game/npc-autonomy'
 import { formatWorldMoment, type EventTimeReading } from '../game/event-times'
 import { previewFixtureLabel } from '../game/region-scope'
-import type { FormalWorldView } from '../game/formal-world-status'
+import type { FormalWorldReturnTarget, FormalWorldView } from '../game/formal-world-status'
 
 const stages: Array<{ id: TaskStage; label: string; hint: string }> = [
   { id: '起', label: '起', hint: '接呈立案' },
@@ -76,7 +76,7 @@ interface Props {
   eventTimes?: Readonly<Record<string, EventTimeReading>>
   /** P7b 交接：正式开局卷只读状态；未立时为 missing，不占事务盘版面。 */
   formalWorld?: FormalWorldView | null
-  onOpenFormalWorld?: (documentId?: string | null) => void
+  onOpenFormalWorld?: (target?: FormalWorldReturnTarget) => void
 }
 
 export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [], eventTimes, formalWorld = null, onOpenFormalWorld }: Props) {
@@ -358,7 +358,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   data-exam-stage={formalWorld.exam.stage}
                   data-exam-outcome={formalWorld.exam.outcome ?? ''}
                   data-exam-result-ready={formalWorld.exam.resultReady === null ? undefined : String(formalWorld.exam.resultReady)}
-                  onClick={() => onOpenFormalWorld()}
+                  onClick={() => onOpenFormalWorld({ kind: 'exam' })}
                   initial={{ opacity: 0, y: reduceMotion ? 0 : -5 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: reduceMotion ? 0 : -3 }}
@@ -389,7 +389,11 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 data-document-archived={formalWorld.documentArchived}
                 data-document-latest-id={formalWorld.documentLatestId ?? ''}
                 data-report-state={formalWorld.reportLabel ? 'reported' : 'fresh'}
-                onClick={() => onOpenFormalWorld(formalWorld.documentLatestId)}
+                onClick={() => onOpenFormalWorld(formalWorld.documentLatestId
+                  ? { kind: 'document', documentId: formalWorld.documentLatestId }
+                  : formalWorld.reportLabel
+                    ? { kind: 'report' }
+                    : undefined)}
               >
                 <ScrollText size={15} />
                 <div>

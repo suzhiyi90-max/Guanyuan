@@ -159,6 +159,24 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
 
+  // 零文书但已报部：事务盘文书行仍应把玩家带到报部结果，而不是只开长卷。
+  await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
+  const reportLine = page.locator('.affairs-side [data-formal-documents]')
+  await reportLine.waitFor({ state: 'visible' })
+  assert(await reportLine.getAttribute('data-document-total') === '0', '本报部回卷路径应保持零文书')
+  await reportLine.click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+  await page.waitForFunction(() => {
+    const target = document.activeElement
+    const body = document.querySelector('.p7b-opening-body')
+    if (target?.getAttribute('data-return-target') !== 'report' || target?.getAttribute('data-report-result') !== 'actual' || !body) return false
+    const targetRect = target.getBoundingClientRect()
+    const bodyRect = body.getBoundingClientRect()
+    return targetRect.top >= bodyRect.top && targetRect.bottom <= bodyRect.bottom
+  }, null, { timeout: 5000 })
+  await page.getByRole('button', { name: '收起正式开局卷' }).click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+
   await page.locator('.goal-seal').click()
   await page.locator('.save-folio').waitFor({ state: 'visible' })
   await page.locator('.save-folio-head').click()

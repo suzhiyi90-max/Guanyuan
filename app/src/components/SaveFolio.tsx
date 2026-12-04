@@ -340,7 +340,7 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                     </>
                   )}
                   <p className="save-folio-formal-note">与预览档分库（guanyuan-w6-runtime）：不导出、不删除、不迁移；本栏只读。</p>
-                  {onOpenFormalWorld && <button type="button" className="save-folio-act" onClick={onOpenFormalWorld}>检阅开局卷</button>}
+                  {onOpenFormalWorld && <button type="button" className="save-folio-act" onClick={() => onOpenFormalWorld()}>检阅开局卷</button>}
                 </section>
               )}
 

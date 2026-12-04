@@ -141,6 +141,7 @@ try {
   await examLine.click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
   await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'candidate')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-return-target') === 'exam', null, { timeout: 5000 })
 
   const rows = await examRows(worldId)
   const exam = rows.filter(event => event.kind.startsWith('exam.'))
@@ -167,7 +168,8 @@ try {
   assert(await reopened.getAttribute('data-exam-stage') === 'candidate'
     && flat(await reopened.innerText()).includes('已放榜 · 候补候选')
     && await reopened.locator('[data-exam-action]').count() === 0
-    && await page.evaluate(() => document.activeElement?.getAttribute?.('data-exam-result') !== 'outcome'),
+    && await page.evaluate(() => document.activeElement?.getAttribute?.('data-exam-result') !== 'outcome'
+      && document.activeElement?.getAttribute?.('data-return-target') !== 'exam'),
   '刷新后科举结果未从同一账本恢复，或普通重开抢走焦点')
   assert((await examRows(worldId)).length === 9, '刷新或重开追加了事件')
 

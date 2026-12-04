@@ -29,6 +29,7 @@ import type { PlayerGenesisRequest } from '../application/world/genesis'
 import { p7bParameterRegistry, p7bParameterStatusLabels } from '../game/p7b-parameter-registry'
 import { readCommandRefusal } from '../game/command-refusal'
 import { readOpeningFailure } from '../game/opening-feedback'
+import type { FormalWorldReturnTarget } from '../game/formal-world-status'
 
 type OpeningView =
   | { readonly status: 'loading' }
@@ -169,7 +170,7 @@ function P7bDecisionReviewPanel({ title, detail, note, pending, confirmLabel, re
   )
 }
 
-export function P7bOpening({ initialDocumentId = null, onClose, returnContext, onReturnContext }: { initialDocumentId?: string | null, onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+export function P7bOpening({ returnTarget = null, onClose, returnContext, onReturnContext }: { returnTarget?: FormalWorldReturnTarget | null, onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
   const [view, setView] = useState<OpeningView>({ status: 'loading' })
@@ -319,21 +320,33 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
 
-  // 事务盘「最近文书」入口只在首次可读回执时定位一次；后续刷新不重复滚动。
+  // 事务盘回卷只在首次可读回执时定位一次；后续刷新不重复滚动或抢焦。
   useEffect(() => {
-    if (!initialDocumentId || !receipt || returnLocationHandled.current) return
-    const document = receipt.documentBoard.documents.find(item => item.id === initialDocumentId)
-    if (!document) return
+    if (!returnTarget || !receipt || returnLocationHandled.current) return
+    let highlight: string
+    if (returnTarget.kind === 'document') {
+      if (!receipt.documentBoard.documents.some(item => item.id === returnTarget.documentId)) return
+      highlight = returnTarget.documentId
+    } else if (returnTarget.kind === 'report') {
+      if (!receipt.documentBoard.reports[0]) return
+      highlight = 'report'
+    } else {
+      highlight = 'exam'
+    }
     const frame = requestAnimationFrame(() => {
-      const target = documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(initialDocumentId)}"]`)
+      const target = returnTarget.kind === 'exam'
+        ? examChainRef.current
+        : returnTarget.kind === 'report'
+          ? reportResultRef.current
+          : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(returnTarget.documentId)}"]`)
       if (!target) return
       returnLocationHandled.current = true
       target.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
       target.focus({ preventScroll: true })
-      setReturnHighlight(initialDocumentId)
+      setReturnHighlight(highlight)
     })
     return () => cancelAnimationFrame(frame)
-  }, [initialDocumentId, receipt, reduceMotion])
+  }, [returnTarget, receipt, reduceMotion])
   useEffect(() => {
     if (!returnHighlight) return
     const timer = window.setTimeout(() => setReturnHighlight(null), reduceMotion ? 0 : 1800)
@@ -607,7 +620,7 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
                 <P7bCommandErrorNotice error={goalError} subject="志向" onReload={() => void reload()} />
               </section>
 
-              <section ref={examChainRef} className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
+              <section ref={examChainRef} className="p7b-exam-chain" tabIndex={-1} data-return-target="exam" data-return-highlight={returnHighlight === 'exam' ? 'true' : undefined} data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
                 <header>
                   <GraduationCap size={16} />
                   <b id="p7b-exam-chain-title">科举 · 未定科次</b>
@@ -777,7 +790,7 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
                       <small>{reported ? `已报部 seq ${reported.seq}` : '两口径待选 · 只入卷一条'}</small>
                     </header>
                     {reported ? (
-                      <p ref={reportResultRef} className="p7b-report-done" data-report-seq={reported.seq} data-report-result={reported.choice} tabIndex={-1}>
+                      <p ref={reportResultRef} className="p7b-report-done" data-return-target="report" data-return-highlight={returnHighlight === 'report' ? 'true' : undefined} data-report-seq={reported.seq} data-report-result={reported.choice} tabIndex={-1}>
                         已报部 <b>{reported.label}</b> · {reported.at ?? '时点不可投影'}
                         <span>一经报部不再改口；账本只留这一句选择，差额性质未定，不改证据与真相。</span>
                       </p>

@@ -29,6 +29,12 @@ export interface FormalExamSummary {
   readonly detail: string
 }
 
+/** 事务盘回卷的一次性定位目标；null 表示普通检阅，从卷首开始。 */
+export type FormalWorldReturnTarget =
+  | { readonly kind: 'document'; readonly documentId: string }
+  | { readonly kind: 'exam' }
+  | { readonly kind: 'report' }
+
 export interface FormalWorldView {
   readonly state: FormalWorldState
   /** 作用域标签（由 region-scope 的正式不变量拼装），与预览夹具标签并列展示，不参与判定。 */
