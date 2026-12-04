@@ -8469,6 +8469,9 @@ a:focus-visible, summary:focus-visible, [role='button']:focus-visible { outline-
 .person-card .person-card-title > small, .person-card .person-card-bottom > span { color: var(--ink-1); }
 .person-card .depth-tag, .money-equation .ledger-report-open { color: var(--cinnabar-dark); }
 .money-equation .report-pending-button, .life-account-inspector > small, .task-progress > small { color: var(--ink-1); }
+/* ⑨ 390 档补测补出两处：料账条运算符与差额数在 #dcccac 底上（3.84 / 4.15），一并提到 --ink-1 / --cinnabar-dark。 */
+.money-equation.money-ledger-strip > i { color: var(--ink-1); }
+.money-equation .money-gap b { color: var(--cinnabar-dark); }
 /* 残余（未改，须 owner 定方向）：已过日与并置视图用 opacity 弱化整块
    （.calendar-row.passed .5、.world-day-rail > button.passed .52、
    .ledger-section:has([data-active='compare']) .material-ledger .58），
