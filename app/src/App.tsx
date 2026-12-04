@@ -305,6 +305,34 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     return () => window.removeEventListener('keydown', handleKey)
   }, [overlay])
 
+  // FE-154：叠层焦点链——记下「从无叠层到有叠层」那一刻的焦点控件，叠层全退且焦点落到 body 时归还。
+  // 二级叠层（履历→章末、舆图→地点纸）打开时原触发器随上一层卸载，useOverlayDialog 的来源已失效，须由本链兜底。
+  const overlayOriginRef = useRef<HTMLElement | null>(null)
+  const prevOverlayRef = useRef<OverlayId>(null)
+  useEffect(() => {
+    const prev = prevOverlayRef.current
+    if (prev === null && overlay !== null) {
+      const active = document.activeElement
+      overlayOriginRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+    }
+    prevOverlayRef.current = overlay
+    if (prev !== null && overlay === null) {
+      const origin = overlayOriginRef.current
+      overlayOriginRef.current = null
+      if (!origin || !origin.isConnected) return
+      // 退场动画期间叠层仍在 DOM、焦点仍在其内，须等其真正卸载（焦点落到 body）再归还；期间若又有新叠层接上即停。
+      let tries = 0
+      const restore = () => {
+        if (prevOverlayRef.current !== null) return
+        const active = document.activeElement
+        if (active === origin) return
+        if (!active || active === document.body) { origin.focus({ preventScroll: true }); return }
+        if (tries < 40) { tries += 1; requestAnimationFrame(restore) }
+      }
+      requestAnimationFrame(restore)
+    }
+  }, [overlay])
+
   // FE-093：统一开卷入口。focus 只作一次性的批阅提示，不写存档、不改选证。
   const openDocument = (nextMode: DocMode, focus: string | null = null) => {
     setDocFocusHint(focus)
