@@ -49,6 +49,11 @@ type P7bSuccessFocus =
   | { readonly kind: 'document'; readonly documentId: string }
   | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
+type P7bLeaveRequest = {
+  readonly documentIds: readonly string[]
+  readonly leave: () => void
+}
+
 type OpeningSection = 'goal' | 'exam' | 'documents' | 'report' | 'trail'
 
 const openingSections: ReadonlyArray<{ readonly id: OpeningSection; readonly label: string }> = [
@@ -112,11 +117,13 @@ function P7bCommandErrorNotice({ error, subject, onReload }: {
   )
 }
 
-function P7bDecisionReviewPanel({ title, detail, note, pending, confirmLabel, reviewAttribute, confirmAttribute, cancelAttribute, attributeValue, onConfirm, onCancel }: {
+function P7bDecisionReviewPanel({ title, detail, note, pending, restoreOpenerFocus = true, confirmLabel, reviewAttribute, confirmAttribute, cancelAttribute, attributeValue, onConfirm, onCancel }: {
   readonly title: string
   readonly detail: string
   readonly note?: string | null
   readonly pending: boolean
+  /** 离开复核取消后由调用方把焦点送回原草稿，不回落到出口按钮。 */
+  readonly restoreOpenerFocus?: boolean
   readonly reviewAttribute: string
   readonly confirmAttribute: string
   readonly cancelAttribute: string
@@ -136,7 +143,7 @@ function P7bDecisionReviewPanel({ title, detail, note, pending, confirmLabel, re
     const frame = requestAnimationFrame(() => cancelRef.current?.focus({ preventScroll: true }))
     return () => {
       cancelAnimationFrame(frame)
-      if (openerRef.current?.isConnected) requestAnimationFrame(() => openerRef.current?.focus({ preventScroll: true }))
+      if (restoreOpenerFocus && openerRef.current?.isConnected) requestAnimationFrame(() => openerRef.current?.focus({ preventScroll: true }))
     }
   }, [])
 
@@ -197,6 +204,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   const [reportPending, setReportPending] = useState<LedgerReportChoice | null>(null)
   const [reportError, setReportError] = useState<P7bCommandError | null>(null)
   const [decisionReview, setDecisionReview] = useState<P7bDecisionReview | null>(null)
+  const [leaveRequest, setLeaveRequest] = useState<P7bLeaveRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
   const [goalPending, setGoalPending] = useState(false)
@@ -247,6 +255,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     setGoalError(null)
     setExamError(null)
     setDecisionReview(null)
+    setLeaveRequest(null)
     setGoalOptionsOpen(false)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
@@ -356,7 +365,45 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
 
+  const requestLeave = useCallback((leave: () => void) => {
+    if (documentPending) return
+    const documentIds = Object.entries(documentNotes)
+      .filter(([documentId, note]) => note.trim().length > 0
+        && receipt?.documentBoard.documents.some(document => document.id === documentId && document.canDecide) === true)
+      .map(([documentId]) => documentId)
+    if (documentIds.length === 0) {
+      leave()
+      return
+    }
+    setDecisionReview(null)
+    setLeaveRequest({ documentIds, leave })
+  }, [documentNotes, receipt, documentPending])
+
+  const cancelLeave = useCallback(() => {
+    const firstDocumentId = leaveRequest?.documentIds[0]
+    setLeaveRequest(null)
+    if (!firstDocumentId) return
+    const documentNode = documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(firstDocumentId)}"]`)
+    if (documentNode) revealSection(documentNode, 'center')
+    requestAnimationFrame(() => {
+      documentListRef.current?.querySelector<HTMLTextAreaElement>(`[data-document-id="${CSS.escape(firstDocumentId)}"] [data-document-note]`)?.focus({ preventScroll: true })
+    })
+  }, [leaveRequest])
+
   useEffect(() => {
+    if (!leaveRequest) return
+    const frame = requestAnimationFrame(() => {
+      const firstDocumentId = leaveRequest.documentIds[0]
+      if (!firstDocumentId) return
+      const target = documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(firstDocumentId)}"]`)
+      if (target) revealSection(target, 'center')
+      target?.querySelector<HTMLButtonElement>('[data-leave-cancel]')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [leaveRequest])
+
+  useEffect(() => {
+    if (!receipt) return
     const scroller = dialogRef.current
     if (!scroller || !receipt) return
     let frame = 0
@@ -510,7 +557,10 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     setDocumentError(null)
     const result = await decideP7bOpeningDocument(review.documentId, review.action, review.note, receipt?.streamHead)
     applyDocumentResult(result, review.documentId)
-    if (result.status === 'committed' || result.receipt) setDecisionReview(null)
+    if (result.status === 'committed' || result.receipt) {
+      setDecisionReview(null)
+      setLeaveRequest(null)
+    }
     if (result.status === 'committed') {
       setDocumentNotes(current => {
         const next = { ...current }
@@ -549,13 +599,34 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   }
 
   return (
-    <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <motion.article ref={dialogRef} className="p7b-opening-paper" role="dialog" aria-modal="true" aria-labelledby="p7b-opening-title" tabIndex={-1} initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }} transition={{ type: 'spring', stiffness: 230, damping: 28 }}>
+    <motion.section className="overlay-backdrop p7b-opening-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .18 }} onMouseDown={event => { if (event.target === event.currentTarget) requestLeave(onClose) }}>
+      <motion.article
+        ref={dialogRef}
+        className="p7b-opening-paper"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="p7b-opening-title"
+        tabIndex={-1}
+        initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
+        transition={{ type: 'spring', stiffness: 230, damping: 28 }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (leaveRequest) {
+            if (!documentPending) cancelLeave()
+          } else {
+            requestLeave(onClose)
+          }
+        }}
+      >
         <header className="p7b-opening-head">
           <div><span className="eyebrow">P7b / 正式开局 · canonical genesis</span><h2 id="p7b-opening-title" tabIndex={-1}>嘉靖二年，从沛县起卷。</h2><p>正式世界、玩家与科举最小链共用同一账本；任官、关系与完整官场仍未开放，县治、县界、河段、设施、地图与官员辖权继续留白。</p></div>
           <div className="p7b-opening-head-actions">
-            {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={onReturnContext} />}
-            <button type="button" className="icon-button" onClick={onClose} aria-label="收起正式开局卷"><X size={20} /></button>
+            {returnContext && onReturnContext && <FolioSlip compact mark="回" label={returnContext.label} detail={returnContext.detail} onClick={() => requestLeave(onReturnContext)} />}
+            <button type="button" className="icon-button" onClick={() => requestLeave(onClose)} aria-label="收起正式开局卷"><X size={20} /></button>
           </div>
         </header>
 
@@ -824,7 +895,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                                 rows={3}
                                 maxLength={P7B_DOCUMENT_NOTE_MAX_LENGTH}
                                 value={documentNotes[document.id] ?? ''}
-                                disabled={configReadOnly || documentPending !== null || (decisionReview?.kind === 'document' && decisionReview.documentId === document.id)}
+                                disabled={configReadOnly || documentPending !== null || leaveRequest !== null || (decisionReview?.kind === 'document' && decisionReview.documentId === document.id)}
                                 placeholder="只记你亲手写下的批语；空白仍记为未知"
                                 onChange={event => setDocumentNotes(current => ({ ...current, [document.id]: event.target.value }))}
                               />
@@ -847,6 +918,35 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                                     confirmLabel={decisionReview.action === 'endorsed' ? '确认批准' : '确认驳回'}
                                     onConfirm={() => void decide(decisionReview)}
                                     onCancel={() => setDecisionReview(null)}
+                                  />
+                                )}
+                              </AnimatePresence>
+                              <AnimatePresence initial={false}>
+                                {leaveRequest?.documentIds[0] === document.id && (
+                                  <P7bDecisionReviewPanel
+                                    key="leave-document-draft"
+                                    title="舍弃未入卷批语并离开"
+                                    detail={`这份批语尚未写入账本。离开后本次文字将被舍弃${leaveRequest.documentIds.length > 1 ? `，另有 ${leaveRequest.documentIds.length - 1} 份未提交批语也会一并舍弃` : ''}；已入卷的流转与批语不受影响。`}
+                                    note={documentNotes[document.id] ?? ''}
+                                    pending={false}
+                                    restoreOpenerFocus={false}
+                                    reviewAttribute="data-leave-review"
+                                    confirmAttribute="data-leave-confirm"
+                                    cancelAttribute="data-leave-cancel"
+                                    attributeValue={document.id}
+                                    confirmLabel="舍弃并离开"
+                                    onCancel={cancelLeave}
+                                    onConfirm={() => {
+                                      const leave = leaveRequest.leave
+                                      const discardedIds = leaveRequest.documentIds
+                                      setLeaveRequest(null)
+                                      setDocumentNotes(current => {
+                                        const next = { ...current }
+                                        discardedIds.forEach(id => delete next[id])
+                                        return next
+                                      })
+                                      leave()
+                                    }}
                                   />
                                 )}
                               </AnimatePresence>
@@ -936,7 +1036,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
               </div>
 
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
-              <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onReturnContext ?? onClose}>{returnContext ? `返回${returnContext.label}` : '收起正式卷'}<ArrowRight size={15} /></button></footer>
+              <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={() => requestLeave(onReturnContext ?? onClose)}>{returnContext ? `返回${returnContext.label}` : '收起正式卷'}<ArrowRight size={15} /></button></footer>
             </section>
           )}
         </div>
