@@ -1519,6 +1519,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .original-view { grid-template-columns: 1fr; }
   .original-note { display: none; }
   .ledger-workspace, .life-grid { grid-template-columns: 1fr; }
+  [data-ledger-folio-panel] { scroll-margin-block: 18px 84px; }
   .material-ledger { min-height: 320px; }
   .content-section { padding-top: 28px; }
 }
