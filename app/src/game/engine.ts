@@ -4,7 +4,7 @@
  * FE-160 追加 verdictOf：只读既有事实的胜负投影，不引入任何新数值或新判定阈值。
  */
 import { people } from '../data'
-import type { GameState } from './model'
+import { planHasSurvey, type GameState } from './model'
 import type { OfficialActionId, Period } from '../types'
 import { evaluateRiverTask, materialAfterArrival, worldEvents, type TaskOutcome } from './schedule'
 
@@ -162,9 +162,11 @@ export function goalReckoningOf(state: GameState): GoalReckoning | null {
     rows.push(state.completedActions.includes('doc-remembered')
       ? { tone: '进', text: '两版对勘已入卷 日后被问起来有据可引' }
       : { tone: '缺', text: '呈文改动尚未并置 口说无凭' })
-    rows.push(state.plan
+    rows.push(planHasSurvey(state.plan)
       ? { tone: '进', text: '抢护以会勘与保正具结留痕 责任不独在知县一人' }
-      : { tone: '改', text: '尚未签押 也无会勘留痕 堤若出事无从分说' })
+      : state.plan
+        ? { tone: '改', text: '抢护只有保正具结与工头监作 无会勘留痕 责任难以分说' }
+        : { tone: '改', text: '尚未签押 也无会勘留痕 堤若出事无从分说' })
     if (state.completedActions.includes('ledger-remembered')) rows.push({ tone: '进', text: '三百两只并置不先定罪 账目这一层没有授人以柄' })
     if (state.officialActions.includes('commissioner')) rows.push({ tone: '进', text: '覆勘留痕已备 上宪之前亦有说辞 不是独自担着' })
   }

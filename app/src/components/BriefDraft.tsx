@@ -3,6 +3,7 @@ import { PREVIEW_FIXTURE_REGION } from '../game/region-scope'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, FileWarning, Link2, ScrollText, Stamp, X } from 'lucide-react'
 import { officialAvailableOf, type GameState } from '../game/useGame'
+import { planHasSurvey } from '../game/model'
 import { RuleChip } from './RuleBook'
 import { useOverlayDialog } from './useOverlayDialog'
 import { FolioSlip } from './FolioSlip'
@@ -42,7 +43,7 @@ export function draftsOf(state: GameState): Record<DraftKind, Draft | null> {
     paragraphs: [
       '卑职谨禀大人钧座：',
       plan
-        ? `东堤渗水一事，已于第${day}日${plan.period}先抢后报，委牌、会勘与保正具结俱在案。`
+        ? `东堤渗水一事，已于第${day}日${plan.period}先抢后报，委牌与保正具结俱在案${planHasSurvey(plan) ? '，会勘亦已留名' : '，会勘尚未签押'}。`
         : '东堤渗水一事，尚在查勘，未敢遽定工法，先行具禀。',
       done.includes('commissioner')
         ? '委员勘报已至，与探挖相合，谨候验收题销。'
