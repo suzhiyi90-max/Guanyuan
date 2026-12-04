@@ -11,6 +11,7 @@ import { previewFixtureScopeLabel } from '../game/region-scope'
 import type { FormalWorldView } from '../game/formal-world-status'
 import { PORTABLE_SAVE_MAX_BYTES } from '../persistence/strict-json'
 import type { SaveRepositoryResult, SaveWorldSummary } from '../persistence/save-repository'
+import { WorldTrailEntryRow } from './WorldTrailEntry'
 
 export interface SaveSummary {
   day: number
@@ -327,14 +328,7 @@ export function SaveFolio({ summary, onExport, onReset, onPrepareImport, onCommi
                     <>
                       <ol className="save-folio-formal-trail" data-replay-expanded={trailExpanded ? 'true' : 'false'} aria-label="本卷已入卷事件">
                         {(trailExpanded ? formalWorld.trail.allEntries : formalWorld.trail.entries).map(entry => (
-                          <li key={entry.seq} data-trail-seq={entry.seq}>
-                            <i>{entry.seq}</i>
-                            <span>{entry.label}</span>
-                            <small>
-                              {`入卷 ${entry.at ?? '未载时'}`}
-                              {entry.requestAt !== entry.at && ` · 发起 ${entry.requestAt ?? '未载时'}`}
-                            </small>
-                          </li>
+                          <WorldTrailEntryRow key={entry.seq} entry={entry} compact resetKey={trailExpanded ? 'all' : 'recent'} />
                         ))}
                       </ol>
                       {formalWorld.trail.total > formalWorld.trail.entries.length && (

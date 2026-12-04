@@ -6,8 +6,9 @@
  * 喂一份「已断档」的读取结果，验证它如实报断档、原样透传尾迹、且不改任何入参。
  */
 import { describeFormalWorld } from '../src/game/formal-world-status'
-import type { P7bOpeningReceipt, P7bWorldTrail } from '../src/game/p7b-opening'
+import { projectP7bWorldTrail, type P7bOpeningReceipt, type P7bWorldTrail } from '../src/game/p7b-opening'
 import { rebuildExamBoard } from '../src/domain/world/exam'
+import type { LedgerEvent } from '../src/domain/event-ledger'
 
 let passed = 0
 const ok = (label: string, condition: boolean): void => {
@@ -15,14 +16,24 @@ const ok = (label: string, condition: boolean): void => {
   passed += 1
 }
 
+const credential = (seq: number, eventId: string) => Object.freeze({
+  eventId,
+  source: 'player-command',
+  actor: 'person:test',
+  intentKind: seq === 1 ? 'world.initialize' : 'person.create',
+  clientRequestId: `request:${seq}`,
+  registryVersion: '1.7.0',
+  schemaVersion: 1,
+  envelopeDeclared: true,
+})
 const gappedTrail: P7bWorldTrail = Object.freeze({
   entries: Object.freeze([
-    Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一' }),
-    Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一' }),
+    Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一', requestAt: null, ...credential(1, 'event:genesis') }),
+    Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一', requestAt: null, ...credential(3, 'event:player') }),
   ]),
   allEntries: Object.freeze([
-    Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一' }),
-    Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一' }),
+    Object.freeze({ seq: 1, kind: 'world.initialized', label: '建立世界', at: '嘉靖二年正月初一', requestAt: null, ...credential(1, 'event:genesis') }),
+    Object.freeze({ seq: 3, kind: 'person.created', label: '立玩家履历', at: '嘉靖二年正月初一', requestAt: null, ...credential(3, 'event:player') }),
   ]),
   total: 2,
   head: 3,
@@ -63,7 +74,7 @@ ok('gapped headline keeps the approved calendar label', gapped.headline.includes
 ok('view does not mutate its input', JSON.stringify(receipt) === frozenInput)
 ok('idle exam summary has no independent result', gapped.exam?.stage === 'idle' && gapped.exam.outcome === null && gapped.exam.resultReady === null)
 
-const examReceipt = (events: readonly Parameters<typeof rebuildExamBoard>[0], day = 2) => Object.freeze({
+const examReceipt = (events: Parameters<typeof rebuildExamBoard>[0], day = 2) => Object.freeze({
   ...receipt,
   exam: rebuildExamBoard(events),
   worldTime: Object.freeze({ day, period: '晨' as const }),
@@ -110,9 +121,29 @@ for (const status of ['missing', 'incomplete', 'rejected'] as const) {
   const view = status === 'missing'
     ? describeFormalWorld({ status })
     : status === 'incomplete'
-      ? describeFormalWorld({ status, worldId: 'world:w6:pending' })
+      ? describeFormalWorld({ status, worldId: 'world:w6:pending', resume: null })
       : describeFormalWorld({ status, reason: 'p7b-opening-ledger-missing' })
   ok(`${status} carries an empty trail`, view.trail.entries.length === 0 && view.trailNote === '' && view.trail.contiguous && view.exam === null)
 }
+
+const legacyEvent = Object.freeze({
+  worldId: 'world:w6:legacy',
+  id: 'event:legacy',
+  seq: 1,
+  kind: 'world.initialized',
+  intentKind: 'world.initialize',
+  actor: 'system',
+  source: 'rule',
+  clientRequestId: 'legacy-request',
+  requestWorldTime: Object.freeze({ day: 1, period: '晨' as const }),
+  committedAt: Object.freeze({ day: 1, period: '晨' as const }),
+  payload: Object.freeze({}),
+}) as unknown as LedgerEvent
+const legacyTrail = projectP7bWorldTrail([legacyEvent])
+ok('legacy envelope stays explicitly undeclared while read defaults are shown',
+  legacyTrail.entries[0].registryVersion === '0.2.0'
+  && legacyTrail.entries[0].schemaVersion === 1
+  && legacyTrail.entries[0].envelopeDeclared === false
+  && legacyTrail.entries[0].eventId === 'event:legacy')
 
 console.log(`formal-world trail view: passed ${passed}/${passed}`)

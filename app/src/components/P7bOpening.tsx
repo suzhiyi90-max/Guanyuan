@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, GraduationCap, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
 import { FolioSlip } from './FolioSlip'
+import { WorldTrailEntryRow } from './WorldTrailEntry'
 import {
   advanceP7bWorldOnePeriod,
   chooseP7bPlayerGoal,
@@ -615,14 +616,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                 </header>
                 <ol aria-label="本卷已入卷事件">
                   {(trailExpanded ? receipt.trail.allEntries : receipt.trail.entries).map(entry => (
-                    <li key={entry.seq} data-trail-seq={entry.seq}>
-                      <small>{entry.seq}</small>
-                      <span>{entry.label}</span>
-                      <em>
-                        {`入卷 ${entry.at ?? '时点不可投影'}`}
-                        {entry.requestAt !== entry.at && ` · 发起 ${entry.requestAt ?? '时点不可投影'}`}
-                      </em>
-                    </li>
+                    <WorldTrailEntryRow key={entry.seq} entry={entry} resetKey={trailExpanded ? 'all' : 'recent'} />
                   ))}
                 </ol>
                 {receipt.trail.total > receipt.trail.entries.length && (

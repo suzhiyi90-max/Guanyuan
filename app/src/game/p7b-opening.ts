@@ -1,4 +1,4 @@
-import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
+import { readLedgerEventEnvelope, type JsonValue, type LedgerEvent, type WorldId } from '../domain/event-ledger'
 import type { StreamCursor } from '../domain/event-replay'
 import { rebuildDocumentProjection, planLedgerReport, type LedgerReportChoice } from '../domain/world/document'
 import { rebuildExamBoard, type ExamBoard } from '../domain/world/exam'
@@ -156,6 +156,15 @@ export interface P7bWorldTrailEntry {
   readonly at: string | null
   /** 请求发起时点（requestWorldTime）的历法投影；与入卷同日同档时不重复展示。 */
   readonly requestAt: string | null
+  /** 以下均为账本信封原值的只读投影，不补写缺失字段、不展开受限 payload。 */
+  readonly eventId: string
+  readonly source: string
+  readonly actor: string
+  readonly intentKind: string
+  readonly clientRequestId: string
+  readonly registryVersion: string
+  readonly schemaVersion: number
+  readonly envelopeDeclared: boolean
 }
 
 /**
@@ -186,14 +195,25 @@ const WORLD_TRAIL_KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'exam.result.published': '正式放榜',
 })
 
-function projectWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
-  const allEntries = Object.freeze(events.map(event => Object.freeze({
-    seq: event.seq,
-    kind: event.kind,
-    label: WORLD_TRAIL_KIND_LABEL[event.kind] ?? event.kind,
-    at: projectP7bCalendar(event.committedAt)?.label ?? null,
-    requestAt: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
-  })))
+export function projectP7bWorldTrail(events: readonly LedgerEvent[], limit = 6): P7bWorldTrail {
+  const allEntries = Object.freeze(events.map(event => {
+    const envelope = readLedgerEventEnvelope(event)
+    return Object.freeze({
+      seq: event.seq,
+      kind: event.kind,
+      label: WORLD_TRAIL_KIND_LABEL[event.kind] ?? event.kind,
+      at: projectP7bCalendar(event.committedAt)?.label ?? null,
+      requestAt: projectP7bCalendar(event.requestWorldTime)?.label ?? null,
+      eventId: event.id,
+      source: event.source,
+      actor: event.actor,
+      intentKind: event.intentKind,
+      clientRequestId: event.clientRequestId,
+      registryVersion: envelope.registryVersion,
+      schemaVersion: envelope.schemaVersion,
+      envelopeDeclared: event.registryVersion !== undefined && event.schemaVersion !== undefined,
+    })
+  }))
   const contiguous = events.length > 0 && events.every((event, index) => event.seq === index + 1)
   return Object.freeze({
     entries: Object.freeze(allEntries.slice(-limit)),
@@ -461,7 +481,7 @@ async function readReceipt(
       personCount: aggregate.persons.length,
       relationCount: aggregate.society.relations.length,
       streamHead: loaded.metadata.streamHead.seq,
-      trail: projectWorldTrail(loaded.ledger.events),
+      trail: projectP7bWorldTrail(loaded.ledger.events),
       documentBoard: projectP7bDocumentBoard(loaded.ledger.events),
     }),
   })
