@@ -41,6 +41,11 @@ try {
   assert((await page.locator('.today-docket').innerText()).includes('汛后善后'), 'today docket missing day 11 aftermath')
   assert((await page.locator('.docket-done').innerText()).includes('汛后善后'), 'today docket did not mark aftermath closed')
   assert((await page.locator('.aside-topline small').innerText()).includes('第十一日'), 'today aside missing day 11 label')
+  const autonomyPicker = page.locator('.npc-autonomy-lod-picker')
+  assert(await autonomyPicker.getAttribute('data-next-day') === 'closed'
+    && await autonomyPicker.locator('button[data-lod]:not(:disabled)').count() === 0
+    && (await autonomyPicker.innerText()).includes('已无下一次跨日'),
+  'day 11 still accepts a next-day simulation choice without a following day')
   await page.locator('.main-nav button:has-text("事务")').click()
   await page.locator('.chapter-aftermath').waitFor({ state: 'visible' })
 

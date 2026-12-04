@@ -5026,8 +5026,9 @@ html[data-debtbase-fallback='true'] .debt-base-note { display: block; }
 .npc-autonomy-lod-picker > legend { padding: 0; color: var(--ink-2); font: 600 8px/1.5 var(--serif); letter-spacing: .08em; }
 .npc-autonomy-lod-picker > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .npc-autonomy-lod-picker button { min-width: 0; min-height: 44px; padding: 7px 8px; border: 1px solid #d1c2a9; background: #fbf6eb; color: var(--ink-2); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s, transform .18s; }
-.npc-autonomy-lod-picker button:hover { border-color: #a33a2b77; background: #fff8ec; }
-.npc-autonomy-lod-picker button:active { transform: translateY(1px); }
+.npc-autonomy-lod-picker button:not(:disabled):hover { border-color: #a33a2b77; background: #fff8ec; }
+.npc-autonomy-lod-picker button:not(:disabled):active { transform: translateY(1px); }
+.npc-autonomy-lod-picker:disabled button { cursor: not-allowed; opacity: .58; box-shadow: none; }
 .npc-autonomy-lod-picker button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .npc-autonomy-lod-picker button[aria-pressed='true'] { border-color: #a33a2b88; background: #fff8ec; box-shadow: inset 3px 0 #a33a2b55; }
 .npc-autonomy-lod-picker button > b { display: block; color: var(--ink-0); font: 600 10px/1.4 var(--serif); }

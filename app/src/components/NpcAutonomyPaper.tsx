@@ -61,8 +61,9 @@ export function NpcAutonomyPaper({ ticks, nextLod, nextTick, onNextLodChange }: 
     <section className="npc-autonomy-paper" aria-label="NPC 自主最小调度" aria-live="polite">
       <header><span><ScrollText size={15} />世界自主</span><b>{latest ? `当前粒度 ${npcAutonomyLodLabel(latest.lod)}` : '尚未跨日'}</b></header>
       <div className="npc-autonomy-lead"><h3>你不点，日子也走。</h3><p>{provisionalNpcAutonomyConfig.notice}</p></div>
-      <fieldset className="npc-autonomy-lod-picker">
-        <legend>次日模拟粒度</legend>
+      {/* 第 11 日不再跨日；正常日即使次日无可展开人物，也仍有只读 tick 计划。 */}
+      <fieldset className="npc-autonomy-lod-picker" disabled={nextTick === null} data-next-day={nextTick ? 'available' : 'closed'}>
+        <legend>{nextTick ? '次日模拟粒度' : '次日模拟粒度 · 已停用'}</legend>
         <div role="group" aria-label="次日 NPC 模拟粒度">
           {(['L0', 'L1'] as const).map(lod => (
             <button key={lod} type="button" data-lod={lod} aria-pressed={nextLod === lod} onClick={() => onNextLodChange(lod)}>
@@ -71,7 +72,9 @@ export function NpcAutonomyPaper({ ticks, nextLod, nextTick, onNextLodChange }: 
             </button>
           ))}
         </div>
-        <p>只作用于下一次成功跨日，随后回到关系圈；拒绝时保留本次选择，换卷或重开不串用。不追补过去，也不改写已入卷事实。</p>
+        <p>{nextTick
+          ? '只作用于下一次成功跨日，随后回到关系圈；拒绝时保留本次选择，换卷或重开不串用。不追补过去，也不改写已入卷事实。'
+          : '已无下一次跨日，不再预排或消费粒度选择；已发生的 NPC tick 仍可在下方回放。'}</p>
       </fieldset>
       {nextTick && <NextSchedulePreview key={`${nextTick.day}-${nextTick.lod}`} tick={nextTick} />}
       {latest ? <TickRecord tick={latest} /> : (
