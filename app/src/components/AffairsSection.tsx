@@ -337,7 +337,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
               <ArrowRight size={14} />
             </button>
             {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
-              <button type="button" data-formal-thread="true" data-formal-state={formalWorld.state} onClick={() => onOpenFormalWorld()}>
+              <button type="button" data-formal-thread="true" data-formal-entry="thread" data-formal-state={formalWorld.state} onClick={() => onOpenFormalWorld()}>
                 <ScrollText size={16} />
                 <div>
                   <b>{formalWorld.scope}</b>
@@ -355,6 +355,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   layout
                   className="formal-exam"
                   data-formal-exam="true"
+                  data-formal-entry="exam"
                   data-exam-stage={formalWorld.exam.stage}
                   data-exam-outcome={formalWorld.exam.outcome ?? ''}
                   data-exam-result-ready={formalWorld.exam.resultReady === null ? undefined : String(formalWorld.exam.resultReady)}
@@ -379,6 +380,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 type="button"
                 className="formal-documents"
                 data-formal-documents="true"
+                data-formal-entry="documents"
                 data-document-total={formalWorld.documentCount}
                 data-document-pending={formalWorld.documentPending}
                 data-document-decided={formalWorld.documentDecided}

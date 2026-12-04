@@ -43,6 +43,23 @@ async function runExitPath(exit) {
       const headline = page.locator('.save-folio-formal-headline')
       await page.waitForFunction(() => document.querySelector('.save-folio-formal-headline')?.textContent?.includes('已入卷 3 件 · 文书 1 件'), null, { timeout: 8000 })
       assert(flat(await headline.innerText()).includes('已入卷 3 件 · 文书 1 件'), 'folio: save folio did not refresh the committed document')
+    } else if (exit === 'affairs') {
+      await page.getByRole('button', { name: '收起正式开局卷', exact: true }).click()
+      await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+      await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
+      const line = page.locator('[data-formal-documents]')
+      await line.waitFor({ state: 'visible' })
+      await line.click()
+      await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+      const slip = page.locator('.p7b-opening-head .folio-slip')
+      await slip.waitFor({ state: 'visible' })
+      assert((await slip.getAttribute('aria-label'))?.includes('事务盘'), `affairs: return slip lost its origin: ${await slip.getAttribute('aria-label')}`)
+      const returnButton = page.getByRole('button', { name: '返回事务盘', exact: true })
+      await returnButton.click()
+      await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+      await line.waitFor({ state: 'visible' })
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-formal-entry') === 'documents', null, { timeout: 5000 })
+      assert(await line.getAttribute('data-document-total') === '1', 'affairs: document total changed after return')
     } else {
       await page.keyboard.press('Escape')
       await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
@@ -84,6 +101,7 @@ async function runExitPath(exit) {
 try {
   const results = []
   results.push(await runExitPath('folio'))
+  results.push(await runExitPath('affairs'))
   results.push(await runExitPath('escape'))
   console.log(`P7b formal exit refresh contract: passed (${results.map(item => `${item.exit}:world=${item.worldId},events=${item.events}`).join('; ')})`)
 } finally {

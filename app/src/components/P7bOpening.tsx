@@ -936,7 +936,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
               </div>
 
               <p>刷新后仍从同一 W6 账本回放；本面板没有迁移预览档，也没有触碰 `guanyuan.save.v1`。</p>
-              <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onClose}>返回立志纸<ArrowRight size={15} /></button></footer>
+              <footer><button type="button" className="outline-button" onClick={() => void reload()}><RotateCcw size={14} />重新检阅</button><button type="button" className="primary-button" onClick={onReturnContext ?? onClose}>{returnContext ? `返回${returnContext.label}` : '收起正式卷'}<ArrowRight size={15} /></button></footer>
             </section>
           )}
         </div>

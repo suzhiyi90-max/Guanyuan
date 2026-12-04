@@ -103,7 +103,8 @@ const powerHandlerLabels: Record<PowerHandler, string> = {
   'person:expert': '顾逢源 · 人物卷', 'person:xiancheng': '林绍棠 · 人物卷', 'person:zhubu': '王慎之 · 人物卷',
   'person:liangshang': '阮裕丰 · 人物卷', 'person:gentry': '桑鹤龄 · 人物卷', 'person:foreman': '赵九河 · 人物卷',
 }
-type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; debtFocusId?: string; focusSelector?: string; parent?: ReturnSpot | null }
+type FormalEntryOrigin = 'goal' | 'affairs' | 'today' | 'desk' | 'other'
+type ReturnSpot = { label: string; detail: string; overlay: OverlayId | null; section: SectionId; scrollTop: number; filter?: IntelligenceFilter; debtFocusId?: string; focusSelector?: string; parent?: ReturnSpot | null; formalEntry?: FormalEntryOrigin }
 
 export default function App() {
   const game = useGuanyuanGame()
@@ -718,6 +719,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     // FE-177：evidenceFocus 不被异源返回清除，后续证据回跳仍保原来源展开态。
     if (spot.overlay === 'intelligence' && spot.filter) setIntelFilter(spot.filter)
     setOverlay(spot.overlay)
+    if (spot.formalEntry === 'goal' && !spot.overlay && !prologueDone) setPrologueDone(false)
     setActiveSection(spot.section)
     // FE-176/177：焦点由叠层挂载就绪信号自行接管（当前筛选项/原证据钉），App 不再延时抢焦形成竞态。
     if (spot.overlay === 'intelligence') {
@@ -731,10 +733,14 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       holdReturnFocus(spot.debtFocusId ? [`.debt-entry[data-person-id="${spot.debtFocusId}"] footer button`] : ['.debt-head .icon-button'], true)
       restoreScrollTo(spot.scrollTop, '.debt-body', 300)
     } else if (spot.overlay === 'desk') {
-      holdReturnFocus(['.desk-drawer .rumor-chip'], true)
+      holdReturnFocus([...(spot.focusSelector ? [spot.focusSelector] : []), '.desk-drawer .rumor-chip'], true)
       restoreScrollTo(spot.scrollTop, '.desk-drawer .drawer-scroll', 300)
-    } else if (spot.overlay === 'goal') {
-      holdReturnFocus(['.prologue-return-slip'], true)
+    } else if (spot.overlay === 'goal' || (spot.formalEntry === 'goal' && !spot.overlay)) {
+      holdReturnFocus([
+        ...(spot.focusSelector ? [spot.focusSelector] : []),
+        '[data-formal-entry="prologue"]',
+        '.prologue-return-slip',
+      ], true)
       restoreScrollTo(spot.scrollTop, '.prologue-paper', 300)
     } else if (!spot.overlay && spot.section === 'ledger') {
       holdReturnFocus(['.money-ledger-strip .money-number'], true)
@@ -771,6 +777,16 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
       restoreScrollTo(spot.scrollTop)
     } else if (spot.overlay === 'atlas') {
       holdReturnFocus(['.atlas-drawer .atlas-view-tabs button[aria-selected="true"]', '.atlas-drawer .atlas-head .icon-button'], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.formalEntry && !spot.overlay && spot.section === 'affairs') {
+      holdReturnFocus([
+        ...(spot.focusSelector ? [spot.focusSelector] : []),
+        spot.detail === '科举与候补' ? '[data-formal-exam]' : spot.detail === '文书下一步' ? '[data-formal-documents]' : '[data-formal-thread]',
+        '[data-formal-documents]',
+      ], true)
+      restoreScrollTo(spot.scrollTop)
+    } else if (spot.formalEntry && !spot.overlay && spot.section === 'today') {
+      holdReturnFocus([...(spot.focusSelector ? [spot.focusSelector] : []), '.today-aside .formal-world-strip button'], true)
       restoreScrollTo(spot.scrollTop)
     } else if (spot.focusSelector) {
       holdReturnFocus([spot.focusSelector], true)
@@ -913,8 +929,29 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   }
 
   const openFormalWorld = (target?: FormalWorldReturnTarget) => {
+    const entry: FormalEntryOrigin = overlay === 'goal' || !prologueDone
+      ? 'goal'
+      : overlay === 'desk' ? 'desk'
+        : !overlay && activeSection === 'affairs' ? 'affairs'
+          : !overlay && activeSection === 'today' ? 'today' : 'other'
+    const origin = entry === 'goal'
+      ? { label: '立志纸', detail: 'P7b 正式开局' }
+      : entry === 'desk'
+        ? { label: '掌上案头', detail: '正式世界卷' }
+        : entry === 'affairs'
+          ? { label: '事务盘', detail: target?.kind === 'exam' ? '科举与候补' : target?.kind === 'document' ? '文书下一步' : '正式世界卷' }
+          : { label: sectionLabels[activeSection], detail: '正式开局卷' }
+    const activeEntry = document.activeElement instanceof HTMLElement
+      ? document.activeElement.closest<HTMLElement>('[data-formal-entry]')?.dataset.formalEntry
+      : undefined
+    const spot = {
+      ...captureSpot(origin.label, origin.detail),
+      formalEntry: entry,
+      focusSelector: activeEntry ? `[data-formal-entry="${activeEntry}"]` : undefined,
+    }
     setFormalWorldReturnTarget(target ?? null)
-    setReturnSpot(captureSpot('今日案头', '正式开局卷'))
+    // 立志纸可能还带着进入它之前的来源；返回立志纸后仍可继续回原来的工作面。
+    setReturnSpot(entry === 'goal' && returnSpot ? { ...spot, parent: returnSpot } : spot)
     setOverlay('opening')
   }
 
@@ -1100,7 +1137,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
         {overlay === 'signing' && state.plan && <SigningSeal key="signing" plan={state.plan} onDone={finishSigning} />}
         {overlay === 'exam' && <ImperialExamPreview key="exam" onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
         {overlay === 'opening' && <P7bOpening key="opening" returnTarget={formalWorldReturnTarget} onClose={() => setOverlay(null)} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} />}
-        {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => { setFormalWorldReturnTarget(null); setReturnSpot(captureSpot('立志纸', 'P7b 正式开局')); setOverlay('opening') }} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} formalWorld={formalWorld} onOpenFormalWorld={openFormalWorld} />}
+        {((!prologueDone && overlay !== 'exam' && overlay !== 'opening') || overlay === 'goal') && <GoalPrologue key="goal" selected={state.goalId} onSelect={game.setGoal} onStart={() => { if (!state.goalId) return; setReturnSpot(null); setPrologueDone(true); setOverlay(null) }} onOpenExam={() => { setReturnSpot(captureSpot('立志纸', 'P7a 科举空白开局')); setOverlay('exam') }} onOpenOpening={() => openFormalWorld()} onReset={prologueDone || game.restored ? () => { setReturnSpot(null); game.resetGame(); setPrologueDone(false); setOverlay(null); setActiveSection('today'); changeScene('county') } : undefined} saveSummary={prologueDone || game.restored ? saveSummary : undefined} onExport={exportSave} onPrepareImport={game.preparePortableImport} onCommitImport={game.commitPortableImport} onListSavedWorlds={game.listSavedWorlds} onChooseSavedWorld={game.chooseSavedWorld} onDeleteSavedWorld={game.deleteSavedWorld} activeWorldId={game.activeWorldId} narrativeSlot={<NarratorConfig />} returnContext={returnSpot} onReturnContext={() => returnToSpot(returnSpot)} formalWorld={formalWorld} onOpenFormalWorld={openFormalWorld} />}
       </AnimatePresence>
 
       <AnimatePresence>
