@@ -183,6 +183,61 @@ async function main(): Promise<void> {
     'status' in disabledKind && disabledKind.status === 'rejected'
     && disabledKind.reason === 'world-command-document-kind-disabled')
 
+  // 命令层不能只认文书存在：绕过 UI 的越序流转也必须在追加前拒绝。
+  type TransitionAction = 'presented' | 'endorsed' | 'rejected' | 'sealed' | 'filed'
+  const submitTransition = async (requestId: string, documentId: string, action: TransitionAction) => {
+    const current = await aggregateRead()
+    return adapter.commands.submit({
+      worldId,
+      clientRequestId: requestId,
+      actor: 'player',
+      source: 'player-command',
+      intentKind: 'document.transition',
+      requestedAt: worldTime,
+      expectedHead: current.streamHead,
+      payload: { documentId, action, actor: 'person:magistrate', at: now, note: field.unknown } as unknown as JsonValue,
+    })
+  }
+  const invalidCases: ReadonlyArray<{
+    readonly action: TransitionAction
+    readonly setup: readonly TransitionAction[]
+    readonly reason: string
+  }> = [
+    { action: 'sealed', setup: [], reason: 'world-command-document-seal-requires-endorsed' },
+    { action: 'filed', setup: [], reason: 'world-command-document-file-requires-sealed' },
+    { action: 'presented', setup: ['endorsed'], reason: 'world-command-document-present-requires-issued' },
+    { action: 'endorsed', setup: ['endorsed'], reason: 'world-command-document-decision-requires-issued' },
+    { action: 'filed', setup: ['endorsed'], reason: 'world-command-document-file-requires-sealed' },
+    { action: 'presented', setup: ['rejected'], reason: 'world-command-document-present-requires-issued' },
+    { action: 'sealed', setup: ['rejected'], reason: 'world-command-document-seal-requires-endorsed' },
+    { action: 'endorsed', setup: ['endorsed', 'sealed'], reason: 'world-command-document-decision-requires-issued' },
+    { action: 'filed', setup: ['endorsed', 'sealed', 'filed'], reason: 'world-command-document-file-requires-sealed' },
+  ]
+  for (const [index, item] of invalidCases.entries()) {
+    const id = `doc:invalid-transition-${index + 1}`
+    const issued = await adapter.commands.submit({
+      worldId,
+      clientRequestId: `c-biz:invalid-issue-${index + 1}`,
+      actor: 'player',
+      source: 'player-command',
+      intentKind: 'document.issue',
+      requestedAt: worldTime,
+      expectedHead: (await aggregateRead()).streamHead,
+      payload: { document: draftDocument(id) } as unknown as JsonValue,
+    })
+    check(`invalid transition setup ${index + 1} issued`, 'eventId' in issued)
+    for (const [step, action] of item.setup.entries()) {
+      const setup = await submitTransition(`c-biz:invalid-setup-${index + 1}-${step}`, id, action)
+      check(`invalid transition setup ${index + 1}/${action}`, 'eventId' in setup)
+    }
+    const beforeInvalid = adapter.readLedger().head
+    const rejected = await submitTransition(`c-biz:invalid-transition-${index + 1}`, id, item.action)
+    check(`${item.setup.join('→') || 'issued'} cannot ${item.action} through command port`,
+      'status' in rejected && rejected.status === 'rejected'
+      && rejected.reason === item.reason
+      && adapter.readLedger().head === beforeInvalid)
+  }
+
   // ── 路径②：报部二选一 → 重复 / 非法来源 / 非法选项零写入 ─────────────────
   const reportWorldId = makeWorldId('ledger-report')
   const reportAdapter = createInMemoryWorldAdapter({ worldId: reportWorldId, worldStartTime: worldTime, registry })

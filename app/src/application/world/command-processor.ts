@@ -204,9 +204,26 @@ function cBizGateError(
     return null
   }
   if (kind === 'document.transitioned') {
-    if (typeof record.documentId !== 'string') return 'world-command-cbiz-payload-invalid:document.transitioned'
+    if (typeof record.documentId !== 'string' || typeof record.action !== 'string') {
+      return 'world-command-cbiz-payload-invalid:document.transitioned'
+    }
     const current = projection.documents.find(item => item.id === record.documentId)
-    return current ? null : 'world-command-document-transition-unknown'
+    if (!current) return 'world-command-document-transition-unknown'
+    // 与正式卷文书纸共用同一状态口径：presented 只留痕，不改变 issued；
+    // 批准/驳回后不可再批、再出示，sealed 后只能归档。旧事件不因这里而重放或回写。
+    if (record.action === 'presented') {
+      return current.status === 'issued' ? null : 'world-command-document-present-requires-issued'
+    }
+    if (record.action === 'endorsed' || record.action === 'rejected') {
+      return current.status === 'issued' ? null : 'world-command-document-decision-requires-issued'
+    }
+    if (record.action === 'sealed') {
+      return current.status === 'endorsed' ? null : 'world-command-document-seal-requires-endorsed'
+    }
+    if (record.action === 'filed') {
+      return current.status === 'sealed' ? null : 'world-command-document-file-requires-sealed'
+    }
+    return 'world-command-document-transition-action-invalid'
   }
   return projection.reports.length > 0 ? 'world-command-ledger-report-duplicate' : null
 }
