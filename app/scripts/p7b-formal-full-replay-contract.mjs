@@ -88,6 +88,26 @@ try {
   assert(rowsBefore.length === 8, `账本应为 8 件，实得 ${rowsBefore.length}`)
   assert(JSON.stringify(seqs(rowsBefore)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8]), `账本 seq 不连续: ${JSON.stringify(seqs(rowsBefore))}`)
 
+  // 长卷目录：从卷首直达文书区，不改变事件、回放展开或任何世界事实。
+  const sectionNav = page.locator('.p7b-section-nav')
+  await sectionNav.waitFor({ state: 'visible', timeout: 5000 })
+  await sectionNav.getByRole('button', { name: '文书', exact: true }).click()
+  await page.waitForFunction(() => {
+    const active = document.activeElement
+    const body = document.querySelector('.p7b-opening-body')
+    const documents = document.querySelector('[data-opening-section="documents"]')
+    if (!body || !documents || active !== documents) return false
+    const target = documents.getBoundingClientRect()
+    const scroller = body.getBoundingClientRect()
+    return target.top >= scroller.top && target.bottom <= scroller.bottom
+  }, null, { timeout: 5000 })
+  assert(await sectionNav.getByRole('button', { name: '文书', exact: true }).getAttribute('aria-current') === 'location', '文书目录项缺少当前位置反馈')
+  await sectionNav.getByRole('button', { name: '报部', exact: true }).click()
+  await page.waitForFunction(() => document.activeElement === document.querySelector('[data-opening-section="report"]'), null, { timeout: 5000 })
+  assert(await page.locator('[data-ledger-report]').count() === 2, '未报部世界的报部操作不应因目录而丢失')
+  await sectionNav.getByRole('button', { name: '时序', exact: true }).click()
+  await page.waitForFunction(() => document.activeElement === document.querySelector('[data-opening-section="trail"]'), null, { timeout: 5000 })
+
   // 开局卷：默认最近 6 件 + 展开全链 + 收起。
   const openingRows = () => page.locator('.p7b-opening-trail li').evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-trail-seq'))))
   assert(JSON.stringify(await openingRows()) === JSON.stringify([3, 4, 5, 6, 7, 8]), `开局卷默认应显示最近 6 件: ${JSON.stringify(await openingRows())}`)
@@ -121,6 +141,12 @@ try {
 
   const rowsAfterOpening = await ledgerRows(worldId)
   assert(JSON.stringify(rowsAfterOpening) === JSON.stringify(rowsBefore), '开局卷展开改写账本')
+
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 980 })
+    await page.locator('.p7b-section-nav').screenshot({ path: `${out}/${width}-section-nav.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
 
   await page.getByRole('button', { name: '收起正式开局卷' }).click()
   await page.locator('.goal-seal').click()

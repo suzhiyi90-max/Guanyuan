@@ -49,6 +49,16 @@ type P7bSuccessFocus =
   | { readonly kind: 'document'; readonly documentId: string }
   | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
+type OpeningSection = 'goal' | 'exam' | 'documents' | 'report' | 'trail'
+
+const openingSections: ReadonlyArray<{ readonly id: OpeningSection; readonly label: string }> = [
+  { id: 'goal', label: '志向' },
+  { id: 'exam', label: '科举' },
+  { id: 'documents', label: '文书' },
+  { id: 'report', label: '报部' },
+  { id: 'trail', label: '时序' },
+]
+
 const reportChoiceLabels: Readonly<Record<LedgerReportChoice, string>> = {
   book: '照簿开报',
   actual: '据实开报',
@@ -196,10 +206,22 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   const [examError, setExamError] = useState<P7bCommandError | null>(null)
   const [successFocus, setSuccessFocus] = useState<P7bSuccessFocus | null>(null)
   const [returnHighlight, setReturnHighlight] = useState<string | null>(null)
+  const [activeSection, setActiveSection] = useState<OpeningSection | null>(null)
   const returnLocationHandled = useRef(false)
   const documentListRef = useRef<HTMLOListElement>(null)
   const reportResultRef = useRef<HTMLParagraphElement>(null)
   const examChainRef = useRef<HTMLElement>(null)
+  const sectionRefs = useRef<Record<OpeningSection, HTMLElement | null>>({
+    goal: null, exam: null, documents: null, report: null, trail: null,
+  })
+
+  const locateSection = (section: OpeningSection) => {
+    const target = sectionRefs.current[section]
+    if (!target) return
+    setActiveSection(section)
+    target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
+    target.focus({ preventScroll: true })
+  }
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
@@ -593,7 +615,16 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 <div><dt>历法投影</dt><dd>{receipt.calendarLabel ?? '超出已裁历史坐标'}</dd></div>
               </dl>
 
-              <section className="p7b-player-goal" data-player-goal={receipt.playerGoal?.aspirationCode ?? ''} aria-labelledby="p7b-player-goal-title">
+              <nav className="p7b-section-nav" aria-label="卷内段落">
+                <small>卷内目录</small>
+                <div>
+                  {openingSections.map(section => (
+                    <button key={section.id} type="button" aria-current={activeSection === section.id ? 'location' : undefined} onClick={() => locateSection(section.id)}>{section.label}</button>
+                  ))}
+                </div>
+              </nav>
+
+              <section ref={node => { sectionRefs.current.goal = node }} className="p7b-player-goal" data-opening-section="goal" tabIndex={-1} data-player-goal={receipt.playerGoal?.aspirationCode ?? ''} aria-labelledby="p7b-player-goal-title">
                 <header>
                   <Check size={15} />
                   <b id="p7b-player-goal-title">{receipt.playerGoal ? `立志 · ${currentAspiration?.label ?? '已立志向'}` : '开局先立一志'}</b>
@@ -620,7 +651,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 <P7bCommandErrorNotice error={goalError} subject="志向" onReload={() => void reload()} />
               </section>
 
-              <section ref={examChainRef} className="p7b-exam-chain" tabIndex={-1} data-return-target="exam" data-return-highlight={returnHighlight === 'exam' ? 'true' : undefined} data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
+              <section ref={node => { examChainRef.current = node; sectionRefs.current.exam = node }} className="p7b-exam-chain" tabIndex={-1} data-opening-section="exam" data-return-target="exam" data-return-highlight={returnHighlight === 'exam' ? 'true' : undefined} data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
                 <header>
                   <GraduationCap size={16} />
                   <b id="p7b-exam-chain-title">科举 · 未定科次</b>
@@ -677,7 +708,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 <P7bCommandErrorNotice error={examError} subject="科举事实" onReload={() => void reload()} />
               </section>
 
-              <div className="p7b-opening-trail" data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
+              <div ref={node => { sectionRefs.current.trail = node }} className="p7b-opening-trail" data-opening-section="trail" tabIndex={-1} data-trail-head={receipt.trail.head} data-contiguous={receipt.trail.contiguous}>
                 <header>
                   <ScrollText size={14} />
                   <b>本卷已入卷 {receipt.trail.head} 件</b>
@@ -695,7 +726,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 )}
               </div>
 
-              <section className="p7b-opening-documents" data-document-count={receipt.documentBoard.total} aria-labelledby="p7b-documents-title">
+              <section ref={node => { sectionRefs.current.documents = node }} className="p7b-opening-documents" data-opening-section="documents" tabIndex={-1} data-document-count={receipt.documentBoard.total} aria-labelledby="p7b-documents-title">
                 <header>
                   <FileText size={14} />
                   <b id="p7b-documents-title">案头文书 {receipt.documentBoard.total} 件</b>
@@ -783,7 +814,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
               {(() => {
                 const reported = receipt.documentBoard.reports[0] ?? null
                 return (
-                  <section className="p7b-ledger-report" data-report-plan={receipt.documentBoard.reportPlan} data-report-choice={reported?.choice ?? ''} aria-labelledby="p7b-report-title">
+                  <section ref={node => { sectionRefs.current.report = node }} className="p7b-ledger-report" data-opening-section="report" tabIndex={-1} data-report-plan={receipt.documentBoard.reportPlan} data-report-choice={reported?.choice ?? ''} aria-labelledby="p7b-report-title">
                     <header>
                       <BookOpenCheck size={14} />
                       <b id="p7b-report-title">账房 · 报部</b>
