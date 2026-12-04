@@ -94,19 +94,24 @@ try {
   await sectionNav.getByRole('button', { name: '文书', exact: true }).click()
   await page.waitForFunction(() => {
     const active = document.activeElement
-    const body = document.querySelector('.p7b-opening-body')
+    const paper = document.querySelector('.p7b-opening-paper')
     const documents = document.querySelector('[data-opening-section="documents"]')
-    if (!body || !documents || active !== documents) return false
+    if (!paper || !documents || active !== documents) return false
     const target = documents.getBoundingClientRect()
-    const scroller = body.getBoundingClientRect()
-    return target.top >= scroller.top && target.bottom <= scroller.bottom
+    const scroller = paper.getBoundingClientRect()
+    const headerHeight = document.querySelector('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
+    return target.top >= scroller.top + headerHeight && target.bottom <= scroller.bottom
   }, null, { timeout: 5000 })
+  await page.waitForFunction(() => document.querySelector('.p7b-section-nav [aria-current="location"]')?.textContent === '文书', null, { timeout: 5000 })
   assert(await sectionNav.getByRole('button', { name: '文书', exact: true }).getAttribute('aria-current') === 'location', '文书目录项缺少当前位置反馈')
   await sectionNav.getByRole('button', { name: '报部', exact: true }).click()
   await page.waitForFunction(() => document.activeElement === document.querySelector('[data-opening-section="report"]'), null, { timeout: 5000 })
   assert(await page.locator('[data-ledger-report]').count() === 2, '未报部世界的报部操作不应因目录而丢失')
   await sectionNav.getByRole('button', { name: '时序', exact: true }).click()
   await page.waitForFunction(() => document.activeElement === document.querySelector('[data-opening-section="trail"]'), null, { timeout: 5000 })
+  await page.locator('.p7b-opening-paper').hover({ position: { x: 420, y: 320 } })
+  await page.mouse.wheel(0, -6000)
+  await page.waitForFunction(() => document.querySelector('.p7b-section-nav [aria-current="location"]')?.textContent === '志向', null, { timeout: 5000 })
 
   // 开局卷：默认最近 6 件 + 展开全链 + 收起。
   const openingRows = () => page.locator('.p7b-opening-trail li').evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-trail-seq'))))

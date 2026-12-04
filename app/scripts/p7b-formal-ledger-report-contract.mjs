@@ -168,11 +168,12 @@ try {
   await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
   await page.waitForFunction(() => {
     const target = document.activeElement
-    const body = document.querySelector('.p7b-opening-body')
-    if (target?.getAttribute('data-return-target') !== 'report' || target?.getAttribute('data-report-result') !== 'actual' || !body) return false
+    const paper = document.querySelector('.p7b-opening-paper')
+    if (target?.getAttribute('data-return-target') !== 'report' || target?.getAttribute('data-report-result') !== 'actual' || !paper) return false
     const targetRect = target.getBoundingClientRect()
-    const bodyRect = body.getBoundingClientRect()
-    return targetRect.top >= bodyRect.top && targetRect.bottom <= bodyRect.bottom
+    const paperRect = paper.getBoundingClientRect()
+    const headerHeight = document.querySelector('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
+    return targetRect.top >= paperRect.top + headerHeight && targetRect.bottom <= paperRect.bottom
   }, null, { timeout: 5000 })
   await page.getByRole('button', { name: '收起正式开局卷' }).click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })

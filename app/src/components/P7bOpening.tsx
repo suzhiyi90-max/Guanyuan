@@ -207,6 +207,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   const [successFocus, setSuccessFocus] = useState<P7bSuccessFocus | null>(null)
   const [returnHighlight, setReturnHighlight] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<OpeningSection | null>(null)
+  const programmaticSection = useRef<OpeningSection | null>(null)
   const returnLocationHandled = useRef(false)
   const documentListRef = useRef<HTMLOListElement>(null)
   const reportResultRef = useRef<HTMLParagraphElement>(null)
@@ -215,12 +216,25 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     goal: null, exam: null, documents: null, report: null, trail: null,
   })
 
+  const revealSection = (target: HTMLElement, block: 'start' | 'center' = 'start', section?: OpeningSection) => {
+    const scroller = dialogRef.current
+    if (!scroller) return
+    const headerHeight = scroller.querySelector<HTMLElement>('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
+    const scrollerRect = scroller.getBoundingClientRect()
+    const targetRect = target.getBoundingClientRect()
+    const absoluteTop = targetRect.top - scrollerRect.top + scroller.scrollTop
+    const top = block === 'center'
+      ? absoluteTop - (scroller.clientHeight - headerHeight - targetRect.height) / 2
+      : absoluteTop - headerHeight - 14
+    programmaticSection.current = section ?? null
+    if (section) setActiveSection(section)
+    scroller.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' })
+    target.focus({ preventScroll: true })
+  }
+
   const locateSection = (section: OpeningSection) => {
     const target = sectionRefs.current[section]
-    if (!target) return
-    setActiveSection(section)
-    target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
-    target.focus({ preventScroll: true })
+    if (target) revealSection(target, 'start', section)
   }
 
   const reload = useCallback(async () => {
@@ -342,6 +356,56 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
 
+  useEffect(() => {
+    const scroller = dialogRef.current
+    if (!scroller || !receipt) return
+    let frame = 0
+    const updateCurrentSection = () => {
+      frame = 0
+      if (programmaticSection.current) return
+      const header = scroller.querySelector<HTMLElement>('.p7b-opening-head')
+      const headerHeight = header?.getBoundingClientRect().height ?? 0
+      const line = scroller.getBoundingClientRect().top + headerHeight + 16
+      const positions = openingSections.map(section => ({
+        id: section.id,
+        top: sectionRefs.current[section.id]?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY,
+      })).filter(section => Number.isFinite(section.top)).sort((left, right) => left.top - right.top)
+      let current: OpeningSection = positions[0]?.id ?? 'goal'
+      for (let index = 0; index < positions.length; index += 1) {
+        const section = positions[index]
+        const nextTop = positions[index + 1]?.top ?? Number.POSITIVE_INFINITY
+        if (section.top <= line && line < nextTop) {
+          current = section.id
+          break
+        }
+        if (section.top <= line) current = section.id
+      }
+      setActiveSection(previous => previous === current ? previous : current)
+    }
+    const onScroll = () => {
+      if (programmaticSection.current) return
+      if (!frame) frame = requestAnimationFrame(updateCurrentSection)
+    }
+    const interruptProgrammaticScroll = () => {
+      programmaticSection.current = null
+      onScroll()
+    }
+    updateCurrentSection()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    scroller.addEventListener('wheel', interruptProgrammaticScroll, { passive: true })
+    scroller.addEventListener('pointerdown', interruptProgrammaticScroll, { passive: true })
+    scroller.addEventListener('touchstart', interruptProgrammaticScroll, { passive: true })
+    scroller.addEventListener('keydown', interruptProgrammaticScroll)
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', interruptProgrammaticScroll)
+      scroller.removeEventListener('pointerdown', interruptProgrammaticScroll)
+      scroller.removeEventListener('touchstart', interruptProgrammaticScroll)
+      scroller.removeEventListener('keydown', interruptProgrammaticScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [receipt])
+
   // 事务盘回卷只在首次可读回执时定位一次；后续刷新不重复滚动或抢焦。
   useEffect(() => {
     if (!returnTarget || !receipt || returnLocationHandled.current) return
@@ -363,8 +427,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
           : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(returnTarget.documentId)}"]`)
       if (!target) return
       returnLocationHandled.current = true
-      target.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
-      target.focus({ preventScroll: true })
+      revealSection(target, 'center')
       setReturnHighlight(highlight)
     })
     return () => cancelAnimationFrame(frame)
