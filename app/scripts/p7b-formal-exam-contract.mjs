@@ -107,8 +107,10 @@ try {
 
   await chain.locator('[data-exam-action="register"]').click()
   await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'registered', null, { timeout: 25000 })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-exam-result') === 'registration', null, { timeout: 5000 })
   await chain.locator('[data-exam-action="sit"]').click()
   await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'awaiting-result', null, { timeout: 25000 })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-exam-result') === 'outcome', null, { timeout: 5000 })
   assert(await chain.getAttribute('data-exam-result-ready') === 'false'
     && await chain.locator('[data-exam-action="publish"]').count() === 0,
   '未到 resultAvailableAt 却出现放榜入口')
@@ -116,6 +118,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-result-ready') === 'true', null, { timeout: 25000 })
   await chain.locator('[data-exam-action="publish"]').click()
   await page.waitForFunction(() => document.querySelector('.p7b-exam-chain')?.getAttribute('data-exam-stage') === 'candidate', null, { timeout: 25000 })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-exam-result') === 'outcome', null, { timeout: 5000 })
   assert(await chain.getAttribute('data-exam-outcome') === 'passed', '放榜 outcome 应为 passed')
   assert(flat(await chain.innerText()).includes('已放榜 · 候补候选'), '中举后未显示候补候选')
   assert(await chain.locator('[data-exam-action]').count() === 0, '放榜后仍显示可执行动作')
@@ -163,8 +166,9 @@ try {
   await reopened.waitFor({ state: 'visible', timeout: 30000 })
   assert(await reopened.getAttribute('data-exam-stage') === 'candidate'
     && flat(await reopened.innerText()).includes('已放榜 · 候补候选')
-    && await reopened.locator('[data-exam-action]').count() === 0,
-  '刷新后科举结果未从同一账本恢复')
+    && await reopened.locator('[data-exam-action]').count() === 0
+    && await page.evaluate(() => document.activeElement?.getAttribute?.('data-exam-result') !== 'outcome'),
+  '刷新后科举结果未从同一账本恢复，或普通重开抢走焦点')
   assert((await examRows(worldId)).length === 9, '刷新或重开追加了事件')
 
   // 真实路径 B：整页重开后不进开局卷，也能从事务盘读回同一放榜投影。

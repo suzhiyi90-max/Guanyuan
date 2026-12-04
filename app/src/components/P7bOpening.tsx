@@ -46,6 +46,7 @@ type P7bDecisionReview =
 type P7bSuccessFocus =
   | { readonly kind: 'report' }
   | { readonly kind: 'document'; readonly documentId: string }
+  | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
 const reportChoiceLabels: Readonly<Record<LedgerReportChoice, string>> = {
   book: '照簿开报',
@@ -197,6 +198,7 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
   const returnLocationHandled = useRef(false)
   const documentListRef = useRef<HTMLOListElement>(null)
   const reportResultRef = useRef<HTMLParagraphElement>(null)
+  const examChainRef = useRef<HTMLElement>(null)
 
   const reload = useCallback(async () => {
     setView({ status: 'loading' })
@@ -292,6 +294,7 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
       : action === 'sit' ? await sitP7bExam(viewHead) : await publishP7bExamResult(viewHead)
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      setSuccessFocus({ kind: 'exam', target: action === 'register' ? 'registration' : 'outcome' })
     } else {
       if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setExamError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
@@ -343,7 +346,9 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
     const frame = requestAnimationFrame(() => {
       const target = successFocus.kind === 'report'
         ? reportResultRef.current
-        : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
+        : successFocus.kind === 'exam'
+          ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
+          : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
       if (!target) return
       target.focus({ preventScroll: true })
       setSuccessFocus(null)
@@ -602,7 +607,7 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
                 <P7bCommandErrorNotice error={goalError} subject="志向" onReload={() => void reload()} />
               </section>
 
-              <section className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
+              <section ref={examChainRef} className="p7b-exam-chain" data-exam-stage={receipt.exam.stage} data-exam-code={receipt.exam.examCode ?? ''} data-exam-outcome={receipt.exam.outcome ?? ''} data-exam-result-ready={receipt.exam.stage === 'awaiting-result' ? String(examResultReady) : undefined} data-exam-sitting-closed={receipt.configCurrent && !receipt.exam.sitting ? String(examSittingClosed) : undefined} aria-labelledby="p7b-exam-chain-title">
                 <header>
                   <GraduationCap size={16} />
                   <b id="p7b-exam-chain-title">科举 · 未定科次</b>
@@ -616,9 +621,9 @@ export function P7bOpening({ initialDocumentId = null, onClose, returnContext, o
                   })}
                 </ol>
                 <div className="p7b-exam-chain-facts" key={receipt.exam.stage} aria-live="polite">
-                  <span>{receipt.exam.registration ? `报名 seq ${receipt.exam.registration.seq}` : '尚未报名'}</span>
+                  <span data-exam-result="registration" tabIndex={-1}>{receipt.exam.registration ? `报名 seq ${receipt.exam.registration.seq}` : '尚未报名'}</span>
                   <span>{receipt.exam.sitting ? `应考 seq ${receipt.exam.sitting.seq}` : '尚未应考'}</span>
-                  <span>{receipt.exam.result
+                  <span data-exam-result="outcome" tabIndex={-1}>{receipt.exam.result
                     ? receipt.exam.stage === 'candidate' ? '已放榜 · 候补候选' : '已放榜 · 未列名'
                     : receipt.exam.sitting
                       ? examResultReady
