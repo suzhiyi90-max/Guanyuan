@@ -8476,3 +8476,49 @@ a:focus-visible, summary:focus-visible, [role='button']:focus-visible { outline-
    （.calendar-row.passed .5、.world-day-rail > button.passed .52、
    .ledger-section:has([data-active='compare']) .material-ledger .58），
    opacity 把前景与底色同时拉近，提到 4.5:1 等于取消弱化；另 .scene-presence 半透明面板叠在场景美术上。 */
+
+/* FE-157：叠层对比度（WCAG AA）—— 1440 桌面 15 个可达叠层（志向纸 / 情报台账 / 自我履历 / 则例册 / 权界纸 /
+   文书卷 / 抢护委牌 / 接风帖 / 舆图 / 因果纸 / 人物卷 / 上宪批答 / 叙事笔墨 / 章末四页 / 证据板）实测
+   5403 个文本节点中 164 处不达 AA（148 处非弱化）。主因是叠层里另有一套硬编码淡墨与淡朱砂：
+   序号小字（#b3a48c / #a39680 / #a1927c）、履历与印签副标（#a89b86）、金色作文字（--gold #a58352）、
+   半透明朱砂（#a33a2b99 / #a33a2baa / #a33a2bcc）、暗底则例册侧栏的淡字（#918a79 / #9c9585 / #a49d8b）、
+   以及金色底签上的 --ink-3 / 朱砂 / 成功色。只改 color 与既有 opacity，不动尺寸、命中、文案、回调与层级。 */
+.career-spine-tabs > button > i, .ledger-gap-rows > li > span, .return-chip > i,
+.goal-card h3 small, .career-tabs button > span,
+.exam-waiting-schedule-grid > button > header > span, .exam-work-options > button > header > span,
+.exam-aftermath-actions > article > header > b, .exam-letter-topics > button > header > span,
+.exam-livelihood-options > button > header > span,
+.pw-action.is-blocked .pw-verb,
+.pw-verbs > span,
+.profile-stamp-note, .profile-purse > small, .profile-gift > small, .profile-material small,
+.profile-decency > small, .profile-tag.is-blank b, .profile-grade i, .profile-grade small,
+.profile-accum-source,
+.rb-foot-legend, .scene-plate-blank > small, .causal-evidence-row.is-empty i,
+.gate-note > header small, .goal-foresee > small { color: var(--ink-3); }
+.citation-facts p > span, .goal-horizon span { color: #7a5f33; }
+.person-folios > button > small, .atlas-view-tabs > button > small { opacity: 1; color: var(--ink-3); }
+.pw-trace-flow i, .plan-ticket-seal, .square-seal { color: var(--cinnabar); }
+.rb-volumes > button > i, .rb-volumes > footer, .rb-volume-text small { color: #c9c0ae; }
+.document-margin > button { color: var(--ink-1); }
+.document-margin > button.is-current > span { color: #6b2018; }
+.intel-record-head > span, .save-folio-title > small { color: var(--ink-1); }
+.intel-status.doubt { color: var(--cinnabar-dark); }
+.knowledge-legend > button.verified span.intel-filter-label > b { color: #3c5544; }
+/* FE-157 补齐：上一轮块把 .atlas-view-tabs / .person-folios 的 small 直接写死 --ink-3，
+   在选中态（暗底）反而变暗——改为继承父色、只去掉 opacity 折算；
+   其余金色／赭色底签上的 --ink-3 与朱砂、以及暗底则例册卷头、志向纸印签一并收口。 */
+.atlas-view-tabs > button > small, .person-folios > button > small { color: inherit; }
+.pw-seat-tabs button > small { opacity: 1; }
+.rb-volumes > header > small { color: #c9c0ae; }
+.prologue-title .title-seal { color: #e08f7c; }
+.citation-facts p > span, .goal-horizon span { color: #70562e; }
+.debt-gift > p > i, .citation-kicker i, .comparison-list > h3 > b { color: var(--cinnabar-dark); }
+.intel-record-head > span:last-child, .debt-gift > header > small, .growth-slip small,
+.debt-head .eyebrow, .profile-head .eyebrow, .profile-section-head .eyebrow,
+.reputation-block > p, .pw-impressions > header.pw-block-head > small,
+.chain-source-pin > summary, .docket-why > summary, .chain-node > span.chain-tone,
+.claim-card header > div > small, .claim-card > footer,
+.career-spine-tabs > button > i, .career-spine-tabs > button > span,
+.profile-meta-sign span, .profile-stamp span { color: var(--ink-1); }.knowledge-legend > small, .external-evidence > header > small, .chain-questions > small.chain-note,
+.profile-stamp-note, .profile-section-head > small { color: var(--ink-1); }.profile-section-foot > span { color: var(--ink-1); }.citation-kicker > span, .pw-block-head > div > span.eyebrow, .pw-impressions-foot > span,
+.evidence-head > div > span.eyebrow { color: var(--ink-1); }
