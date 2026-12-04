@@ -201,6 +201,11 @@ function cBizGateError(
     if (!ENABLED_DOCUMENT_KINDS.includes(documentRecord.kind as DocumentKind)) {
       return 'world-command-document-kind-disabled'
     }
+    // 首次签发只能建立 issued。其余状态必须由后续 transitioned 产生；
+    // 冻结 schema 仍允许历史事件保留原值，这里只约束新写入，不修改回放。
+    if (documentRecord.status !== 'issued') {
+      return 'world-command-document-issue-status-requires-issued'
+    }
     return null
   }
   if (kind === 'document.transitioned') {

@@ -183,6 +183,53 @@ async function main(): Promise<void> {
     'status' in disabledKind && disabledKind.status === 'rejected'
     && disabledKind.reason === 'world-command-document-kind-disabled')
 
+  // 首次签发必须能被只读投影承接；不能让命令成功后只留下 projection issue。
+  for (const [index, status] of (['endorsed', 'rejected', 'sealed', 'filed'] as const).entries()) {
+    const beforeInvalidIssue = adapter.readLedger().head
+    const invalid = await adapter.commands.submit({
+      worldId,
+      clientRequestId: `c-biz:invalid-initial-status-${index + 1}`,
+      actor: 'player',
+      source: 'player-command',
+      intentKind: 'document.issue',
+      requestedAt: worldTime,
+      expectedHead: (await aggregateRead()).streamHead,
+      payload: { document: { ...draftDocument(`doc:invalid-initial-${index + 1}`), status } } as unknown as JsonValue,
+    })
+    check(`initial issue cannot claim ${status} before any transition`,
+      'status' in invalid && invalid.status === 'rejected'
+      && invalid.reason === 'world-command-document-issue-status-requires-issued'
+      && adapter.readLedger().head === beforeInvalidIssue)
+  }
+  const corrected = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:invalid-initial-status-1',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.issue',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: { document: draftDocument('doc:invalid-initial-1') } as unknown as JsonValue,
+  })
+  check('rejected issue can be corrected with the same request id',
+    'eventId' in corrected
+    && rebuildDocumentProjection(adapter.readLedger().events).documents.some(item => item.id === 'doc:invalid-initial-1'))
+
+  const legacyStart = { ...draftDocument('doc:initial-version-3'), version: 3 }
+  const versionThree = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:initial-version-3',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.issue',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: { document: legacyStart } as unknown as JsonValue,
+  })
+  check('initial version >=1 remains accepted without forcing version 1',
+    'eventId' in versionThree
+    && rebuildDocumentProjection(adapter.readLedger().events).documents.some(item => item.id === legacyStart.id && item.version === 3))
+
   // 命令层不能只认文书存在：绕过 UI 的越序流转也必须在追加前拒绝。
   type TransitionAction = 'presented' | 'endorsed' | 'rejected' | 'sealed' | 'filed'
   const submitTransition = async (requestId: string, documentId: string, action: TransitionAction) => {

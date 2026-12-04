@@ -62,6 +62,7 @@ const REFUSALS: Readonly<Record<string, RefusalTerm>> = Object.freeze({
   'p7b-document-seal-requires-endorsed': { title: '当前不能用印', detail: '只有已批准的文书可以用印。' },
   'p7b-document-file-requires-sealed': { title: '当前不能归档', detail: '只有已用印的文书可以归档。' },
   'p7b-document-note-too-long': { title: '批语未写入', detail: '批语超过 240 字，请删短后再提交。' },
+  'world-command-document-issue-status-requires-issued': { title: '文书未签发', detail: '首次入卷只能建立已签发状态；批准、驳回、用印与归档须沿后续流转写入。' },
   'world-command-document-transition-unknown': { title: '文书状态已变化', detail: '命令层未找到可承接此次流转的文书版本，请重新检阅。' },
   'world-command-document-present-requires-issued': { title: '当前不能出示', detail: '只有仍在签发流转中的文书可以出示；已批、已驳或已收口的文书按账本回放。' },
   'world-command-document-decision-requires-issued': { title: '当前不能批答', detail: '只有已签发且尚未批结的文书可以批准或驳回。' },
