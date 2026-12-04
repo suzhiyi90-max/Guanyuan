@@ -178,10 +178,11 @@ function conflict(
  */
 function cBizGateError(
   kind: WorldDomainEventKind,
-  payload: JsonValue,
+  request: WorldCommandRequest,
   ledger: EventLedger<WorldDomainEventKind>,
 ): string | null {
   if (kind !== 'document.issued' && kind !== 'document.transitioned' && kind !== 'ledger.reported') return null
+  const payload = request.payload
   const record = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
     ? payload as { readonly [key: string]: JsonValue }
     : null
@@ -214,6 +215,11 @@ function cBizGateError(
     }
     const current = projection.documents.find(item => item.id === record.documentId)
     if (!current) return 'world-command-document-transition-unknown'
+    // C-R6：即时流转默认 at=request；迟报/补录可以早于 request，但不能声称尚未发生的未来。
+    const occurrence = record.at as unknown as WorldDomainEventPayloadMap['document.transitioned']['at']
+    if (compareWorldTime(occurrence, request.requestedAt) > 0) {
+      return 'world-command-document-transition-time-after-request'
+    }
     // 与正式卷文书纸共用同一状态口径：presented 只留痕，不改变 issued；
     // 批准/驳回后不可再批、再出示，sealed 后只能归档。旧事件不因这里而重放或回写。
     if (record.action === 'presented') {
@@ -337,7 +343,7 @@ export async function prepareWorldCommand(
   if (schema.status !== 'valid') {
     return rejected(request, aggregate.streamHead, `world-command-payload-${schema.status}:${kind}`)
   }
-  const gateError = cBizGateError(kind, request.payload, ledger)
+  const gateError = cBizGateError(kind, request, ledger)
     ?? examGateError(kind, request, ledger, aggregate)
     ?? playerGoalGateError(kind, request, aggregate)
   if (gateError) {

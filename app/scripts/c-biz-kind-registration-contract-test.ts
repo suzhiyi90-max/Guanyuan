@@ -285,6 +285,85 @@ async function main(): Promise<void> {
       && adapter.readLedger().head === beforeInvalid)
   }
 
+  const futureDocument = draftDocument('doc:future-transition')
+  const futureIssued = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:future-time-issue',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.issue',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: { document: futureDocument } as unknown as JsonValue,
+  })
+  check('future-time setup document issued', 'eventId' in futureIssued)
+  const beforeFutureTransition = adapter.readLedger().head
+  const futureTransition = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:future-time-transition',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.transition',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: {
+      documentId: futureDocument.id,
+      action: 'endorsed',
+      actor: 'person:magistrate',
+      at: { day: 1, period: '暮' },
+      note: field.unknown,
+    } as unknown as JsonValue,
+  })
+  check('transition cannot claim a future occurrence beyond request time',
+    'status' in futureTransition && futureTransition.status === 'rejected'
+    && futureTransition.reason === 'world-command-document-transition-time-after-request'
+    && adapter.readLedger().head === beforeFutureTransition
+    && rebuildDocumentProjection(adapter.readLedger().events).documents.find(item => item.id === futureDocument.id)?.status === 'issued')
+
+  // C-R6 允许迟报/补录：时钟走到午后，仍可把晨时发生的批准补录入卷。
+  const lateDocument = draftDocument('doc:late-transition')
+  const lateIssued = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:late-time-issue',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.issue',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: { document: lateDocument } as unknown as JsonValue,
+  })
+  check('late-transition setup document issued', 'eventId' in lateIssued)
+  const advanced = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:advance-to-noon-for-late-transition',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'world.time.advance',
+    requestedAt: worldTime,
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: { from: worldTime, to: { day: 1, period: '午' } } as unknown as JsonValue,
+  })
+  check('clock advanced through the real command before late entry', 'eventId' in advanced)
+  const lateTransition = await adapter.commands.submit({
+    worldId,
+    clientRequestId: 'c-biz:late-time-transition',
+    actor: 'player',
+    source: 'player-command',
+    intentKind: 'document.transition',
+    requestedAt: { day: 1, period: '午' },
+    expectedHead: (await aggregateRead()).streamHead,
+    payload: {
+      documentId: lateDocument.id,
+      action: 'endorsed',
+      actor: 'person:magistrate',
+      at: worldTime,
+      note: field.unknown,
+    } as unknown as JsonValue,
+  })
+  check('past occurrence remains valid for late entry under C-R6',
+    'eventId' in lateTransition
+    && rebuildDocumentProjection(adapter.readLedger().events).documents.find(item => item.id === lateDocument.id)?.status === 'endorsed')
+
   // ── 路径②：报部二选一 → 重复 / 非法来源 / 非法选项零写入 ─────────────────
   const reportWorldId = makeWorldId('ledger-report')
   const reportAdapter = createInMemoryWorldAdapter({ worldId: reportWorldId, worldStartTime: worldTime, registry })
