@@ -5,7 +5,7 @@ import type { JsonValue, LedgerEvent, WorldId } from '../domain/event-ledger'
 import { executeCommand } from './commands'
 import { advanceDay, periods, spendAction } from './engine'
 import { createInitialGameState } from './initial-state'
-import { AFTERMATH_CLOSED_EVENT, aftermathClosedOf, type GameState } from './model'
+import { AFTERMATH_CLOSED_EVENT, aftermathClosedOf, planHasSurvey, type GameState } from './model'
 import { isNpcWorldTick, planNpcWorldTick, type NpcWorldTick } from './npc-autonomy'
 import type { PreviewRuntimeEventKind } from './runtime-registry'
 import type { RiverPlan } from '../types'
@@ -178,7 +178,7 @@ export function reducePreviewRuntimeEvent(
       return {
         ...spent,
         plan: { ...plan, day: state.day, period: periods[state.periodIndex] },
-        log: { ...spent.log, done: '东堤抢护已签押发起，县丞会勘、工头监作', stuck: '抢护需三至四日；在途十垛与旧欠仍可能生变' },
+        log: { ...spent.log, done: `东堤抢护已签押发起，${planHasSurvey(plan) ? '县丞会勘、' : ''}工头监作`, stuck: '抢护需三至四日；在途十垛与旧欠仍可能生变' },
       }
     }
 

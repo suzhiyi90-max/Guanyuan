@@ -8,6 +8,11 @@ export function aftermathClosedOf(state: GameState): boolean {
   return state.handledEvents.includes(AFTERMATH_CLOSED_EVENT)
 }
 
+/** 只有签押文书明确带县丞会勘，才能投影会勘在场、履历与责任。 */
+export function planHasSurvey(plan: Pick<RiverPlan, 'supervisor'> | null | undefined): boolean {
+  return Boolean(plan?.supervisor.includes('县丞会勘'))
+}
+
 export interface GameState {
   goalId: string | null
   day: number

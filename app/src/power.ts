@@ -1,5 +1,6 @@
 import type { GameState } from './game/useGame'
 import { PREVIEW_FIXTURE_REGION } from './game/region-scope'
+import { planHasSurvey } from './game/model'
 
 /**
  * 权与名 · 只读投影
@@ -62,9 +63,8 @@ export const stateLabel: Record<RowState, string> = {
   risk: '有险',
 }
 
-// 「仅工头监作 · 暂无会勘」字面含「会勘」二字，不能用 includes 直接判；
-// 这里按委牌上有没有县丞/幕友会勘来判，只影响本页显示，不改原结算。
-const hasSurvey = (state: GameState) => Boolean(state.plan && !state.plan.supervisor.includes('仅工头监作'))
+// 会勘只认委牌上的明确事实；「暂无会勘」不能因字面含「会勘」被误判。
+const hasSurvey = (state: GameState) => planHasSurvey(state.plan)
 const doneAction = (state: GameState, id: string) => state.officialActions.includes(id as never)
 
 export interface CommissionDraft {

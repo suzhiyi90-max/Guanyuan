@@ -2,6 +2,7 @@ import { people } from '../data'
 import { worldEvents } from './schedule'
 import type { GameState } from './useGame'
 import type { Period, Person, SceneId } from '../types'
+import { planHasSurvey } from './model'
 
 /**
  * FE-145 在场投影（C-153）：只读，不写状态、不读新字段。
@@ -20,7 +21,7 @@ const scenePlaces: Record<SceneId, string> = {
   study: '县衙 · 夜书房',
 }
 
-// 具名当值表：名册职掌 × 时段。县丞会勘在堤须 state.plan 存在。
+// 具名当值表：名册职掌 × 时段。县丞会勘在堤须签押文书明确带会勘。
 const postTable: Array<{ scene: SceneId; id: string; periods: Period[]; reason: string; needsPlan?: boolean }> = [
   { scene: 'county', id: 'xiancheng', periods: ['晨', '午'], reason: '佐贰 · 早衙在签押房' },
   { scene: 'county', id: 'zhubu', periods: ['晨', '午', '暮'], reason: '主簿 · 掌账库，常在签押房' },
@@ -54,7 +55,7 @@ export function presentPeopleOf(state: GameState, scene: SceneId, period: Period
   const found = new Map<string, PresentPerson>()
   for (const row of postTable) {
     if (row.scene !== scene || !row.periods.includes(period)) continue
-    if (row.needsPlan && !state.plan) continue
+    if (row.needsPlan && !planHasSurvey(state.plan)) continue
     const person = people.find(item => item.id === row.id)
     if (person) found.set(row.id, { person, reason: row.reason, source: 'post' })
   }

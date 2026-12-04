@@ -1,5 +1,5 @@
 import { people } from '../data'
-import type { GameState } from './model'
+import { planHasSurvey, type GameState } from './model'
 
 export interface WorldEventOption {
   id: string
@@ -113,9 +113,7 @@ export function evaluateRiverTask(state: GameState): TaskOutcome | null {
   score += invest
   factors.push({ label: '投入', detail: `${plan.leaderName}工程${capability} · 夫役${plan.labor}人 → ${invest.toFixed(1)}`, tone: 'plus' })
 
-  // FE-153：「仅工头监作 · 暂无会勘」字面含「会勘」，includes('会勘') 会误判给 +0.5；
-  // 与 power.ts hasSurvey / PlanDrawer draft 同口径，按有无「仅工头监作」判无会勘。
-  const hasSurvey = !plan.supervisor.includes('仅工头监作')
+  const hasSurvey = planHasSurvey(plan)
   const resource = plan.material / 8 + (hasSurvey ? 0.5 : 0)
   score += resource
   factors.push({ label: '资源', detail: `拨料${plan.material}垛${hasSurvey ? ' · 会勘留痕 +0.5' : ' · 无会勘'} → ${resource.toFixed(1)}`, tone: 'plus' })

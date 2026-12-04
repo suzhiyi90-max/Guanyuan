@@ -1,4 +1,5 @@
 import { periods, taskStageOf, type GameState } from './game/useGame'
+import { planHasSurvey } from './game/model'
 
 /**
  * S-12 则例册 · 只读规则摘录
@@ -113,7 +114,7 @@ export const ruleClauses: RuleClause[] = [
     gloss: '不写「系统不允许」这类空提示；禁为权每条同屏给出找谁、换什么程序。',
     basis: '总纲 6.7.1 / 6.7.4 / 6.7.7',
     project: state => [
-      line('委牌会勘', state.plan ? (state.plan.supervisor.includes('仅工头监作') ? '无县丞会勘签押，责任独担' : '县丞会勘在卷，责任共担') : '尚未签押', state.plan && state.plan.supervisor.includes('仅工头监作') ? 'risk' : 'ready'),
+      line('委牌会勘', state.plan ? (planHasSurvey(state.plan) ? '县丞会勘在卷，责任共担' : '无县丞会勘签押，责任独担') : '尚未签押', state.plan && !planHasSurvey(state.plan) ? 'risk' : 'ready'),
       line('保正具结', state.plan ? '具结已附发起文书' : '未具结则雇募不能发起', state.plan ? 'ready' : 'pending'),
       line('夜宴', state.giftEntries.length ? '取舍已入礼簿' : '入夜前不可作决定，只可先看选项', state.giftEntries.length ? 'ready' : 'pending'),
     ],

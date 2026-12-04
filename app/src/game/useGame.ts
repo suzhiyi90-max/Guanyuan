@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { people } from '../data'
 import { goalReckoningOf, officialAvailableOf, periods, verdictOf } from './engine'
 import type { OfficialActionId, RiverPlan, TaskStage, ToastMessage } from '../types'
-import { aftermathClosedOf, type GameState, type LedgerReportChoice } from './model'
+import { aftermathClosedOf, planHasSurvey, type GameState, type LedgerReportChoice } from './model'
 import { isNpcWorldTick, planNpcWorldTick, type NpcAutonomyLod, type NpcWorldTick } from './npc-autonomy'
 export type { GameState } from './model'
 import type { CommandResult } from './commands'
@@ -105,7 +105,7 @@ export function nextCheckpointOf(state: GameState): { when: string; label: strin
   if (state.day >= 11) return { when: '汛后', label: aftermathClosedOf(state) ? '第一章已收束 · 题销、考语与长尾归档' : state.outcome ? `验收 ${state.outcome.grade} 已入卷 · 善后与考语留痕` : '第一章已结 · 善后与考语留痕' }
   if (state.officialActions.includes('commissioner')) return { when: '第十日', label: '委员勘报已入卷 候汛后验收题销' }
   if (state.day === state.plan.day) return { when: '明日午', label: '料场复秤，工头回报夫役点卯' }
-  if (state.day === state.plan.day + 1) return { when: '明日', label: '县丞会勘回报，抢护是否合式' }
+  if (state.day === state.plan.day + 1) return { when: '明日', label: planHasSurvey(state.plan) ? '县丞会勘回报，抢护是否合式' : '工头回报夫役与料物，抢护是否合式' }
   return { when: '第十日', label: '汛后验收题销，抢护始末入考语' }
 }
 
