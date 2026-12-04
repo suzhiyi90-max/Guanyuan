@@ -124,9 +124,11 @@ const rejected = await Promise.all([
   submit({ clientRequestId: 'player-goal:wrong-id', intentKind: 'player.goal.choose',
     payload: playerGoal('network', '错误身份', now, 'npc'), expectedHead: await head() }),
 ])
+const rejectionReasons = rejected.map(result => result.status === 'rejected' ? result.reason : null)
 assert(rejected.every(result => result.status === 'rejected')
+  && rejectionReasons[2] === 'world-command-player-goal-request-time-mismatch'
   && adapter.readLedger().events.length === beforeRejected,
-`invalid choices wrote facts: ${JSON.stringify(rejected)}`)
+`invalid choices wrote facts or bypassed the pre-append goal gate: ${JSON.stringify(rejected)}`)
 
 // 同一正式世界里的 NPC Goal 仍走原链，只增加 Goal 集合，不覆盖 PlayerGoal。
 const npc = (await adapter.queries.read(worldId))?.persons.find(candidate => candidate.id !== person.id)
@@ -156,8 +158,10 @@ const withoutPlayer = await noPlayer.commands.submit({
   clientRequestId: 'player-goal:no-player', intentKind: 'player.goal.choose', requestedAt: now,
   expectedHead: noPlayerAggregate!.streamHead, payload: playerGoal('integrity', '不应入卷'),
 })
-assert(withoutPlayer.status === 'rejected' && noPlayer.readLedger().events.length === noPlayerEventCount
+assert(withoutPlayer.status === 'rejected'
+  && withoutPlayer.reason === 'world-command-player-goal-player-missing'
+  && noPlayer.readLedger().events.length === noPlayerEventCount
   && (await noPlayer.queries.read(noPlayerWorldId))?.planning.playerGoal === null,
-'goal without a formal player was not rejected with zero writes')
+'goal without a formal player was not rejected by the pre-append gate with zero writes')
 
 console.log('PlayerGoal contract: 2 paths passed (first/change/replay; invalid/no-player zero writes)')

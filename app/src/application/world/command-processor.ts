@@ -282,6 +282,20 @@ function examGateError(
   return null
 }
 
+/** C-Q7：正式玩家与立志时点在 append 前校验；其余字段已由 frozen schema 覆盖。 */
+function playerGoalGateError(
+  kind: WorldDomainEventKind,
+  request: WorldCommandRequest,
+  aggregate: WorldAggregate,
+): string | null {
+  if (kind !== 'player.goal.chosen') return null
+  if (aggregate.playerPersonId === null) return 'world-command-player-goal-player-missing'
+  const { playerGoal } = request.payload as unknown as WorldDomainEventPayloadMap['player.goal.chosen']
+  return compareWorldTime(playerGoal.chosenAt, request.requestedAt) === 0
+    ? null
+    : 'world-command-player-goal-request-time-mismatch'
+}
+
 /**
  * Prepare one command against an immutable canonical ledger snapshot.
  *
@@ -325,6 +339,7 @@ export async function prepareWorldCommand(
   }
   const gateError = cBizGateError(kind, request.payload, ledger)
     ?? examGateError(kind, request, ledger, aggregate)
+    ?? playerGoalGateError(kind, request, aggregate)
   if (gateError) {
     return rejected(request, aggregate.streamHead, gateError)
   }

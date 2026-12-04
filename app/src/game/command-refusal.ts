@@ -56,6 +56,8 @@ const REFUSALS: Readonly<Record<string, RefusalTerm>> = Object.freeze({
   'p7b-ledger-already-reported': { title: '已经报部', detail: '本卷已在别处完成报部；这里只显示最新口径。' },
   'world-command-expected-head-conflict': { title: '本卷已有新进展', detail: '另一处可能刚写入事实；本次没有重复提交，请按最新账本核对。' },
   'world-command-idempotency-conflict': { title: '请求未受理', detail: '同一请求编号对应了另一份内容，未替你覆盖原事实。' },
+  'world-command-player-goal-player-missing': { title: '尚无正式玩家', detail: '立志只属于本卷正式玩家；请先完成正式开局或恢复玩家身份。' },
+  'world-command-player-goal-request-time-mismatch': { title: '立志时点不一致', detail: '志向只能记在本次请求的当前时点，不能倒填历史；请重新选择。' },
   'p7b-document-not-open': { title: '文书状态已变化', detail: '这份文书可能已在别处批过或流转，当前不再接受此动作。' },
   'p7b-document-unknown': { title: '未找到这份文书', detail: '请按最新账本重新选择，不凭空补写文书。' },
   'p7b-document-present-requires-issued': { title: '当前不能出示', detail: '只有已签发且尚未流转的文书可以出示。' },
