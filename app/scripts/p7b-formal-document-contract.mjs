@@ -133,6 +133,15 @@ try {
   // 批（准）：批语完全来自玩家输入，命令边界只去除首尾空白。
   await page.locator('[data-document-note]').first().fill('  所陈尚可，准。  ')
   await page.locator('[data-document-decide="endorsed"]').first().click()
+  const decisionReview = page.locator('[data-document-review="endorsed"]')
+  await decisionReview.waitFor({ state: 'visible' })
+  assert((await decisionReview.innerText()).includes('所陈尚可，准。'), '批答复核应固定展示将要入卷的批语')
+  assert((await ledgerRows(worldId)).length === 3, '首次选择批准只应展开复核，不应写入')
+  await page.locator('[data-document-cancel="endorsed"]').click()
+  await decisionReview.waitFor({ state: 'detached' })
+  assert((await ledgerRows(worldId)).length === 3, '取消批答复核不应写入')
+  await page.locator('[data-document-decide="endorsed"]').first().click()
+  await page.locator('[data-document-confirm="endorsed"]').click()
   await page.waitForFunction(() => {
     const node = document.querySelector('.p7b-documents-list > li')
     return Boolean(node) && node.getAttribute('data-document-status') === 'endorsed'
@@ -280,6 +289,7 @@ try {
   // 路径 B：呈文出示后以纯空白批语批驳，仍按旧口径写 unknown，不伪造玩家意见。
   await page.locator('[data-document-note]').fill('   ')
   await page.locator('[data-document-decide="rejected"]').click()
+  await page.locator('[data-document-confirm="rejected"]').click()
   await page.waitForFunction(() => {
     const cards = document.querySelectorAll('.p7b-documents-list > li')
     return cards.length === 2 && cards[1]?.getAttribute('data-document-status') === 'rejected'

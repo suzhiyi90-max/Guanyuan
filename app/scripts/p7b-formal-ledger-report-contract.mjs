@@ -91,8 +91,26 @@ try {
   const initialRows = await ledgerRows(worldId)
   assert(initialRows.length === 2, `立卷后账本应为 2 件，实得 ${initialRows.length}`)
 
-  // 点「据实开报」
+  // 选择口径只展开复核；取消不得写入，重新选择后须再次明确确认。
   await page.locator('[data-ledger-report="actual"]').click()
+  const review = page.locator('[data-report-review="actual"]')
+  await review.waitFor({ state: 'visible' })
+  assert(await review.getAttribute('role') === 'group', '报部复核区应是可识别的分组')
+  assert((await ledgerRows(worldId)).length === 2, '首次选择口径不应写入账本')
+  for (const width of [1440, 720, 512]) {
+    await page.setViewportSize({ width, height: 980 })
+    const box = await review.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert(box.scroll <= box.client + 1, `${width}px 报部复核横向溢出: ${box.scroll}/${box.client}`)
+    await review.screenshot({ path: `${out}/${width}-report-review.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await review.press('Escape')
+  await review.waitFor({ state: 'detached' })
+  assert(await page.locator('.p7b-opening-receipt').isVisible(), 'Esc 只应取消复核，不应关闭正式卷')
+  assert((await ledgerRows(worldId)).length === 2, '取消报部复核不应写入账本')
+  assert(await block.getAttribute('data-report-plan') === 'fresh', '取消后应仍可重新选择口径')
+  await page.locator('[data-ledger-report="actual"]').click()
+  await page.locator('[data-report-confirm="actual"]').click()
   await page.waitForFunction(() => {
     const node = document.querySelector('.p7b-ledger-report')
     return Boolean(node) && node.getAttribute('data-report-plan') === 'already-reported'

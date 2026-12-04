@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpenCheck, Check, Clock3, FileCheck2, FileText, GraduationCap, Landmark, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useOverlayDialog } from './Overlays'
@@ -38,6 +38,14 @@ type OpeningView =
   | { readonly status: 'error'; readonly reason: string }
 
 type P7bExamAction = 'register' | 'sit' | 'publish'
+type P7bDecisionReview =
+  | { readonly kind: 'report'; readonly choice: LedgerReportChoice }
+  | { readonly kind: 'document'; readonly documentId: string; readonly action: 'endorsed' | 'rejected'; readonly note: string }
+
+const reportChoiceLabels: Readonly<Record<LedgerReportChoice, string>> = {
+  book: '照簿开报',
+  actual: '据实开报',
+}
 
 const examDeadlineLabel = `day ${p7bOpeningConfig.exam.sittingDeadline.day} · ${p7bOpeningConfig.exam.sittingDeadline.period}`
 
@@ -87,6 +95,74 @@ function P7bCommandErrorNotice({ error, subject, onReload }: {
   )
 }
 
+function P7bDecisionReviewPanel({ title, detail, note, pending, confirmLabel, reviewAttribute, confirmAttribute, cancelAttribute, attributeValue, onConfirm, onCancel }: {
+  readonly title: string
+  readonly detail: string
+  readonly note?: string | null
+  readonly pending: boolean
+  readonly reviewAttribute: string
+  readonly confirmAttribute: string
+  readonly cancelAttribute: string
+  readonly attributeValue: string
+  readonly confirmLabel: string
+  readonly onConfirm: () => void
+  readonly onCancel: () => void
+}) {
+  const reduceMotion = useReducedMotion()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const titleId = `p7b-review-title-${useId().replace(/:/g, '')}`
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const frame = requestAnimationFrame(() => cancelRef.current?.focus({ preventScroll: true }))
+    return () => {
+      cancelAnimationFrame(frame)
+      if (openerRef.current?.isConnected) requestAnimationFrame(() => openerRef.current?.focus({ preventScroll: true }))
+    }
+  }, [])
+
+  return (
+    <motion.div
+      ref={panelRef}
+      className="p7b-decision-review"
+      role="group"
+      aria-labelledby={titleId}
+      {...{ [reviewAttribute]: attributeValue }}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: reduceMotion ? 0 : -4 }}
+      transition={{ duration: reduceMotion ? 0 : .18, ease: 'easeOut' }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !pending) {
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
+    >
+      <header>
+        <FileCheck2 size={14} />
+        <b id={titleId}>{title}</b>
+        <small>入卷后不可改口</small>
+      </header>
+      <p>{detail}</p>
+      {note !== undefined && (
+        <blockquote className={note?.trim() ? '' : 'is-blank'}>
+          {note?.trim() ? note : '批语留白 · 按既有规则记为未知'}
+        </blockquote>
+      )}
+      <footer>
+        <button ref={cancelRef} type="button" className="text-button" {...{ [cancelAttribute]: attributeValue }} disabled={pending} onClick={onCancel}>返回修改</button>
+        <button type="button" className="outline-button p7b-review-confirm" {...{ [confirmAttribute]: attributeValue }} disabled={pending} onClick={onConfirm}>
+          {pending ? '正在入卷…' : confirmLabel}<ArrowRight size={13} />
+        </button>
+      </footer>
+    </motion.div>
+  )
+}
+
 export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
@@ -103,6 +179,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [documentError, setDocumentError] = useState<P7bCommandError | null>(null)
   const [reportPending, setReportPending] = useState<LedgerReportChoice | null>(null)
   const [reportError, setReportError] = useState<P7bCommandError | null>(null)
+  const [decisionReview, setDecisionReview] = useState<P7bDecisionReview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [trailExpanded, setTrailExpanded] = useState(false)
   const [goalPending, setGoalPending] = useState(false)
@@ -119,6 +196,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     setReportError(null)
     setGoalError(null)
     setExamError(null)
+    setDecisionReview(null)
     setGoalOptionsOpen(false)
     const result = await loadP7bOpening()
     if (result.status === 'ready') setView({ status: 'ready', receipt: result.receipt })
@@ -272,16 +350,17 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     applyDocumentResult(await issueP7bOpeningDocument(kind, receipt?.streamHead))
   }
 
-  const decide = async (documentId: string, action: 'endorsed' | 'rejected') => {
+  const decide = async (review: Extract<P7bDecisionReview, { kind: 'document' }>) => {
     if (documentPending) return
-    setDocumentPending(documentId)
+    setDocumentPending(review.documentId)
     setDocumentError(null)
-    const result = await decideP7bOpeningDocument(documentId, action, documentNotes[documentId] ?? '', receipt?.streamHead)
+    const result = await decideP7bOpeningDocument(review.documentId, review.action, review.note, receipt?.streamHead)
     applyDocumentResult(result)
+    if (result.status === 'committed' || result.receipt) setDecisionReview(null)
     if (result.status === 'committed') {
       setDocumentNotes(current => {
         const next = { ...current }
-        delete next[documentId]
+        delete next[review.documentId]
         return next
       })
     }
@@ -303,8 +382,12 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setReportError(null)
+      setDecisionReview(null)
     } else {
-      if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+      if (result.receipt) {
+        setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
+        setDecisionReview(null)
+      }
       setReportError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
     }
     setReportPending(null)
@@ -584,14 +667,32 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                                 rows={3}
                                 maxLength={P7B_DOCUMENT_NOTE_MAX_LENGTH}
                                 value={documentNotes[document.id] ?? ''}
-                                disabled={configReadOnly || documentPending !== null}
+                                disabled={configReadOnly || documentPending !== null || (decisionReview?.kind === 'document' && decisionReview.documentId === document.id)}
                                 placeholder="只记你亲手写下的批语；空白仍记为未知"
                                 onChange={event => setDocumentNotes(current => ({ ...current, [document.id]: event.target.value }))}
                               />
                               <div className="p7b-document-actions">
-                                <button type="button" className="outline-button" data-document-decide="endorsed" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'endorsed')}>批（准）</button>
-                                <button type="button" className="outline-button" data-document-decide="rejected" disabled={configReadOnly || documentPending !== null} onClick={() => void decide(document.id, 'rejected')}>批（驳）</button>
+                                <button type="button" className="outline-button" data-document-decide="endorsed" aria-expanded={decisionReview?.kind === 'document' && decisionReview.documentId === document.id && decisionReview.action === 'endorsed'} disabled={configReadOnly || documentPending !== null} onClick={() => setDecisionReview({ kind: 'document', documentId: document.id, action: 'endorsed', note: documentNotes[document.id] ?? '' })}>批（准）</button>
+                                <button type="button" className="outline-button" data-document-decide="rejected" aria-expanded={decisionReview?.kind === 'document' && decisionReview.documentId === document.id && decisionReview.action === 'rejected'} disabled={configReadOnly || documentPending !== null} onClick={() => setDecisionReview({ kind: 'document', documentId: document.id, action: 'rejected', note: documentNotes[document.id] ?? '' })}>批（驳）</button>
                               </div>
+                              <AnimatePresence initial={false} mode="wait">
+                                {decisionReview?.kind === 'document' && decisionReview.documentId === document.id && (
+                                  <P7bDecisionReviewPanel
+                                    key={`${document.id}:${decisionReview.action}`}
+                                    title={decisionReview.action === 'endorsed' ? '复核批准这份文书' : '复核驳回这份文书'}
+                                    detail="这一次批答会连同下方所示批语写入账本，并升到下一版；之后不能在原文书上改口。"
+                                    note={decisionReview.note}
+                                    pending={documentPending === document.id}
+                                    reviewAttribute="data-document-review"
+                                    confirmAttribute="data-document-confirm"
+                                    cancelAttribute="data-document-cancel"
+                                    attributeValue={decisionReview.action}
+                                    confirmLabel={decisionReview.action === 'endorsed' ? '确认批准' : '确认驳回'}
+                                    onConfirm={() => void decide(decisionReview)}
+                                    onCancel={() => setDecisionReview(null)}
+                                  />
+                                )}
+                              </AnimatePresence>
                             </div>
                           )}
                           {(document.canPresent || document.canSeal || document.canFile) && (
@@ -634,9 +735,27 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                       <>
                         <p className="p7b-report-note">照簿开报与据实开报二选一。只入卷所选的那一个数：本版不录数额、不结算、不改世界时；报过之后不再改口。</p>
                         <div className="p7b-report-actions">
-                          <button type="button" className="outline-button" data-ledger-report="book" disabled={configReadOnly || reportPending !== null} onClick={() => void report('book')}>{reportPending === 'book' ? '正在报部…' : '照簿开报'}</button>
-                          <button type="button" className="outline-button" data-ledger-report="actual" disabled={configReadOnly || reportPending !== null} onClick={() => void report('actual')}>{reportPending === 'actual' ? '正在报部…' : '据实开报'}</button>
+                          {(['book', 'actual'] as const).map(choice => (
+                            <button key={choice} type="button" className="outline-button" data-ledger-report={choice} aria-expanded={decisionReview?.kind === 'report' && decisionReview.choice === choice} disabled={configReadOnly || reportPending !== null} onClick={() => { setReportError(null); setDecisionReview({ kind: 'report', choice }) }}>{reportPending === choice ? '正在报部…' : reportChoiceLabels[choice]}</button>
+                          ))}
                         </div>
+                        <AnimatePresence initial={false} mode="wait">
+                          {decisionReview?.kind === 'report' && (
+                            <P7bDecisionReviewPanel
+                              key={decisionReview.choice}
+                              title={`以「${reportChoiceLabels[decisionReview.choice]}」报部`}
+                              detail="本次只把所选口径写入账本，不录数额、不判差额性质；报部后不能在原卷改口。"
+                              pending={reportPending === decisionReview.choice}
+                              reviewAttribute="data-report-review"
+                              confirmAttribute="data-report-confirm"
+                              cancelAttribute="data-report-cancel"
+                              attributeValue={decisionReview.choice}
+                              confirmLabel="确认报部"
+                              onConfirm={() => void report(decisionReview.choice)}
+                              onCancel={() => setDecisionReview(null)}
+                            />
+                          )}
+                        </AnimatePresence>
                       </>
                     )}
                     <P7bCommandErrorNotice error={reportError} subject="报部" onReload={() => void reload()} />

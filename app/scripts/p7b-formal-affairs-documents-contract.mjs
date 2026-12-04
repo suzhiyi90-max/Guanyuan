@@ -103,6 +103,7 @@ try {
   await page.locator('[data-issue-document="xiangwen"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.p7b-documents-list > li').length === 1, null, { timeout: 25000 })
   await page.locator('[data-ledger-report="actual"]').click()
+  await page.locator('[data-report-confirm="actual"]').click()
   await page.waitForFunction(() => {
     const node = document.querySelector('.p7b-ledger-report')
     return Boolean(node) && node.getAttribute('data-report-plan') === 'already-reported'

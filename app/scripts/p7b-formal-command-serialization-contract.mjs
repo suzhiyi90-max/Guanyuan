@@ -71,10 +71,12 @@ try {
   await stale.locator('.p7b-opening-receipt').waitFor({ state: 'visible', timeout: 30000 })
   await stale.waitForFunction(() => document.querySelector('.p7b-opening-trail')?.getAttribute('data-trail-head') === '2')
 
-  // 路径 A：两个区域各自尚未置 pending，同一拍点击也必须共享同一条写入队列。
-  await page.locator('.p7b-opening-documents').evaluate(() => {
+  // 路径 A：报部先展开复核，再让签发与报部确认在同一拍发起，共享写入队列。
+  await page.locator('[data-ledger-report="actual"]').click()
+  await page.locator('[data-report-confirm="actual"]').waitFor({ state: 'visible' })
+  await page.locator('.p7b-opening-receipt').evaluate(() => {
     document.querySelector('[data-issue-document="xiangwen"]').click()
-    document.querySelector('[data-ledger-report="actual"]').click()
+    document.querySelector('[data-report-confirm="actual"]').click()
   })
   await page.waitForFunction(() => document.querySelector('.p7b-opening-trail')?.getAttribute('data-trail-head') === '4', null, { timeout: 30000 }).catch(async () => {
     throw new Error(`路径 A 未完成两条命令: ${JSON.stringify({ rows: await ledgerRows(worldId), errors: await page.locator('.p7b-opening-error').allTextContents() })}`)
@@ -118,6 +120,7 @@ try {
   const staleBlock = stale.locator('.p7b-ledger-report')
   assert(await staleBlock.getAttribute('data-report-plan') === 'fresh', '第二标签前置应为未报部旧视图')
   await stale.locator('[data-ledger-report="book"]').click()
+  await stale.locator('[data-report-confirm="book"]').click()
   const staleNotice = staleBlock.locator('.p7b-opening-error')
   await staleNotice.waitFor({ state: 'visible', timeout: 20000 })
   await stale.waitForFunction(() => document.querySelector('.p7b-opening-trail')?.getAttribute('data-trail-head') === '6'

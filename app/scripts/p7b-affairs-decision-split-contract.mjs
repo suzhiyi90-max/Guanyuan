@@ -116,6 +116,7 @@ try {
   await page.locator('[data-issue-document="xiangwen"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.p7b-documents-list > li').length === 1, null, { timeout: 25000 })
   await page.locator('[data-document-decide="rejected"]').first().click()
+  await page.locator('[data-document-confirm="rejected"]').click()
   await page.waitForFunction(() => {
     const node = document.querySelector('.p7b-documents-list > li')
     return Boolean(node) && node.getAttribute('data-document-status') === 'rejected'
@@ -135,6 +136,7 @@ try {
   await page.locator('[data-issue-document="xiangwen"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.p7b-documents-list > li').length === 2, null, { timeout: 25000 })
   await page.locator('[data-document-decide="endorsed"]').first().click()
+  await page.locator('[data-document-confirm="endorsed"]').click()
   await page.waitForFunction(() => {
     return document.querySelector('.p7b-documents-list > li[data-document-status="issued"]') === null
       && document.querySelectorAll('.p7b-documents-list > li[data-document-status="endorsed"]').length === 1
