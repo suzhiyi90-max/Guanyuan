@@ -48,7 +48,8 @@ eq('第2日挂事件', advanceDay(base()).pendingEvent, 'material-arrival')
 eq('已决不重挂', advanceDay(base({ handledEvents: ['material-arrival'] })).pendingEvent, null)
 eq('第6日家人事件', advanceDay(base({ day: 5 })).pendingEvent, 'gate-gift')
 eq('第8日暴雨', advanceDay(base({ day: 7 })).pendingEvent, 'storm')
-eq('跨日封顶10', advanceDay(base({ day: 10 })).day, 10)
+eq('第10日跨日进入11', advanceDay(base({ day: 10 })).day, 11)
+eq('第11日跨日封顶11', advanceDay(base({ day: 11 })).day, 11)
 { const s = advanceDay(base({ day: 3, plan })); ok('plan+3日出outcome', Boolean(s.outcome), JSON.stringify(s.outcome)) }
 eq('未到期不出outcome', advanceDay(base({ day: 2, plan })).outcome, null)
 
