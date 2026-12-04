@@ -7640,6 +7640,28 @@ button.profile-accum-group:hover { background: #fff8e9; border-color: #b9a583; }
   .dossier-inspector-actions > .primary-button { min-height: 44px; }
   .dossier-inspector-actions .text-link, .doc-kind footer .text-link { min-height: 44px; }
   .document-folio-strip .folio-head { min-height: 44px; }
+  /* FE-152：事务盘 / 人情 / 账房 / 生活四卷触控命中补到 44px（桌面 hover:hover 零变化）。
+     覆盖任务因果纸与动作、关系谱与图鉴回链、账房页头与三分签、报部与差额、并置条、卷末总签、
+     街市定位针与空间回链；宽度仍按内容，与 FE-149 顶栏五印同口径。 */
+  .task-outcome .outcome-causal-link, .task-actions .text-link { min-height: 44px; }
+  .world-day-rail > button { min-height: 44px; }
+  .network-debt-open, .collection-open-person { min-height: 44px; }
+  .ledger-head-actions .outline-button { min-height: 44px; }
+  .report-pending-button, .ledger-report-open, .ledger-gap-toggle { min-height: 44px; }
+  .ledger-folio-tabs > button, .ledger-folio-tabs .folio-head { min-height: 44px; }
+  .folio-fold > summary { min-height: 44px; }
+  .ledger-chain-link { min-height: 44px; }
+  .read-across-strip-grid > button { min-height: 44px; }
+  .content-section > .recent-slips button { min-height: 44px; }
+  .gift-ledger > footer .text-link { min-height: 44px; }
+  .street-pin { min-height: 44px; min-width: 44px; }
+  .street-atlas-link, .space-event-link { min-height: 44px; }
+}
+
+/* FE-152 续：触控下街市定位针抬到 44px 后，图板须 ≥240px 才不互相遮挡
+   （酒肆与当铺纵向只差 20%，192px 时两针重叠 6px）。桌面 hover:hover 零变化。 */
+@media (hover: none) and (max-width: 980px) {
+  .street-plate { min-height: 240px; }
 }
 
 /* FE-143：人情簿缺图保留界面原 grain 底样（4246 组）；图到位才整幅 cover 盖过。 */
