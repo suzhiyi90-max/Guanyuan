@@ -57,7 +57,15 @@ export interface FormalWorldView {
   readonly documentEndorsed: number
   /** 已驳回文书件数（rejected）。 */
   readonly documentRejected: number
-  /** 最近一份文书的「种类 · 第 N 版 · 状态」；无文书时为 null，界面不得补写。 */
+  /** 已批准、待用印的文书件数（endorsed）。 */
+  readonly documentAwaitingSeal: number
+  /** 已用印、待归档的文书件数（sealed）。 */
+  readonly documentAwaitingFile: number
+  /** 已归档文书件数（filed）。 */
+  readonly documentArchived: number
+  /** 最近一次签发或流转的文书 id，供事务盘回原卷定位；无文书时为 null。 */
+  readonly documentLatestId: string | null
+  /** 最近活动文书的「种类 · 第 N 版 · 状态」；无文书时为 null，界面不得补写。 */
   readonly documentLatest: string | null
   /** 已报部口径（账本投影）；未报部为 null，界面不得据本地状态推断报过。 */
   readonly reportLabel: string | null
@@ -77,23 +85,47 @@ function tailOf(worldId: string): string {
   return trimmed.length <= 8 ? trimmed : trimmed.slice(-8)
 }
 
-/** 只读汇总：待批 / 已准 / 已驳 / 最近一份，全部来自文书板，不另算一套。 */
-function documentSummaryOf(board: P7bDocumentBoard): { pending: number; endorsed: number; rejected: number; latest: string | null } {
+/** 只读汇总：待批 / 已准 / 已驳 / 用印归档进度 / 最近活动文书，全部来自文书板。 */
+function documentSummaryOf(board: P7bDocumentBoard): {
+  pending: number
+  endorsed: number
+  rejected: number
+  awaitingSeal: number
+  awaitingFile: number
+  archived: number
+  latestId: string | null
+  latest: string | null
+} {
   let pending = 0
   let endorsed = 0
   let rejected = 0
+  let awaitingSeal = 0
+  let awaitingFile = 0
+  let archived = 0
   let latest: P7bDocumentEntry | null = null
+  let latestActivitySeq = 0
   for (const document of board.documents) {
     // 驳回不等于批准：聚合计数把「已准」与「已驳」分开，避免把 rejected 误并进「已批」。
     if (document.status === 'issued') pending += 1
     else if (document.status === 'rejected') rejected += 1
     else endorsed += 1
-    if (!latest || document.seq > latest.seq) latest = document
+    if (document.status === 'endorsed') awaitingSeal += 1
+    else if (document.status === 'sealed') awaitingFile += 1
+    else if (document.status === 'filed') archived += 1
+    const activitySeq = document.trace.reduce((max, item) => Math.max(max, item.seq), document.seq)
+    if (!latest || activitySeq > latestActivitySeq) {
+      latest = document
+      latestActivitySeq = activitySeq
+    }
   }
   return {
     pending,
     endorsed,
     rejected,
+    awaitingSeal,
+    awaitingFile,
+    archived,
+    latestId: latest?.id ?? null,
     latest: latest ? `${latest.kindLabel} · 第 ${latest.version} 版 · ${latest.statusLabel}` : null,
   }
 }
@@ -160,6 +192,10 @@ function readyView(receipt: P7bOpeningReceipt, state: 'ready' | 'stale'): Formal
     documentDecided: summary.endorsed + summary.rejected,
     documentEndorsed: summary.endorsed,
     documentRejected: summary.rejected,
+    documentAwaitingSeal: summary.awaitingSeal,
+    documentAwaitingFile: summary.awaitingFile,
+    documentArchived: summary.archived,
+    documentLatestId: summary.latestId,
     documentLatest: summary.latest,
     reportLabel: reported?.label ?? null,
     exam: examSummaryOf(receipt.exam, receipt.worldTime),
@@ -188,6 +224,10 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentDecided: 0,
       documentEndorsed: 0,
       documentRejected: 0,
+      documentAwaitingSeal: 0,
+      documentAwaitingFile: 0,
+      documentArchived: 0,
+      documentLatestId: null,
       documentLatest: null,
       reportLabel: null,
       exam: null,
@@ -212,6 +252,10 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
       documentDecided: 0,
       documentEndorsed: 0,
       documentRejected: 0,
+      documentAwaitingSeal: 0,
+      documentAwaitingFile: 0,
+      documentArchived: 0,
+      documentLatestId: null,
       documentLatest: null,
       reportLabel: null,
       exam: null,
@@ -235,6 +279,10 @@ export function describeFormalWorld(result: P7bOpeningLoadResult): FormalWorldVi
     documentDecided: 0,
     documentEndorsed: 0,
     documentRejected: 0,
+    documentAwaitingSeal: 0,
+    documentAwaitingFile: 0,
+    documentArchived: 0,
+    documentLatestId: null,
     documentLatest: null,
     reportLabel: null,
     exam: null,

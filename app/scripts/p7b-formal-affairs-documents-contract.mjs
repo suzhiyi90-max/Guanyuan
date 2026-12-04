@@ -2,9 +2,8 @@
  * P7b 交接 F 补 / 事务盘正式卷文书线 定向契约。
  *
  * 两条真实用户路径：
- * A. 立卷 → 签一份详文 → 据实报部 → 回事务盘：右侧「同时在走的几条线」出现
- *    「正式卷文书 1 件 · 报部 据实开报」，行内「待批 1 · 已批 0 · 最近 详文 · 第 1 版 · 已签发」，
- *    点该行回到正式开局卷，报部回执仍在。
+ * A. 立卷 → 签一份详文并批准 → 据实报部 → 回事务盘：右侧出现
+ *    「待用印 1」与最近活动文书「第 2 版 · 已批」，点该行定位并高亮该文书，报部回执仍在。
  * B. 重开页面（重新从 IndexedDB 读数）→ 进事务盘：同一行仍在、计数与口径不变、账本不新增。
  *
  * 边界：只读投影，不新增 kind / registry 版本 / 信封字段，不改世界时与存档形状；
@@ -70,17 +69,25 @@ const lineFacts = async line => ({
   pending: await line.getAttribute('data-document-pending'),
   decided: await line.getAttribute('data-document-decided'),
   report: await line.getAttribute('data-report-state'),
+  awaitingSeal: await line.getAttribute('data-document-awaiting-seal'),
+  latestId: await line.getAttribute('data-document-latest-id'),
   text: flat(await line.innerText()),
 })
 
-const assertReadyLine = async (line, stage) => {
+const assertReadyLine = async (line, stage, expectedStatus = 'endorsed') => {
   const facts = await lineFacts(line)
   assert(facts.total === '1', `${stage}: 文书件数应为 1: ${facts.total}`)
-  assert(facts.pending === '1' && facts.decided === '0', `${stage}: 待批/已批计数不符: ${facts.pending}/${facts.decided}`)
+  assert(facts.pending === '0' && facts.decided === '1', `${stage}: 待批/已批计数不符: ${facts.pending}/${facts.decided}`)
+  assert(Boolean(facts.latestId), `${stage}: 最近文书定位 id 缺失`)
   assert(facts.report === 'reported', `${stage}: 报部状态应为 reported: ${facts.report}`)
   assert(facts.text.includes('正式卷文书 1 件') && facts.text.includes('报部 据实开报'), `${stage}: 行首文案缺文书/报部口径: ${facts.text}`)
-  assert(facts.text.includes('待批 1 · 已准 0 · 已驳 0'), `${stage}: 待批/已准/已驳文案不符: ${facts.text}`)
-  assert(facts.text.includes('最近 详文 · 第 1 版 · 已签发'), `${stage}: 最近文书文案不符: ${facts.text}`)
+  if (expectedStatus === 'endorsed') {
+    assert(facts.awaitingSeal === '1' && facts.text.includes('待用印 1'), `${stage}: 下一步未区分待用印: ${facts.text}`)
+    assert(facts.text.includes('最近 详文 · 第 2 版 · 已批'), `${stage}: 最近文书文案不符: ${facts.text}`)
+  } else {
+    assert(await line.getAttribute('data-document-archived') === '1' && facts.text.includes('已归档 1'), `${stage}: 重开后归档计数不符: ${facts.text}`)
+    assert(facts.text.includes('最近 详文 · 第 4 版 · 已归档'), `${stage}: 重开后最近文书版本不符: ${facts.text}`)
+  }
   return facts
 }
 
@@ -102,6 +109,9 @@ try {
 
   await page.locator('[data-issue-document="xiangwen"]').click()
   await page.waitForFunction(() => document.querySelectorAll('.p7b-documents-list > li').length === 1, null, { timeout: 25000 })
+  await page.locator('[data-document-decide="endorsed"]').click()
+  await page.locator('[data-document-confirm="endorsed"]').click()
+  await page.waitForFunction(() => document.querySelector('.p7b-documents-list > li')?.getAttribute('data-document-status') === 'endorsed', null, { timeout: 25000 })
   await page.locator('[data-ledger-report="actual"]').click()
   await page.locator('[data-report-confirm="actual"]').click()
   await page.waitForFunction(() => {
@@ -117,9 +127,31 @@ try {
   await page.locator('.affairs-side').screenshot({ path: `${out}/1440-affairs.png` })
   await line.click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+  await page.waitForFunction(id => document.activeElement?.getAttribute('data-document-result') === id, first.latestId)
+  assert(await page.locator(`[data-document-id="${first.latestId}"]`).getAttribute('data-return-highlight') === 'true', '事务盘进入后未定位并高亮最近文书')
   assert(flat(await page.locator('.p7b-report-done').innerText()).includes('据实开报'), '从事务盘进入后报部回执丢失')
   await page.getByRole('button', { name: '返回立志纸' }).click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+
+  // 同一文书继续用印、归档：事务盘的下一步必须随真实状态变化，定位 id 始终指向最近活动。
+  for (const action of ['sealed', 'filed']) {
+    const current = await openAffairs()
+    await current.click()
+    await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
+    await page.locator(`[data-document-transition="${action}"]`).click()
+    const expectedStatus = action
+    await page.waitForFunction(status => document.querySelector('.p7b-documents-list > li')?.getAttribute('data-document-status') === status, expectedStatus, { timeout: 25000 })
+    await page.getByRole('button', { name: '返回立志纸' }).click()
+    await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+    const next = await openAffairs()
+    const facts = await lineFacts(next)
+    assert(facts.latestId === first.latestId, `${action}: 最近活动文书 id 不应改变`)
+    if (action === 'sealed') {
+      assert(await next.getAttribute('data-document-awaiting-file') === '1' && facts.text.includes('待归档 1'), `用印后未显示待归档: ${facts.text}`)
+    } else {
+      assert(await next.getAttribute('data-document-archived') === '1' && facts.text.includes('已归档 1') && facts.text.includes('第 4 版 · 已归档'), `归档后未显示已归档: ${facts.text}`)
+    }
+  }
 
   // 路径 B：重开页面后同一行仍在，账本不新增。
   await page.reload({ waitUntil: 'domcontentloaded' })
@@ -127,9 +159,9 @@ try {
   if (prologueBack) await startGame()
   else await page.locator('.today-aside').waitFor({ state: 'visible' })
   const reopened = await openAffairs()
-  await assertReadyLine(reopened, '路径B')
+  await assertReadyLine(reopened, '路径B', 'filed')
   const rows = await ledgerRows(worldId)
-  assert(rows.length === 4 && rows[3].kind === 'ledger.reported', `重开后账本不符: ${rows.map(row => row.kind).join(',')}`)
+  assert(rows.length === 7 && rows.filter(row => row.kind === 'document.transitioned').length === 3 && rows.some(row => row.kind === 'ledger.reported'), `重开后账本不符: ${rows.map(row => row.kind).join(',')}`)
   const sentinel = await page.evaluate(() => localStorage.getItem('guanyuan.save.v1'))
   assert(sentinel === 'affairs-documents-sentinel', `guanyuan.save.v1 被改写: ${sentinel}`)
 
@@ -141,7 +173,7 @@ try {
   }
 
   assert(pageErrors.length === 0, `浏览器运行时异常: ${pageErrors.join('; ')}`)
-  console.log(`P7b affairs documents line contract: passed (total=1, pending=1, report=actual, ledger=4, world=${worldId.slice(-8)})`)
+  console.log(`P7b affairs documents line contract: passed (total=1, seal/file/filed projected, report=actual, ledger=7, world=${worldId.slice(-8)})`)
 } finally {
   await browser.close()
 }

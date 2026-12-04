@@ -168,7 +168,7 @@ function P7bDecisionReviewPanel({ title, detail, note, pending, confirmLabel, re
   )
 }
 
-export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
+export function P7bOpening({ initialDocumentId = null, onClose, returnContext, onReturnContext }: { initialDocumentId?: string | null, onClose: () => void, returnContext?: { label: string; detail: string } | null, onReturnContext?: () => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLElement>('#p7b-opening-title')
   const [view, setView] = useState<OpeningView>({ status: 'loading' })
@@ -193,6 +193,8 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   const [examPending, setExamPending] = useState<P7bExamAction | null>(null)
   const [examError, setExamError] = useState<P7bCommandError | null>(null)
   const [successFocus, setSuccessFocus] = useState<P7bSuccessFocus | null>(null)
+  const [returnHighlight, setReturnHighlight] = useState<string | null>(null)
+  const returnLocationHandled = useRef(false)
   const documentListRef = useRef<HTMLOListElement>(null)
   const reportResultRef = useRef<HTMLParagraphElement>(null)
 
@@ -313,6 +315,27 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+
+  // 事务盘「最近文书」入口只在首次可读回执时定位一次；后续刷新不重复滚动。
+  useEffect(() => {
+    if (!initialDocumentId || !receipt || returnLocationHandled.current) return
+    const document = receipt.documentBoard.documents.find(item => item.id === initialDocumentId)
+    if (!document) return
+    const frame = requestAnimationFrame(() => {
+      const target = documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(initialDocumentId)}"]`)
+      if (!target) return
+      returnLocationHandled.current = true
+      target.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
+      target.focus({ preventScroll: true })
+      setReturnHighlight(initialDocumentId)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [initialDocumentId, receipt, reduceMotion])
+  useEffect(() => {
+    if (!returnHighlight) return
+    const timer = window.setTimeout(() => setReturnHighlight(null), reduceMotion ? 0 : 1800)
+    return () => window.clearTimeout(timer)
+  }, [returnHighlight, reduceMotion])
 
   // 只有本轮成功命令才登记焦点；普通加载、刷新与重开旧卷不抢焦点。
   useEffect(() => {
@@ -665,7 +688,7 @@ export function P7bOpening({ onClose, returnContext, onReturnContext }: { onClos
                   : (
                     <ol ref={documentListRef} className="p7b-documents-list" aria-label="本卷文书">
                       {receipt.documentBoard.documents.map(document => (
-                        <li key={document.id} data-document-id={document.id} data-document-status={document.status} data-document-result={document.id} tabIndex={-1}>
+                        <li key={document.id} data-document-id={document.id} data-document-status={document.status} data-document-result={document.id} data-return-highlight={returnHighlight === document.id ? 'true' : undefined} tabIndex={-1}>
                           <div className="p7b-document-head">
                             <b>{document.kindLabel}</b>
                             <small>第 {document.version} 版</small>

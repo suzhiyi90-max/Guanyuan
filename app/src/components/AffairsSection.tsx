@@ -76,7 +76,7 @@ interface Props {
   eventTimes?: Readonly<Record<string, EventTimeReading>>
   /** P7b 交接：正式开局卷只读状态；未立时为 missing，不占事务盘版面。 */
   formalWorld?: FormalWorldView | null
-  onOpenFormalWorld?: () => void
+  onOpenFormalWorld?: (documentId?: string | null) => void
 }
 
 export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview, onOpenEpilogue, onNavigate, onGoRiver, onOpenCausality, onOpenBrief, onCloseAftermath, clockRequest, onOpenWorld, worldTicks = [], eventTimes, formalWorld = null, onOpenFormalWorld }: Props) {
@@ -337,7 +337,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
               <ArrowRight size={14} />
             </button>
             {formalWorld && formalWorld.state !== 'missing' && onOpenFormalWorld && (
-              <button type="button" data-formal-thread="true" data-formal-state={formalWorld.state} onClick={onOpenFormalWorld}>
+              <button type="button" data-formal-thread="true" data-formal-state={formalWorld.state} onClick={() => onOpenFormalWorld()}>
                 <ScrollText size={16} />
                 <div>
                   <b>{formalWorld.scope}</b>
@@ -358,7 +358,7 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                   data-exam-stage={formalWorld.exam.stage}
                   data-exam-outcome={formalWorld.exam.outcome ?? ''}
                   data-exam-result-ready={formalWorld.exam.resultReady === null ? undefined : String(formalWorld.exam.resultReady)}
-                  onClick={onOpenFormalWorld}
+                  onClick={() => onOpenFormalWorld()}
                   initial={{ opacity: 0, y: reduceMotion ? 0 : -5 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: reduceMotion ? 0 : -3 }}
@@ -384,16 +384,20 @@ export function AffairsSection({ state, onOpenPlan, onOpenEvidence, onOpenReview
                 data-document-decided={formalWorld.documentDecided}
                 data-document-endorsed={formalWorld.documentEndorsed}
                 data-document-rejected={formalWorld.documentRejected}
+                data-document-awaiting-seal={formalWorld.documentAwaitingSeal}
+                data-document-awaiting-file={formalWorld.documentAwaitingFile}
+                data-document-archived={formalWorld.documentArchived}
+                data-document-latest-id={formalWorld.documentLatestId ?? ''}
                 data-report-state={formalWorld.reportLabel ? 'reported' : 'fresh'}
-                onClick={onOpenFormalWorld}
+                onClick={() => onOpenFormalWorld(formalWorld.documentLatestId)}
               >
                 <ScrollText size={15} />
                 <div>
                   <b>正式卷文书 {formalWorld.documentCount} 件{formalWorld.reportLabel ? ` · 报部 ${formalWorld.reportLabel}` : ' · 报部待选'}</b>
-                  <small>
+                  <small className="formal-document-summary">
                     {formalWorld.documentCount === 0
                       ? '案头尚无文书；进开局卷可签发详文'
-                      : `待批 ${formalWorld.documentPending} · 已准 ${formalWorld.documentEndorsed} · 已驳 ${formalWorld.documentRejected}${formalWorld.documentLatest ? ` · 最近 ${formalWorld.documentLatest}` : ''}`}
+                      : `待批 ${formalWorld.documentPending} · 已准 ${formalWorld.documentEndorsed} · 已驳 ${formalWorld.documentRejected} · 待用印 ${formalWorld.documentAwaitingSeal} · 待归档 ${formalWorld.documentAwaitingFile}${formalWorld.documentArchived ? ` · 已归档 ${formalWorld.documentArchived}` : ''}${formalWorld.documentLatest ? ` · 最近 ${formalWorld.documentLatest}` : ''}`}
                   </small>
                 </div>
                 <ArrowRight size={14} />

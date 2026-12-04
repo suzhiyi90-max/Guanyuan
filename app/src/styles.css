@@ -700,6 +700,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-documents-list > li { padding: 8px 9px; border: 1px solid #cdbfa866; background: #fffdf7; scroll-margin: 18px; transition: border-color .18s ease, box-shadow .18s ease; }
 .p7b-documents-list > li[data-document-result]:focus { outline: none; }
 .p7b-documents-list > li[data-document-result]:focus-visible { border-color: #a33a2b66; box-shadow: 0 0 0 2px #a33a2b14; outline: 2px solid #a33a2b99; outline-offset: 3px; }
+.p7b-documents-list > li[data-return-highlight='true'] { animation: p7b-document-return 1.8s ease-out both; }
+@keyframes p7b-document-return { 0% { border-color: #b58a4288; background: #b58a4214; box-shadow: 0 0 0 3px #b58a4212; } 28% { border-color: #a33a2b66; background: #a33a2b08; box-shadow: 0 0 0 3px #a33a2b12; } 100% { border-color: #cdbfa866; background: #fffdf7; box-shadow: 0 0 0 0 transparent; } }
 .p7b-document-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .p7b-document-head > b { color: var(--ink-0); font: 600 10.5px var(--serif); }
 .p7b-document-head > small { color: var(--ink-3); font: 7.5px var(--serif); font-variant-numeric: tabular-nums; }
@@ -752,6 +754,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .p7b-opening-form > .p7b-opening-error { animation: none; }
   .p7b-documents-list > li,
   .p7b-report-done { transition: none; }
+  .p7b-documents-list > li[data-return-highlight='true'] { animation: none; }
 }
 @media (max-width: 720px) {
   .p7b-opening-paper { width: calc(100% - 24px); max-height: calc(100vh - 24px); }
@@ -1762,6 +1765,7 @@ html[data-affairsbase-fallback='true'] .affairs-base-note { display: block; }
 .thread-list > button > div { flex: 1; }
 .thread-list b { font: 500 12px var(--serif); color: var(--ink-0); }
 .thread-list small { display: block; font-size: 9px; color: var(--ink-3); margin-top: 4px; }
+.thread-list > button.formal-documents .formal-document-summary { line-height: 1.65; overflow-wrap: anywhere; }
 .thread-list > button.formal-exam,
 .thread-list > button.formal-documents { border-top-style: dashed; color: var(--ink-2); }
 .thread-list > button.formal-exam b,
