@@ -8522,3 +8522,32 @@ a:focus-visible, summary:focus-visible, [role='button']:focus-visible { outline-
 .profile-meta-sign span, .profile-stamp span { color: var(--ink-1); }.knowledge-legend > small, .external-evidence > header > small, .chain-questions > small.chain-note,
 .profile-stamp-note, .profile-section-head > small { color: var(--ink-1); }.profile-section-foot > span { color: var(--ink-1); }.citation-kicker > span, .pw-block-head > div > span.eyebrow, .pw-impressions-foot > span,
 .evidence-head > div > span.eyebrow { color: var(--ink-1); }
+
+/* FE-222：720／512 六卷与 brief／exam／location 补测。金色底签上的阶段轨说明、关系谱、
+   成长页脚、账房并置计数与拟稿回链仍差 0.1～0.7 对比度；政令暗底木牌与科举回放序号是另一套
+   硬编码淡墨。只改 color，不改字号、尺寸、命中、文案与层级；弱化态与场景美术残余仍按 FE-156 口径单列。 */
+.stage-track > button.stage-node:not(.active) > b { color: var(--ink-1); }
+.stage-track > button.stage-node.active > b { color: var(--cinnabar-dark); }
+.policy-panel .eyebrow, .policy-section-head > span, .policy-source-note span { color: var(--ink-2); }
+.wood-token-top, .wood-token-top i, .wood-token-category,
+.policy-face-kicker, .policy-flip-card > p, .policy-flip-card > small, .policy-flip-card dt { color: #f7f0e2; }
+.wood-token-seal, .policy-face-seal { color: #ffd0bd; }
+.network-center > span, .network-center > small, .network-node > span > small, .network-node > em,
+.network-person-title > div > span, .network-person-title .depth-tag, .network-debt-slip header > span, .network-debt-locked,
+.growth-foot > span { color: var(--ink-1); }
+.network-center > i, .network-node.depth-共事 > em, .network-inspector > header > b,
+.network-debt-slip header > b { color: var(--cinnabar-dark); }
+.network-inspector > footer, .collection-volume-tabs > button > small,
+.collection-name-list > button > span:not(.collection-person-ink) small,
+.collection-name-list > button > em { color: var(--ink-1); }
+.ledger-compare-button:disabled { color: #3b352d; }
+.ledger-selection-preview header .eyebrow, .ledger-selection-preview header > span { color: var(--cinnabar-dark); }
+.brief-foot .text-link { color: var(--cinnabar-dark); }
+.brief-tabs > button:disabled, .brief-tabs > button:disabled > small { opacity: 1; color: var(--ink-1); cursor: not-allowed; }
+.exam-replay-filters > button > span, .exam-replay-grid li > button > span { color: var(--ink-3); }
+.exam-replay-detail-nav > span, .exam-replay-detail > footer { color: var(--ink-1); }
+.remember-button:disabled { color: #3b352d; }
+.reading-heading, .reading-heading small, .dossier-inspector > footer,
+.folio-index > header > small, .folio-index.is-full > footer { color: var(--ink-1); }
+.reading-margin-note, .evidence-inline.is-focused, .compare-row > span,
+.compare-row.is-focused > span, .folio-index > header > span, .folio-index-here { color: #7e2a20; }
