@@ -130,6 +130,7 @@ function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, o
   const [saidFear, setSaidFear] = useState(false)
   const [saidHook, setSaidHook] = useState(false)
   const depth = revealDepthOf(person.id, state)
+  const asked = state.asked.includes(person.id)
   const others = present.filter(item => item.person.id !== person.id)
   const company = others.length + ambient.count > 0
   const reason = present.find(item => item.person.id === person.id)?.reason ?? ''
@@ -194,9 +195,10 @@ function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, o
         <footer className="parley-foot">
           <div className="parley-foot-actions">
             {onOpenPerson && <button className="outline-button" onClick={() => onOpenPerson(person.id)}>看人物卷<ArrowRight size={12} /></button>}
-            {onAsk && <button className="primary-button parley-ask" onClick={() => onAsk(person.id)}>正式问一回<small>{company ? '当众' : '独对'}</small><ArrowRight size={14} /></button>}
+            {onAsk && <button className="primary-button parley-ask" onClick={() => onAsk(person.id)} disabled={asked} aria-describedby={asked ? `parley-asked-${person.id}` : undefined}>{asked ? '已正式问过' : '正式问一回'}<small>{asked ? '0 费 · 说法已入情报台账' : company ? '当众' : '独对'}</small>{asked ? null : <ArrowRight size={14} />}</button>}
             <button className="outline-button" onClick={onClose}>合上</button>
           </div>
+          {asked && <small className="parley-asked-note" id={`parley-asked-${person.id}`}>如需回看人物说法与来源，请从情报台账查</small>}
           <p>只据既有名册职掌与公开日程；未具名者只计公开度，不列名、不入回声。</p>
         </footer>
       </motion.div>
