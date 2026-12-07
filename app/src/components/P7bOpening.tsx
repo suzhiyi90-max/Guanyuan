@@ -378,19 +378,30 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
 
+  const unsavedNoteDocumentIds = Object.entries(documentNotes)
+    .filter(([documentId, note]) => note.trim().length > 0
+      && receipt?.documentBoard.documents.some(document => document.id === documentId && document.canDecide) === true)
+    .map(([documentId]) => documentId)
+
+  useEffect(() => {
+    if (unsavedNoteDocumentIds.length === 0) return
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
+  }, [unsavedNoteDocumentIds.length])
+
   const requestLeave = useCallback((leave: () => void) => {
     if (documentPending) return
-    const documentIds = Object.entries(documentNotes)
-      .filter(([documentId, note]) => note.trim().length > 0
-        && receipt?.documentBoard.documents.some(document => document.id === documentId && document.canDecide) === true)
-      .map(([documentId]) => documentId)
-    if (documentIds.length === 0) {
+    if (unsavedNoteDocumentIds.length === 0) {
       leave()
       return
     }
     setDecisionReview(null)
-    setLeaveRequest({ documentIds, leave })
-  }, [documentNotes, receipt, documentPending])
+    setLeaveRequest({ documentIds: unsavedNoteDocumentIds, leave })
+  }, [unsavedNoteDocumentIds, documentPending])
 
   const cancelLeave = useCallback(() => {
     const firstDocumentId = leaveRequest?.documentIds[0]

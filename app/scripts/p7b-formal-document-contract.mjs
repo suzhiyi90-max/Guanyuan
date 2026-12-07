@@ -147,6 +147,12 @@ try {
 
   // 批（准）：批语完全来自玩家输入，命令边界只去除首尾空白。
   await page.locator('[data-document-note]').first().fill('  所陈尚可，准。  ')
+  const reloadWithDraft = await page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  })
+  assert(reloadWithDraft, '有可批文书的未提交批语时，刷新／关闭应触发离开提醒')
   await page.locator('[data-document-decide="endorsed"]').first().click()
   const decisionReview = page.locator('[data-document-review="endorsed"]')
   await decisionReview.waitFor({ state: 'visible' })
