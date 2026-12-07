@@ -57,7 +57,27 @@ const openFormalFromSave = async () => {
   await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
 }
 
+const leaveOpening = async () => {
+  await page.locator('.p7b-opening-paper footer .primary-button').click()
+  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+}
+
+const leavePrologue = async () => {
+  const prologueVisible = await page.locator('.prologue').isVisible().catch(() => false)
+  if (!prologueVisible) return
+  const globalReturn = page.locator('.return-chip')
+  const paperReturn = page.locator('.prologue-return-slip')
+  if (await globalReturn.isVisible().catch(() => false)) await globalReturn.click()
+  else if (await paperReturn.isVisible().catch(() => false)) await paperReturn.click()
+  else {
+    await startGame()
+    return
+  }
+  await page.locator('.prologue').waitFor({ state: 'detached' })
+}
+
 const openAffairs = async () => {
+  await leavePrologue()
   await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
   const line = page.locator('.affairs-side [data-formal-documents]')
   await line.waitFor({ state: 'visible' })
@@ -118,8 +138,7 @@ try {
     const node = document.querySelector('.p7b-ledger-report')
     return Boolean(node) && node.getAttribute('data-report-plan') === 'already-reported'
   }, null, { timeout: 25000 })
-  await page.getByRole('button', { name: '返回立志纸' }).click()
-  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+  await leaveOpening()
 
   // 路径 A：事务盘出现只读文书线，点击回到同一正式卷。
   const line = await openAffairs()
@@ -130,8 +149,10 @@ try {
   await page.waitForFunction(id => document.activeElement?.getAttribute('data-document-result') === id, first.latestId)
   assert(await page.locator(`[data-document-id="${first.latestId}"]`).getAttribute('data-return-highlight') === 'true', '事务盘进入后未定位并高亮最近文书')
   assert(flat(await page.locator('.p7b-report-done').innerText()).includes('据实开报'), '从事务盘进入后报部回执丢失')
-  await page.getByRole('button', { name: '返回立志纸' }).click()
-  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+  await leaveOpening()
+  assert(await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).getAttribute('aria-current') === 'page',
+    '事务盘回卷后未返回原工作面')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-formal-entry') === 'documents', null, { timeout: 8000 })
 
   // 同一文书继续用印、归档：事务盘的下一步必须随真实状态变化，定位 id 始终指向最近活动。
   for (const action of ['sealed', 'filed']) {
@@ -141,8 +162,7 @@ try {
     await page.locator(`[data-document-transition="${action}"]`).click()
     const expectedStatus = action
     await page.waitForFunction(status => document.querySelector('.p7b-documents-list > li')?.getAttribute('data-document-status') === status, expectedStatus, { timeout: 25000 })
-    await page.getByRole('button', { name: '返回立志纸' }).click()
-    await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+    await leaveOpening()
     const next = await openAffairs()
     const facts = await lineFacts(next)
     assert(facts.latestId === first.latestId, `${action}: 最近活动文书 id 不应改变`)

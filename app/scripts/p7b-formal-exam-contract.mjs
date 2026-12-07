@@ -57,11 +57,16 @@ async function advanceTo(day, period) {
   throw new Error(`world time did not reach ${day}/${period}`)
 }
 
-async function leaveOpeningToAffairs() {
-  await page.getByRole('button', { name: '返回立志纸' }).click()
+async function leaveOpening() {
+  await page.locator('.p7b-opening-paper footer .primary-button').click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+}
+
+async function leaveOpeningToAffairs() {
+  await leaveOpening()
   const prologueBack = await page.locator('.prologue').isVisible().catch(() => false)
   if (prologueBack) {
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-formal-entry') === 'prologue', null, { timeout: 8000 })
     await page.locator('.goal-card').first().click()
     await page.locator('.start-button').click()
     await page.locator('.prologue').waitFor({ state: 'detached' })
@@ -174,8 +179,7 @@ try {
   assert((await examRows(worldId)).length === 9, '刷新或重开追加了事件')
 
   // 真实路径 B：整页重开后不进开局卷，也能从事务盘读回同一放榜投影。
-  await page.getByRole('button', { name: '返回立志纸' }).click()
-  await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
+  await leaveOpening()
   await page.reload({ waitUntil: 'domcontentloaded' })
   const prologueRestored = await page.locator('.prologue').waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false)
   if (prologueRestored) {
