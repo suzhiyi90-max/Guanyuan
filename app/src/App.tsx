@@ -134,6 +134,13 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
   const [prologueDone, setPrologueDone] = useState(() => Boolean(state.goalId))
   // A verified restore resumes the existing life; never leave the first-life prologue over it.
   useEffect(() => { if (game.resumed) setPrologueDone(true) }, [game.resumed])
+  // FE-236：立志纸卸载后浏览器把焦点甩回 body，键盘用户须多按一次 Tab 才能操作主导航。
+  // 主壳揭示（首次开局或恢复进档）且无叠层在顶时，把焦点持位到主导航当前页按钮；只移焦点，不触发点击。
+  useEffect(() => {
+    if (!prologueDone) return
+    holdReturnFocus(['.main-nav button.active', '.main-nav .nav-items button', '.main-nav button'])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prologueDone])
   const [activeSection, setActiveSection] = useState<SectionId>('today')
   const [scene, setScene] = useState<SceneId>('county')
   const [sceneDirection, setSceneDirection] = useState(1)
