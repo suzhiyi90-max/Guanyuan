@@ -111,6 +111,19 @@ try {
   // 签发一份详文
   await page.locator('[data-issue-document="xiangwen"]').click()
   await waitForDocuments(1)
+  await page.waitForFunction(() => {
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement) || !active.hasAttribute('data-document-result')) return false
+    const scroller = document.querySelector('.p7b-opening-paper')
+    const header = document.querySelector('.p7b-opening-head')
+    const rect = active.getBoundingClientRect()
+    const visible = scroller?.getBoundingClientRect()
+    const headerBottom = header?.getBoundingClientRect().bottom ?? visible?.top ?? 0
+    return active.getAttribute('data-return-highlight') === 'true'
+      && Boolean(visible) && rect.top >= headerBottom && rect.bottom <= visible.bottom
+  }, null, { timeout: 4000 })
+  assert(await page.locator('.p7b-section-nav button[aria-current="location"]').innerText() === '文书',
+    '签发后卷内目录未定位到文书段')
   const issued = await documentCards()
   assert(issued.length === 1, `签发后应有一张文书卡，实得 ${issued.length}`)
   assert(issued[0].head.includes('详文'), `文书种类应为详文: ${issued[0].head}`)
@@ -247,8 +260,22 @@ try {
   assert(replayed[0].meta.includes('批（准） seq 4') && replayed[0].meta.includes('用印 seq 5') && replayed[0].meta.includes('归档 seq 6'), `重开后完整流转溯源缺失: ${replayed[0].meta}`)
   assert(replayed[0].notes.length === 1 && replayed[0].notes.includes('批语：所陈尚可，准。'), `重开后玩家批语丢失或伪增: ${JSON.stringify(replayed[0].notes)}`)
 
+  await page.setViewportSize({ width: 512, height: 980 })
   await page.locator('[data-issue-document="chengwen"]').click()
   await waitForDocuments(2)
+  await page.waitForFunction(() => {
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement) || active.getAttribute('data-document-result') === null) return false
+    const scroller = document.querySelector('.p7b-opening-paper')
+    const header = document.querySelector('.p7b-opening-head')
+    const rect = active.getBoundingClientRect()
+    const visible = scroller?.getBoundingClientRect()
+    const headerBottom = header?.getBoundingClientRect().bottom ?? visible?.top ?? 0
+    return active.getAttribute('data-document-id') === active.getAttribute('data-document-result')
+      && active.getAttribute('data-return-highlight') === 'true'
+      && Boolean(visible) && rect.top >= headerBottom && rect.bottom <= visible.bottom
+  }, null, { timeout: 4000 })
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const withChengwen = await documentCards()
   assert(withChengwen[1].head.includes('呈文') && withChengwen[1].head.includes('第 1 版'), `呈文签发卡不符: ${JSON.stringify(withChengwen[1])}`)
   assert(withChengwen[1].status === 'issued' && withChengwen[1].meta.includes('签发 seq 7'), `呈文签发状态或序号不符: ${JSON.stringify(withChengwen[1])}`)

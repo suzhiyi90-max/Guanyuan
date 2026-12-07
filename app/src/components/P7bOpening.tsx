@@ -46,7 +46,7 @@ type P7bDecisionReview =
 
 type P7bSuccessFocus =
   | { readonly kind: 'report' }
-  | { readonly kind: 'document'; readonly documentId: string }
+  | { readonly kind: 'document'; readonly documentId: string; readonly reveal?: boolean }
   | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
 type P7bLeaveRequest = {
@@ -495,7 +495,12 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
           ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
           : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
       if (!target) return
-      target.focus({ preventScroll: true })
+      if (successFocus.kind === 'document' && successFocus.reveal) {
+        revealSection(target, 'center', 'documents')
+        setReturnHighlight(target.getAttribute('data-document-id'))
+      } else {
+        target.focus({ preventScroll: true })
+      }
       setSuccessFocus(null)
     })
     return () => cancelAnimationFrame(frame)
@@ -532,10 +537,11 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   const applyDocumentResult = (
     result: Awaited<ReturnType<typeof issueP7bOpeningDocument>>,
     focusDocumentId?: string,
+    revealDocument = false,
   ) => {
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
-      if (focusDocumentId) setSuccessFocus({ kind: 'document', documentId: focusDocumentId })
+      if (focusDocumentId) setSuccessFocus({ kind: 'document', documentId: focusDocumentId, reveal: revealDocument })
       setDocumentError(null)
     } else {
       if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
@@ -548,7 +554,12 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     if (documentPending) return
     setDocumentPending(`issue:${kind}`)
     setDocumentError(null)
-    applyDocumentResult(await issueP7bOpeningDocument(kind, receipt?.streamHead))
+    const previousDocumentIds = new Set(receipt?.documentBoard.documents.map(document => document.id) ?? [])
+    const result = await issueP7bOpeningDocument(kind, receipt?.streamHead)
+    const issuedDocumentId = result.status === 'committed'
+      ? result.receipt.documentBoard.documents.find(document => !previousDocumentIds.has(document.id))?.id
+      : undefined
+    applyDocumentResult(result, issuedDocumentId, true)
   }
 
   const decide = async (review: Extract<P7bDecisionReview, { kind: 'document' }>) => {
