@@ -61,6 +61,17 @@ try {
     overlays: [...document.querySelectorAll('[role="dialog"]')].filter(node => node.offsetParent).map(node => node.className),
   }))
   assert(personOpened.close || personOpened.overlays.some(name => /person|profile|archive/i.test(name)), `已问状态禁用主按钮不应阻断人物卷入口: ${JSON.stringify(personOpened)}`)
+  // 关闭人物抽屉后焦点应归还底下仍开着的接谈纸，不得落到 body（嵌套叠层焦点归还）
+  const personClose = page.locator('.person-drawer button[aria-label^="关闭"]').first()
+  assert(await personClose.count() === 1, `人物卷应有关闭钮: ${JSON.stringify(personOpened)}`)
+  await personClose.click()
+  await page.locator('.person-drawer').waitFor({ state: 'detached', timeout: 5000 })
+  const focusAfterClose = await page.evaluate(() => {
+    const parley = document.querySelector('.parley-paper')
+    const ae = document.activeElement
+    return { inParley: !!parley && parley.contains(ae), isBody: ae === document.body, tag: ae?.tagName, cls: (ae?.className || '').toString().slice(0, 30) }
+  })
+  assert(focusAfterClose.inParley && !focusAfterClose.isBody, `关闭人物卷后焦点应归还接谈纸: ${JSON.stringify(focusAfterClose)}`)
   assert(errors.length === 0, `页面运行错误: ${errors.join(' | ')}`)
   console.log('Parley asked-state contract: passed')
 } finally {

@@ -7396,6 +7396,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--cinnabar); out
 .presence-ambient { margin-top: 5px; font: 8px/1.5 var(--serif); color: #9b8d76; }
 .presence-none { font: 9px/1.6 var(--serif); color: #9b8d76; }
 .parley-backdrop { justify-content: center; align-items: center; padding: 22px; }
+/* 全局 overlay 与接谈纸同处 .app-shell 层叠上下文；抬到接谈纸(65)之上，确保从接谈纸打开的人物/情报等抽屉可交互 */
+.overlay-backdrop:not(.parley-backdrop) { z-index: 66; }
 .parley-paper { position: relative; width: min(560px, 94vw); max-height: min(86dvh, 880px); display: flex; flex-direction: column; border: 1px solid #c9b79c; background-color: color-mix(in srgb, var(--period-paper, #fbf7ee) 96%, #e9dcc4); background-image: var(--paper-grain); background-size: 420px auto; background-blend-mode: multiply; box-shadow: 0 30px 70px -30px #2a2116, inset 0 1px 0 #fffaf0; }
 .parley-head { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px dashed #c9b79c; }
 .parley-head .portrait { flex: 0 0 auto; width: 44px; height: 53px; }

@@ -115,7 +115,7 @@ export function ScenePresence({ state, scene, period, onThing, onAsk, onOpenPers
       <footer>{present.length || ambient.count ? '依名册职掌与公开日程 · 未具名者只计公开度' : spec.presentSource}<i>依 13.5.2 · 只取公开日程，不推断谁知道了</i></footer>
       {parleyPerson && createPortal(
         <ParleyPaper person={parleyPerson} state={state} place={spec.place} present={present} ambient={ambient} onClose={() => setParleyId(null)} onAsk={onAsk} onOpenPerson={onOpenPerson} onOpenIntel={onOpenIntel} />,
-        document.body,
+        document.querySelector('.app-shell') || document.body,
       )}
     </aside>
   )
