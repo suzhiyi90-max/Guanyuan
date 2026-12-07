@@ -16,3 +16,6 @@ local/
 *.log
 .DS_Store
 Thumbs.db
+
+# agent workspace data（自动化记忆与工作日志，不入代码库）
+.workbuddy/
