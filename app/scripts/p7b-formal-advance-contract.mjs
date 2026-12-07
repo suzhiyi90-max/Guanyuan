@@ -69,6 +69,7 @@ const advanceTo = async (day, period) => {
       && Number(node.getAttribute('data-world-day')) === expectedDay
       && node.getAttribute('data-world-period') === expectedPeriod
   }, [day, period], { timeout: 25000 })
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-advance-result'), null, { timeout: 5000 })
 }
 
 try {

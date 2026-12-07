@@ -47,6 +47,7 @@ type P7bDecisionReview =
 type P7bSuccessFocus =
   | { readonly kind: 'report' }
   | { readonly kind: 'goal' }
+  | { readonly kind: 'advance' }
   | { readonly kind: 'document'; readonly documentId: string; readonly reveal?: boolean }
   | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
@@ -367,6 +368,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     if (result.status === 'advanced') {
       const nextState: 'ready' | 'stale' = result.receipt.configCurrent ? 'ready' : 'stale'
       setView({ status: nextState, receipt: result.receipt })
+      setSuccessFocus({ kind: 'advance' })
     } else {
       if (result.receipt) setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setAdvanceError({ reason: result.reason, committed: result.committed === true, refreshed: result.refreshed === true })
@@ -519,9 +521,11 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
         ? reportResultRef.current
         : successFocus.kind === 'goal'
           ? dialogRef.current?.querySelector<HTMLElement>('[data-player-goal-statement]') ?? null
-          : successFocus.kind === 'exam'
-            ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
-            : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
+          : successFocus.kind === 'advance'
+            ? dialogRef.current?.querySelector<HTMLElement>('[data-advance-result]') ?? null
+            : successFocus.kind === 'exam'
+              ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
+              : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
       if (!target) return
       if (successFocus.kind === 'document' && successFocus.reveal) {
         revealSection(target, 'center', 'documents')
@@ -1064,9 +1068,11 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 <div>
                   <b>入下一时</b>
                   <p>
-                    {receipt.nextStep
-                      ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
-                      : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
+                    <span data-advance-result tabIndex={-1}>
+                      {receipt.nextStep
+                        ? <>把世界时从 worldDay {receipt.worldTime.day} · {receipt.worldTime.period} 推到 worldDay {receipt.nextStep.worldTime.day} · {receipt.nextStep.worldTime.period}（{receipt.nextStep.label}）。</>
+                        : <>已到已裁历史坐标的边缘，不再往后推；不自动进嘉靖三年。</>}
+                    </span>
                     只写 world.time.advanced 一条事件：不做政务、事务与人物日程结算——本版只开科举最小链、文书链与账房报部，其余业务 kind 不预支、不伪造。
                   </p>
                   <P7bCommandErrorNotice error={advanceError} subject="走时" onReload={() => void reload()} />

@@ -765,6 +765,9 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-advance > div { flex: 1; min-width: 0; }
 .p7b-opening-advance b { color: var(--ink-0); font: 600 11px var(--serif); }
 .p7b-opening-advance p { margin-top: 4px; color: var(--ink-2); font: 8px/1.75 var(--serif); }
+.p7b-opening-advance [data-advance-result] { border-radius: 2px; }
+.p7b-opening-advance [data-advance-result]:focus { outline: none; }
+.p7b-opening-advance [data-advance-result]:focus-visible { outline: 2px solid #a33a2b99; outline-offset: 3px; box-shadow: 0 0 0 3px #a33a2b10; }
 .p7b-opening-advance button { flex: none; min-height: 36px; }
 .p7b-opening-receipt button { min-height: 40px; font-size: 9px; }
 .p7b-opening-paper button:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
