@@ -620,7 +620,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .p7b-opening-receipt dl > div { min-width: 0; display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding-bottom: 6px; border-bottom: 1px solid #778a7b22; font: 8px/1.6 var(--serif); }
 .p7b-opening-receipt dt { color: var(--ink-3); }
 .p7b-opening-receipt dd { margin: 0; color: var(--ink-1); overflow-wrap: anywhere; }
-.p7b-section-nav { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; margin: 12px 0 2px; padding: 8px 9px; border-top: 1px solid #cbb99c66; border-bottom: 1px solid #cbb99c66; animation: p7b-section-nav-in .26s ease-out both; }
+.p7b-section-nav { position: sticky; top: var(--p7b-opening-head-height, 92px); z-index: 1; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; margin: 12px 0 2px; padding: 8px 9px; border-top: 1px solid #cbb99c66; border-bottom: 1px solid #cbb99c66; background: var(--period-paper); animation: p7b-section-nav-in .26s ease-out both; transition: box-shadow .2s ease; }
+.p7b-section-nav[data-stuck='true'] { box-shadow: 0 8px 14px -12px #3b302555; }
 .p7b-section-nav > small { flex: none; color: var(--ink-3); font: 7.5px/1 var(--serif); letter-spacing: .12em; }
 .p7b-section-nav > div { display: flex; gap: 5px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .p7b-section-nav button { flex: 0 0 auto; min-height: 30px; padding: 4px 11px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--ink-2); font: 8.5px/1 var(--serif); transition: color .18s ease, background-color .18s ease, border-color .18s ease, transform .18s ease; }
@@ -771,6 +772,8 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .p7b-exam-deadline,
   .p7b-section-nav,
   .p7b-opening-form > .p7b-opening-error { animation: none; }
+  .p7b-section-nav,
+  .p7b-section-nav[data-stuck='true'],
   .p7b-section-nav button,
   .p7b-documents-list > li,
   .p7b-exam-chain,

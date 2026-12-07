@@ -128,6 +128,16 @@ try {
   assert(flat(await chain.innerText()).includes('已放榜 · 候补候选'), '中举后未显示候补候选')
   assert(await chain.locator('[data-exam-action]').count() === 0, '放榜后仍显示可执行动作')
 
+  await page.locator('[data-opening-section="documents"]').scrollIntoViewIfNeeded()
+  const navVisible = await page.evaluate(() => {
+    const nav = document.querySelector('.p7b-section-nav')
+    const head = document.querySelector('.p7b-opening-head')
+    const rect = nav?.getBoundingClientRect()
+    const headRect = head?.getBoundingClientRect()
+    return Boolean(rect && headRect) && rect.top >= headRect.bottom - 1 && rect.bottom <= innerHeight
+  })
+  assert(navVisible, '滚到文书段后卷内目录未留在卷头下方，无法随时跳段')
+
   // 真实路径 A：放榜后离开开局卷，事务盘应能直接看到同一候补结果并回到本卷。
   const examLine = await leaveOpeningToAffairs()
   assert(await examLine.getAttribute('data-exam-stage') === 'candidate'

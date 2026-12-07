@@ -223,11 +223,20 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   const sectionRefs = useRef<Record<OpeningSection, HTMLElement | null>>({
     goal: null, exam: null, documents: null, report: null, trail: null,
   })
+  const sectionNavRef = useRef<HTMLElement>(null)
+
+  const readingChromeHeight = (scroller: HTMLElement, reserveNav = false) => {
+    const headerHeight = scroller.querySelector<HTMLElement>('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
+    const nav = sectionNavRef.current
+    const navVisible = reserveNav || nav?.dataset.stuck === 'true'
+    const navHeight = navVisible ? nav?.getBoundingClientRect().height ?? 0 : 0
+    return headerHeight + navHeight
+  }
 
   const revealSection = (target: HTMLElement, block: 'start' | 'center' = 'start', section?: OpeningSection) => {
     const scroller = dialogRef.current
     if (!scroller) return
-    const headerHeight = scroller.querySelector<HTMLElement>('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
+    const headerHeight = readingChromeHeight(scroller, true)
     const scrollerRect = scroller.getBoundingClientRect()
     const targetRect = target.getBoundingClientRect()
     const absoluteTop = targetRect.top - scrollerRect.top + scroller.scrollTop
@@ -407,11 +416,21 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     const scroller = dialogRef.current
     if (!scroller || !receipt) return
     let frame = 0
+    const syncReadingChrome = () => {
+      const header = scroller.querySelector<HTMLElement>('.p7b-opening-head')
+      const headerRect = header?.getBoundingClientRect()
+      if (headerRect) scroller.style.setProperty('--p7b-opening-head-height', `${Math.round(headerRect.height)}px`)
+      const nav = sectionNavRef.current
+      if (nav && headerRect) {
+        const navRect = nav.getBoundingClientRect()
+        nav.dataset.stuck = String(navRect.top <= headerRect.bottom + 1 && navRect.bottom > headerRect.bottom + 1)
+      }
+    }
     const updateCurrentSection = () => {
       frame = 0
+      syncReadingChrome()
       if (programmaticSection.current) return
-      const header = scroller.querySelector<HTMLElement>('.p7b-opening-head')
-      const headerHeight = header?.getBoundingClientRect().height ?? 0
+      const headerHeight = readingChromeHeight(scroller)
       const line = scroller.getBoundingClientRect().top + headerHeight + 16
       const positions = openingSections.map(section => ({
         id: section.id,
@@ -438,6 +457,10 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
       onScroll()
     }
     updateCurrentSection()
+    const resizeObserver = new ResizeObserver(syncReadingChrome)
+    const header = scroller.querySelector<HTMLElement>('.p7b-opening-head')
+    if (header) resizeObserver.observe(header)
+    if (sectionNavRef.current) resizeObserver.observe(sectionNavRef.current)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     scroller.addEventListener('wheel', interruptProgrammaticScroll, { passive: true })
     scroller.addEventListener('pointerdown', interruptProgrammaticScroll, { passive: true })
@@ -450,6 +473,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
       scroller.removeEventListener('touchstart', interruptProgrammaticScroll)
       scroller.removeEventListener('keydown', interruptProgrammaticScroll)
       if (frame) cancelAnimationFrame(frame)
+      resizeObserver.disconnect()
     }
   }, [receipt])
 
@@ -760,7 +784,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 <div><dt>历法投影</dt><dd>{receipt.calendarLabel ?? '超出已裁历史坐标'}</dd></div>
               </dl>
 
-              <nav className="p7b-section-nav" aria-label="卷内段落">
+              <nav ref={sectionNavRef} className="p7b-section-nav" aria-label="卷内段落">
                 <small>卷内目录</small>
                 <div>
                   {openingSections.map(section => (

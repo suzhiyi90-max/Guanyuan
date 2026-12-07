@@ -116,11 +116,13 @@ try {
     if (!(active instanceof HTMLElement) || !active.hasAttribute('data-document-result')) return false
     const scroller = document.querySelector('.p7b-opening-paper')
     const header = document.querySelector('.p7b-opening-head')
+    const nav = document.querySelector('.p7b-section-nav')
     const rect = active.getBoundingClientRect()
     const visible = scroller?.getBoundingClientRect()
     const headerBottom = header?.getBoundingClientRect().bottom ?? visible?.top ?? 0
+    const navBottom = nav?.getAttribute('data-stuck') === 'true' ? nav.getBoundingClientRect().bottom : headerBottom
     return active.getAttribute('data-return-highlight') === 'true'
-      && Boolean(visible) && rect.top >= headerBottom && rect.bottom <= visible.bottom
+      && Boolean(visible) && rect.top >= navBottom - 1 && rect.bottom <= visible.bottom
   }, null, { timeout: 4000 })
   assert(await page.locator('.p7b-section-nav button[aria-current="location"]').innerText() === '文书',
     '签发后卷内目录未定位到文书段')
@@ -268,12 +270,14 @@ try {
     if (!(active instanceof HTMLElement) || active.getAttribute('data-document-result') === null) return false
     const scroller = document.querySelector('.p7b-opening-paper')
     const header = document.querySelector('.p7b-opening-head')
+    const nav = document.querySelector('.p7b-section-nav')
     const rect = active.getBoundingClientRect()
     const visible = scroller?.getBoundingClientRect()
     const headerBottom = header?.getBoundingClientRect().bottom ?? visible?.top ?? 0
+    const navBottom = nav?.getAttribute('data-stuck') === 'true' ? nav.getBoundingClientRect().bottom : headerBottom
     return active.getAttribute('data-document-id') === active.getAttribute('data-document-result')
       && active.getAttribute('data-return-highlight') === 'true'
-      && Boolean(visible) && rect.top >= headerBottom && rect.bottom <= visible.bottom
+      && Boolean(visible) && rect.top >= navBottom - 1 && rect.bottom <= visible.bottom
   }, null, { timeout: 4000 })
   await page.setViewportSize({ width: 1440, height: 1000 })
   const withChengwen = await documentCards()
