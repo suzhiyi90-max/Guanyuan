@@ -895,6 +895,16 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
     notify(`已取得 ${person.claimId} · ${company ? '当众' : '独对'}`, company ? '在场者都听见了；台账只记「问过」，不记原话。' : '只在此室；台账只记「问过」。')
   }
 
+  // FE-233：已问接谈纸「从情报台账查」直达该人物说法卡；接谈纸不是 overlay，回签即关抽屉、接谈纸保留，不写存档/事件。
+  const openIntelFromParley = (personId: string) => {
+    const person = people.find(item => item.id === personId)
+    if (!person?.claimId) return
+    setReturnSpot(captureSpot('接谈', `${person.name} · ${person.claimId} 说法回查`))
+    setIntelInitialFocus(`.claim-card[data-claim-id="${person.claimId}"]`)
+    setIntelFilter('存疑')
+    setOverlay('intelligence')
+  }
+
   const goScene = (next: SceneId) => {
     setOverlay(null)
     setActiveSection('today')
@@ -1110,7 +1120,7 @@ function GameApp({ game }: { game: ReturnType<typeof useGuanyuanGame> }) {
               <div className="scene-shade" />
               {scene === 'river' && <RiverProjection state={state} />}
               <div className="scene-caption"><span className="eyebrow">此刻所在</span><h1>{sceneName}</h1><div>{period === '夜' ? <MoonStar size={14} /> : <Sun size={14} />}<span>{sceneWeather}</span><i /><span>移动不耗时段</span></div></div>
-              <ScenePresence state={state} scene={scene} period={period} onThing={handlePresenceThing} onAsk={handlePresenceAsk} onOpenPerson={openPerson} />
+              <ScenePresence state={state} scene={scene} period={period} onThing={handlePresenceThing} onAsk={handlePresenceAsk} onOpenPerson={openPerson} onOpenIntel={openIntelFromParley} />
               <button className="desk-tab" onClick={() => setOverlay('desk')} aria-label="打开今日案头"><span>案头</span></button>
               <button className="scene-intel-button" onClick={() => setOverlay('intelligence')}><Search size={16} /><span>情报</span>{state.clues.length > 0 && <b>{state.clues.length}</b>}</button>
 

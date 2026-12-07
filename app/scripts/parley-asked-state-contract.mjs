@@ -40,7 +40,20 @@ try {
     return { left: paper.left, right: paper.right, actionsRight: actions.right, viewport: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1 }
   })
   assert(layout.left >= 0 && layout.right <= 513 && layout.actionsRight <= 513 && !layout.overflow, `512px 已问底部操作溢出: ${JSON.stringify(layout)}`)
-  await reopened.getByRole('button', { name: '看人物卷' }).click()
+  const claimLookup = reopened.getByRole('button', { name: /从情报台账查/ })
+  assert(await claimLookup.count() === 1, '已问接谈纸应提供人物说法回查入口')
+  await claimLookup.click()
+  const claimCard = page.locator('.claim-card[data-claim-id="P-002"]')
+  await claimCard.waitFor({ state: 'visible' })
+  assert(await claimCard.evaluate(card => document.activeElement === card), '情报台账应精确聚焦 P-002 人物说法卡')
+  await page.locator('.intelligence-drawer .drawer-return-slip').click()
+  await page.locator('.intelligence-drawer').waitFor({ state: 'detached' })
+  await trigger.click()
+  await page.locator('.parley-paper').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '合上', exact: true }).last().click()
+  await trigger.click()
+  await page.locator('.parley-paper').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '看人物卷' }).click()
   await page.waitForTimeout(500)
   const personOpened = await page.evaluate(() => ({
     text: document.body.innerText.includes('林绍棠'),

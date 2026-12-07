@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, LockKeyhole, MessagesSquare, UsersRound, X } from 'lucide-react'
+import { ArrowRight, LockKeyhole, MessagesSquare, Search, UsersRound, X } from 'lucide-react'
 import type { GameState } from '../game/useGame'
 import { revealDepthOf } from '../game/people'
 import { ambientPeopleOf, presentPeopleOf, type AmbientPresence, type PresentPerson } from '../game/presence'
@@ -50,7 +50,7 @@ const depthLabel: Record<string, string> = { 闻名: '闻名', 相识: '相识',
  * 名帖可点开接谈纸（parleyId 留在本组件内，不新增 OverlayId）；未具名者只计公开度、不列名。
  * onAsk / onOpenPerson 可选，不传则名帖只读，旧行为同 FE-033。
  */
-export function ScenePresence({ state, scene, period, onThing, onAsk, onOpenPerson }: { state: GameState; scene: SceneId; period: Period; onThing?: (label: string) => void; onAsk?: (personId: string) => void; onOpenPerson?: (personId: string) => void }) {
+export function ScenePresence({ state, scene, period, onThing, onAsk, onOpenPerson, onOpenIntel }: { state: GameState; scene: SceneId; period: Period; onThing?: (label: string) => void; onAsk?: (personId: string) => void; onOpenPerson?: (personId: string) => void; onOpenIntel?: (personId: string) => void }) {
   const spec = scenePresenceOf(state, scene, period)
   const present = presentPeopleOf(state, scene, period)
   const ambient = ambientPeopleOf(state, scene, period)
@@ -114,7 +114,7 @@ export function ScenePresence({ state, scene, period, onThing, onAsk, onOpenPers
         : <i key={item}>{item}</i>)}</div></div>
       <footer>{present.length || ambient.count ? '依名册职掌与公开日程 · 未具名者只计公开度' : spec.presentSource}<i>依 13.5.2 · 只取公开日程，不推断谁知道了</i></footer>
       {parleyPerson && createPortal(
-        <ParleyPaper person={parleyPerson} state={state} place={spec.place} present={present} ambient={ambient} onClose={() => setParleyId(null)} onAsk={onAsk} onOpenPerson={onOpenPerson} />,
+        <ParleyPaper person={parleyPerson} state={state} place={spec.place} present={present} ambient={ambient} onClose={() => setParleyId(null)} onAsk={onAsk} onOpenPerson={onOpenPerson} onOpenIntel={onOpenIntel} />,
         document.body,
       )}
     </aside>
@@ -122,7 +122,7 @@ export function ScenePresence({ state, scene, period, onThing, onAsk, onOpenPers
 }
 
 /** C-153 接谈纸：公开度是第一等信息；寒暄 / 问三句 / 正式问一回 / 私下说。不新增 OverlayId、不写回声。 */
-function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, onOpenPerson }: { person: Person; state: GameState; place: string; present: PresentPerson[]; ambient: AmbientPresence; onClose: () => void; onAsk?: (personId: string) => void; onOpenPerson?: (personId: string) => void }) {
+function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, onOpenPerson, onOpenIntel }: { person: Person; state: GameState; place: string; present: PresentPerson[]; ambient: AmbientPresence; onClose: () => void; onAsk?: (personId: string) => void; onOpenPerson?: (personId: string) => void; onOpenIntel?: (personId: string) => void }) {
   const reduceMotion = useReducedMotion()
   const dialogRef = useOverlayDialog<HTMLDivElement>()
   const [openQuestion, setOpenQuestion] = useState<number | null>(null)
@@ -195,6 +195,7 @@ function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, o
         <footer className="parley-foot">
           <div className="parley-foot-actions">
             {onOpenPerson && <button className="outline-button" onClick={() => onOpenPerson(person.id)}>看人物卷<ArrowRight size={12} /></button>}
+            {asked && onOpenIntel && <button type="button" className="outline-button parley-claim-lookup" onClick={() => { onClose(); onOpenIntel(person.id) }}><Search size={12} />从情报台账查<ArrowRight size={12} /></button>}
             {onAsk && <button className="primary-button parley-ask" onClick={() => { if (!asked) onAsk(person.id) }} aria-disabled={asked} aria-describedby={asked ? `parley-asked-${person.id}` : undefined}>{asked ? '已正式问过' : '正式问一回'}<small>{asked ? '0 费 · 说法已入情报台账' : company ? '当众' : '独对'}</small>{asked ? null : <ArrowRight size={14} />}</button>}
             <button className="outline-button" onClick={onClose}>合上</button>
           </div>
