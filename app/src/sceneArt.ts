@@ -19,6 +19,8 @@ export type ScenePlateId =
   | 'prologue-night' | 'chapter-close' | 'inner-court' | 'banquet'
   | 'summary-night'
   | 'exam-registration-yard' | 'exam-hall' | 'audience-hall'
+  // M2-A 首包八场景母版（owner 2026-12-07 落盘 WebP）：经 narrationPlateOf 投影到生成事件场景。
+  | 'xianzhi' | 'xuegong' | 'chenghuangmiao' | 'changpingcang' | 'yizhan' | 'chengmen' | 'chalou' | 'yamenyeshufang'
 
 export interface ScenePlateSpec {
   src: string | null
@@ -188,6 +190,56 @@ export const scenePlates: Record<ScenePlateId, ScenePlateSpec> = {
     position: '58% 54%',
     prompt: '明代黄河汛期东堤暴雨，工笔淡彩绢本：斜落雨线、涨水漫过旧闸基石、埽料与桩木、模糊蓑衣背影不作特写；低饱和青灰与土黄，远处堤线隐没，不加文字印章与人物特写，左上留白。',
   },
+  // M2-A 首包（owner 2026-12-07 落盘 WebP）：经 narrationPlateOf 投影到生成事件场景。
+  // 不新增交互场景、不动既有 plate 与锚点契约；接入不等于正式美术验收（见 12 附录 AE）。
+  xianzhi: {
+    src: '/assets/xianzhi.webp',
+    alt: '明代县级治署正堂内景：主案、印匣、六房、库房与狱门',
+    credit: '县级治署 · M2-A 首包 SH-01（owner 提供）',
+    position: '50% 50%',
+  },
+  xuegong: {
+    src: '/assets/xuegong.webp',
+    alt: '学宫文庙：万仞宫墙、棂星门、泮池与大成殿',
+    credit: '学宫文庙 · M2-A 首包 SH-03（owner 提供）',
+    position: '50% 50%',
+  },
+  chenghuangmiao: {
+    src: '/assets/chenghuangmiao.webp',
+    alt: '城隍庙：山门、戏台、正殿与香火',
+    credit: '城隍庙 · M2-A 首包 SH-04（owner 提供）',
+    position: '50% 50%',
+  },
+  changpingcang: {
+    src: '/assets/changpingcang.webp',
+    alt: '常平仓：仓廒、粮垛、斛斗与通风高窗',
+    credit: '常平仓 · M2-A 首包 SH-05（owner 提供）',
+    position: '50% 50%',
+  },
+  yizhan: {
+    src: '/assets/yizhan.webp',
+    alt: '驿站：驿门、马厩、号簿房与通铺',
+    credit: '驿站驿铺 · M2-A 首包 SH-07（owner 提供）',
+    position: '50% 50%',
+  },
+  chengmen: {
+    src: '/assets/chengmen.webp',
+    alt: '城门：城楼、瓮城、月城与出入人影',
+    credit: '城门 · M2-A 首包 SH-08（owner 提供）',
+    position: '50% 50%',
+  },
+  chalou: {
+    src: '/assets/chalou.webp',
+    alt: '茶楼：二层木楼、客座、茶博士与街景',
+    credit: '茶楼 · M2-A 首包 SH-10（owner 提供）',
+    position: '50% 50%',
+  },
+  yamenyeshufang: {
+    src: '/assets/yamenyeshufang.webp',
+    alt: '县署夜书房：夜灯、案上文书、志向印与窗影',
+    credit: '县署夜书房 · M2-A 首包 HY-01（owner 提供）',
+    position: '50% 50%',
+  },
 }
 
 const eventPlateMap: Record<string, ScenePlateId> = {
@@ -256,13 +308,19 @@ export function worldEventPlateOf(eventId: string): ScenePlateId {
   return eventPlateMap[eventId] ?? 'event-material'
 }
 
-// FE-157：生成事件按场景关键词复用既有画境板，不新增图位、不代码补画。
+// FE-157：生成事件按场景关键词复用画境板；M2-A 首包母版接入后，命中关键词直取对应专图。
 export function narrationPlateOf(scene: string): ScenePlateId {
   if (scene.includes('内宅')) return 'inner-court'
+  if (scene.includes('学宫') || scene.includes('文庙')) return 'xuegong'
+  if (scene.includes('城隍庙')) return 'chenghuangmiao'
+  if (scene.includes('常平仓') || scene.includes('平仓') || scene.includes('仓廒')) return 'changpingcang'
+  if (scene.includes('驿站') || scene.includes('驿铺')) return 'yizhan'
+  if (scene.includes('城门') || scene.includes('鼓楼')) return 'chengmen'
+  if (scene.includes('茶楼')) return 'chalou'
+  if (scene.includes('街市')) return 'market'
   if (scene.includes('东堤') || scene.includes('料场') || scene.includes('旧闸')) return 'event-storm'
-  if (scene.includes('正堂')) return 'event-commissioner'
-  if (scene.includes('夜书房') || scene.includes('书房')) return 'summary-night'
-  if (scene.includes('街市') || scene.includes('茶楼')) return 'market'
+  if (scene.includes('正堂') || scene.includes('治署') || scene.includes('县署')) return 'xianzhi'
+  if (scene.includes('夜书房') || scene.includes('书房')) return 'yamenyeshufang'
   if (scene.includes('桑宅')) return 'banquet'
   return 'event-zhubu'
 }
