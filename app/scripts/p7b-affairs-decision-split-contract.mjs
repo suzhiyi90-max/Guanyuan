@@ -62,12 +62,27 @@ const openFormalFromSave = async () => {
   await page.locator('.p7b-opening-paper').waitFor({ state: 'visible', timeout: 30000 })
 }
 
-const backToPrologue = async () => {
-  await page.getByRole('button', { name: '返回立志纸' }).click()
+const leaveOpening = async () => {
+  await page.locator('.p7b-opening-paper footer .primary-button').click()
   await page.locator('.p7b-opening-paper').waitFor({ state: 'detached' })
 }
 
+const leavePrologue = async () => {
+  const prologueVisible = await page.locator('.prologue').isVisible().catch(() => false)
+  if (!prologueVisible) return
+  const globalReturn = page.locator('.return-chip')
+  const paperReturn = page.locator('.prologue-return-slip')
+  if (await globalReturn.isVisible().catch(() => false)) await globalReturn.click()
+  else if (await paperReturn.isVisible().catch(() => false)) await paperReturn.click()
+  else {
+    await startGame()
+    return
+  }
+  await page.locator('.prologue').waitFor({ state: 'detached' })
+}
+
 const openAffairs = async () => {
+  await leavePrologue()
   await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).click()
   const line = page.locator('.affairs-side [data-formal-documents]')
   await line.waitFor({ state: 'visible' })
@@ -121,7 +136,7 @@ try {
     const node = document.querySelector('.p7b-documents-list > li')
     return Boolean(node) && node.getAttribute('data-document-status') === 'rejected'
   }, null, { timeout: 25000 })
-  await backToPrologue()
+  await leaveOpening()
 
   const lineA = await openAffairs()
   await assertLine(lineA, '路径A(批驳)', {
@@ -141,7 +156,10 @@ try {
     return document.querySelector('.p7b-documents-list > li[data-document-status="issued"]') === null
       && document.querySelectorAll('.p7b-documents-list > li[data-document-status="endorsed"]').length === 1
   }, null, { timeout: 25000 })
-  await backToPrologue()
+  await leaveOpening()
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-formal-entry') === 'documents', null, { timeout: 8000 })
+  assert(await page.locator('.main-nav .nav-items button').filter({ hasText: '事务' }).getAttribute('aria-current') === 'page',
+    '混合决策卷返回事务盘后未留在原工作面')
 
   const lineB = await openAffairs()
   await assertLine(lineB, '路径B(再签并批准)', {
