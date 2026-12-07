@@ -334,6 +334,7 @@ try {
   // PlayerGoal 路径一：预览身份正式开局后首次立志，事件独立于两件 genesis。
   await receipt.locator('[data-player-goal-option="integrity"]').click()
   await page.waitForFunction(() => document.querySelector('.p7b-player-goal')?.getAttribute('data-player-goal') === 'integrity')
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-player-goal-statement'), null, { timeout: 5000 })
   const firstGoalRows = await formalRows(worldId)
   assert(firstGoalRows.length === 3 && firstGoalRows[2]?.kind === 'player.goal.chosen'
     && firstGoalRows[2]?.registryVersion === '1.7.0' && firstGoalRows[2]?.schemaVersion === 1
@@ -347,6 +348,7 @@ try {
   await receipt.locator('[data-player-goal-change]').click()
   await receipt.locator('[data-player-goal-option="achievement"]').click()
   await page.waitForFunction(() => document.querySelector('.p7b-player-goal')?.getAttribute('data-player-goal') === 'achievement')
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-player-goal-statement'), null, { timeout: 5000 })
   const changedGoalRows = await formalRows(worldId)
   const goalRows = changedGoalRows.filter(event => event.kind === 'player.goal.chosen')
   assert(changedGoalRows.length === 4 && goalRows.length === 2

@@ -46,6 +46,7 @@ type P7bDecisionReview =
 
 type P7bSuccessFocus =
   | { readonly kind: 'report' }
+  | { readonly kind: 'goal' }
   | { readonly kind: 'document'; readonly documentId: string; readonly reveal?: boolean }
   | { readonly kind: 'exam'; readonly target: 'registration' | 'outcome' }
 
@@ -329,6 +330,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     if (result.status === 'committed') {
       setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
       setGoalOptionsOpen(false)
+      setSuccessFocus({ kind: 'goal' })
     } else {
       if (result.receipt) {
         setView({ status: result.receipt.configCurrent ? 'ready' : 'stale', receipt: result.receipt })
@@ -515,9 +517,11 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     const frame = requestAnimationFrame(() => {
       const target = successFocus.kind === 'report'
         ? reportResultRef.current
-        : successFocus.kind === 'exam'
-          ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
-          : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
+        : successFocus.kind === 'goal'
+          ? dialogRef.current?.querySelector<HTMLElement>('[data-player-goal-statement]') ?? null
+          : successFocus.kind === 'exam'
+            ? examChainRef.current?.querySelector<HTMLElement>(`[data-exam-result="${successFocus.target}"]`)
+            : documentListRef.current?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(successFocus.documentId)}"]`)
       if (!target) return
       if (successFocus.kind === 'document' && successFocus.reveal) {
         revealSection(target, 'center', 'documents')
@@ -801,7 +805,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
                 </header>
                 {receipt.playerGoal && (
                   <div className="p7b-player-goal-current">
-                    <p data-player-goal-statement>{receipt.playerGoal.statement}</p>
+                    <p data-player-goal-statement tabIndex={-1}>{receipt.playerGoal.statement}</p>
                     <button type="button" className="outline-button" data-player-goal-change disabled={configReadOnly || goalPending} aria-expanded={goalOptionsOpen} onClick={() => setGoalOptionsOpen(value => !value)}>{goalOptionsOpen ? '收起志向笺' : '另立一志'}</button>
                   </div>
                 )}
