@@ -113,6 +113,15 @@ try {
   const atCreation = await trailRowsOf()
   assert(atCreation.length === 2, `立卷后尾迹应为 2 件，实得 ${atCreation.length}`)
 
+  const reloadButton = page.getByRole('button', { name: '重新检阅', exact: true })
+  await reloadButton.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(250)
+  const beforeReloadTop = await page.evaluate(() => Math.round(document.querySelector('.p7b-opening-paper').scrollTop))
+  await reloadButton.click()
+  await receipt.waitFor({ state: 'visible', timeout: 30000 })
+  await page.waitForFunction(top => Math.abs(document.querySelector('.p7b-opening-paper').scrollTop - top) <= 4, beforeReloadTop, { timeout: 5000 })
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.p7b-opening-paper'), null, { timeout: 5000 })
+
   await advanceTo(1, '午')
   assert(await calendarOf() === '嘉靖二年正月初一', `同日走时不应改历法: ${await calendarOf()}`)
   await advanceTo(1, '暮')

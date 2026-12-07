@@ -226,6 +226,8 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     goal: null, exam: null, documents: null, report: null, trail: null,
   })
   const sectionNavRef = useRef<HTMLElement>(null)
+  const reloadReadingPosition = useRef<{ top: number; restoreFocus: boolean } | null>(null)
+  const hasReceiptRef = useRef(false)
 
   const readingChromeHeight = (scroller: HTMLElement, reserveNav = false) => {
     const headerHeight = scroller.querySelector<HTMLElement>('.p7b-opening-head')?.getBoundingClientRect().height ?? 0
@@ -257,6 +259,13 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   }
 
   const reload = useCallback(async () => {
+    const scroller = dialogRef.current
+    if (scroller && hasReceiptRef.current) {
+      reloadReadingPosition.current = {
+        top: scroller.scrollTop,
+        restoreFocus: scroller.contains(document.activeElement),
+      }
+    }
     setView({ status: 'loading' })
     setError(null)
     setSuccessFocus(null)
@@ -377,6 +386,7 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
   }
 
   const receipt = view.status === 'ready' || view.status === 'stale' ? view.receipt : null
+  hasReceiptRef.current = receipt !== null
 
   const unsavedNoteDocumentIds = Object.entries(documentNotes)
     .filter(([documentId, note]) => note.trim().length > 0
@@ -518,6 +528,20 @@ export function P7bOpening({ returnTarget = null, onClose, returnContext, onRetu
     })
     return () => cancelAnimationFrame(frame)
   }, [returnTarget, receipt, reduceMotion])
+
+  useEffect(() => {
+    const position = reloadReadingPosition.current
+    if (!position || !receipt || returnTarget) return
+    reloadReadingPosition.current = null
+    const frame = requestAnimationFrame(() => {
+      const scroller = dialogRef.current
+      if (!scroller) return
+      scroller.scrollTo({ top: position.top, behavior: 'auto' })
+      if (position.restoreFocus) scroller.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [receipt, returnTarget])
+
   useEffect(() => {
     if (!returnHighlight) return
     const timer = window.setTimeout(() => setReturnHighlight(null), reduceMotion ? 0 : 1800)
