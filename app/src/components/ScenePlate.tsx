@@ -195,7 +195,7 @@ function ParleyPaper({ person, state, place, present, ambient, onClose, onAsk, o
         <footer className="parley-foot">
           <div className="parley-foot-actions">
             {onOpenPerson && <button className="outline-button" onClick={() => onOpenPerson(person.id)}>看人物卷<ArrowRight size={12} /></button>}
-            {onAsk && <button className="primary-button parley-ask" onClick={() => onAsk(person.id)} disabled={asked} aria-describedby={asked ? `parley-asked-${person.id}` : undefined}>{asked ? '已正式问过' : '正式问一回'}<small>{asked ? '0 费 · 说法已入情报台账' : company ? '当众' : '独对'}</small>{asked ? null : <ArrowRight size={14} />}</button>}
+            {onAsk && <button className="primary-button parley-ask" onClick={() => { if (!asked) onAsk(person.id) }} aria-disabled={asked} aria-describedby={asked ? `parley-asked-${person.id}` : undefined}>{asked ? '已正式问过' : '正式问一回'}<small>{asked ? '0 费 · 说法已入情报台账' : company ? '当众' : '独对'}</small>{asked ? null : <ArrowRight size={14} />}</button>}
             <button className="outline-button" onClick={onClose}>合上</button>
           </div>
           {asked && <small className="parley-asked-note" id={`parley-asked-${person.id}`}>如需回看人物说法与来源，请从情报台账查</small>}

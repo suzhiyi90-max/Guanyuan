@@ -7445,7 +7445,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--cinnabar); out
 .parley-foot-actions .outline-button { min-height: 36px; }
 .parley-ask { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; }
 .parley-ask small { font: 8px var(--serif); padding: 1px 5px; border: 1px solid #ffffff55; }
-.parley-ask:disabled { cursor: default; opacity: .68; transform: none; box-shadow: none; }
+.parley-ask[aria-disabled="true"], .parley-ask[aria-disabled="true"]:hover, .parley-ask[aria-disabled="true"]:active { cursor: default; background: #b8b0a1; border-color: #b8b0a1; color: #e8e1d5; opacity: .68; transform: none; box-shadow: none; }
 .parley-asked-note { display: block; margin-top: 7px; color: var(--ink-3); font: 9px/1.5 var(--serif); text-align: right; }
 .parley-foot > p { margin-top: 8px; font: 8px/1.6 var(--serif); color: var(--ink-3); }
 @media (max-width: 700px) {
