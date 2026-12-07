@@ -527,7 +527,7 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
 .start-button { width: 100%; margin-top: 18px; min-height: 48px; justify-content: space-between; padding: 0 20px; }
 .prologue-exam-entry { width: 100%; margin-top: 9px; justify-content: center; gap: 8px; min-height: 42px; font-size: 10px; }
 .prologue-note { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--ink-3); font-size: 8px; margin-top: 11px; }
-.p7b-opening-backdrop { background: #14110ec9; }
+.p7b-opening-backdrop { background: #14110ec9; overflow: clip; }
 .p7b-opening-paper { width: min(980px, calc(100% - 48px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid #cdbfa8; background: var(--paper-0); box-shadow: 0 28px 90px #0007; }
 .p7b-opening-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 22px 26px 18px; border-bottom: 1px solid #d8cab3; background: color-mix(in srgb, var(--period-paper) 92%, #efe4d1); }
 .p7b-opening-head h2 { margin-top: 5px; font: 600 25px/1.25 var(--serif); letter-spacing: .06em; color: var(--ink-0); outline: none; }
@@ -807,6 +807,22 @@ html[data-intelbase-fallback='true'] .intel-base-note { display: block; }
   .p7b-opening-advance button { width: 100%; }
   .p7b-opening-trail .world-trail-summary { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .p7b-opening-trail .world-trail-summary > em { grid-column: 2 / 3; grid-row: 2; }
+}
+@media (max-height: 620px) {
+  .p7b-opening-head { padding-top: 12px; padding-bottom: 11px; }
+  .p7b-opening-head .eyebrow { display: none; }
+  .p7b-opening-head h2 { margin-top: 0; font-size: 20px; }
+  .p7b-opening-head p { display: none; }
+  .p7b-section-nav { align-items: center; flex-direction: row; gap: 8px; padding: 5px 8px; }
+  .p7b-section-nav > small { display: none; }
+  .p7b-section-nav > div { width: auto; padding-bottom: 0; }
+}
+@media (max-height: 620px) and (max-width: 720px) {
+  .p7b-opening-head { padding: 10px 14px; }
+  .p7b-opening-head h2 { font-size: 18px; }
+  .p7b-opening-head-actions { gap: 6px; }
+  .p7b-opening-head-actions .folio-slip { max-width: 150px; }
+  .p7b-section-nav { padding: 4px 7px; }
 }
 @media (max-width: 560px) {
   .p7b-decision-review > header { flex-wrap: wrap; }

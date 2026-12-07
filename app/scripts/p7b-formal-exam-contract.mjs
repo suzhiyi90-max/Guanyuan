@@ -138,6 +138,21 @@ try {
   })
   assert(navVisible, '滚到文书段后卷内目录未留在卷头下方，无法随时跳段')
 
+  await page.setViewportSize({ width: 720, height: 500 })
+  await page.getByRole('button', { name: '科举', exact: true }).click()
+  await page.waitForTimeout(700)
+  const lowHeight = await page.evaluate(() => {
+    const paper = document.querySelector('.p7b-opening-paper').getBoundingClientRect()
+    const close = document.querySelector('.p7b-opening-head button[aria-label="收起正式开局卷"]').getBoundingClientRect()
+    const chrome = document.querySelector('.p7b-opening-head').getBoundingClientRect().height
+      + document.querySelector('.p7b-section-nav').getBoundingClientRect().height
+    return { paperTop: paper.top, paperBottom: paper.bottom, closeTop: close.top, closeBottom: close.bottom, chrome }
+  })
+  assert(lowHeight.paperTop >= -1 && lowHeight.paperBottom <= 477
+    && lowHeight.closeTop >= 0 && lowHeight.closeBottom <= 500
+    && lowHeight.chrome <= 120, `720×500 矮视口卷体位移、离开钮不可见或阅读区被过度占用: ${JSON.stringify(lowHeight)}`)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
   // 真实路径 A：放榜后离开开局卷，事务盘应能直接看到同一候补结果并回到本卷。
   const examLine = await leaveOpeningToAffairs()
   assert(await examLine.getAttribute('data-exam-stage') === 'candidate'
@@ -230,7 +245,7 @@ try {
 
   // 第二世界：真实走时越过截止点。报名仍按已裁规则允许，但不能再应考。
   await context.close()
-  context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  context = await browser.newContext({ viewport: { width: 720, height: 500 }, reducedMotion: 'reduce' })
   page = await context.newPage()
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base, { waitUntil: 'domcontentloaded' })
@@ -241,6 +256,19 @@ try {
   await page.getByRole('button', { name: '建立正式开局卷' }).click()
   const lateReceipt = page.locator('.p7b-opening-receipt')
   await lateReceipt.waitFor({ state: 'visible', timeout: 30000 })
+  await page.setViewportSize({ width: 720, height: 500 })
+  await page.getByRole('button', { name: '科举', exact: true }).click()
+  await page.waitForTimeout(700)
+  const freshLowHeight = await page.evaluate(() => {
+    const backdrop = document.querySelector('.p7b-opening-backdrop')
+    const paper = document.querySelector('.p7b-opening-paper').getBoundingClientRect()
+    const close = document.querySelector('.p7b-opening-head button[aria-label="收起正式开局卷"]').getBoundingClientRect()
+    return { backdropScrollTop: backdrop.scrollTop, paperTop: paper.top, closeTop: close.top, closeBottom: close.bottom }
+  })
+  assert(freshLowHeight.backdropScrollTop === 0 && freshLowHeight.paperTop >= -1
+    && freshLowHeight.closeTop >= 0 && freshLowHeight.closeBottom <= 500,
+  `720×500 新卷跳段后外层滚动推走卷头: ${JSON.stringify(freshLowHeight)}`)
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const lateWorldId = await lateReceipt.getAttribute('data-world-id')
   const lateChain = page.locator('.p7b-exam-chain')
   await lateChain.locator('[data-exam-action="register"]').waitFor({ state: 'visible' })
